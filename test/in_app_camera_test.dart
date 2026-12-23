@@ -10,6 +10,7 @@ import 'package:coba_aplikasi_flutter/models/recipe_extensions.dart';
 import 'package:coba_aplikasi_flutter/models/scan_document.dart';
 import 'package:coba_aplikasi_flutter/services/file_service.dart';
 import 'package:coba_aplikasi_flutter/services/native_scanner_channel.dart';
+import 'package:coba_aplikasi_flutter/services/ocr_service.dart';
 import 'package:coba_aplikasi_flutter/services/scan_session.dart';
 import 'package:coba_aplikasi_flutter/services/settings_service.dart';
 import 'package:coba_aplikasi_flutter/src/rust/api/camera_api.dart';
@@ -127,13 +128,22 @@ class _FakeRust implements RustLibApi {
     required String outputPath,
   }) async {
     sheets.add((frontRecipe.sourcePath, backRecipe?.sourcePath));
+    sheetTurns = (frontRecipe.rotationQuarters, backRecipe?.rotationQuarters);
     return outputPath;
   }
 
   final List<(String, String?)> sheets = [];
+  (int, int?)? sheetTurns;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Reads the front card as lying on its side, and finds no text on the back.
+class _FakeOcr extends OcrService {
+  @override
+  Future<int?> turnsToUpright(PageEditRecipe recipe) async =>
+      recipe.sourcePath.endsWith('front.jpg') ? 3 : null;
 }
 
 class _FakeLibrary extends FileService {
@@ -392,6 +402,7 @@ void main() {
               MaterialPageRoute<void>(
                 builder: (_) => IdCardModeScreen(
                   fileService: library,
+                  ocrService: _FakeOcr(),
                   scannerChannel: _FakeChannel()..permission = true,
                 ),
               ),
@@ -443,6 +454,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(rust.sheets.single, (front, back));
+    expect(rust.sheetTurns, (3, 0));
     expect(library.documents, hasLength(1));
     expect(find.text('KTP tersimpan di Beranda'), findsOneWidget);
     expect(find.byType(IdCardModeScreen), findsNothing);

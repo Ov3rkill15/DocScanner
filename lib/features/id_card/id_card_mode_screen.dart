@@ -14,6 +14,7 @@ import '../../models/scan_document.dart';
 import '../../models/scan_page.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
+import '../../services/ocr_service.dart';
 import '../../services/rust_imaging_service.dart';
 import '../../services/scan_session.dart';
 import '../../src/rust/pipeline/recipe.dart';
@@ -29,12 +30,14 @@ class IdCardModeScreen extends StatefulWidget {
   final FileService? fileService;
   final RustImagingService? imagingService;
   final NativeScannerChannel? scannerChannel;
+  final OcrService? ocrService;
 
   const IdCardModeScreen({
     super.key,
     this.fileService,
     this.imagingService,
     this.scannerChannel,
+    this.ocrService,
   });
 
   @override
@@ -45,6 +48,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
   late final FileService _fileService;
   late final RustImagingService _imagingService;
   late final NativeScannerChannel _scannerChannel;
+  late final OcrService _ocrService;
   final ImagePicker _imagePicker = ImagePicker();
 
   PageEditRecipe? _frontRecipe;
@@ -56,6 +60,9 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
   late final TextEditingController _purposeController;
   late final TextEditingController _watermarkPreviewController;
   bool _isComposing = false;
+
+  /// Photos are being cropped and turned upright.
+  bool _isPreparing = false;
   final List<String> _scannedPaths = [];
 
   /// The sheet in the library, and the sides it was made from.
@@ -68,6 +75,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
     _fileService = widget.fileService ?? FileService();
     _imagingService = widget.imagingService ?? RustImagingService();
     _scannerChannel = widget.scannerChannel ?? NativeScannerChannel();
+    _ocrService = widget.ocrService ?? OcrService();
 
     _purposeController = TextEditingController();
     _watermarkPreviewController = TextEditingController(
@@ -132,12 +140,30 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
       return;
     }
 
+    if (!mounted || paths.isEmpty) return;
+    setState(() => _isPreparing = true);
     for (final (index, path) in paths.indexed) {
+      final recipe = await _upright(await _recipeFor(path));
       if (!mounted) return;
       await _applyAndRenderSide(
         isFront: isFront && index == 0,
-        recipe: await _recipeFor(path),
+        recipe: recipe,
       );
+    }
+    if (mounted) setState(() => _isPreparing = false);
+  }
+
+  /// Turns the card by its text, so a card photographed on its side fills its place on the sheet.
+  Future<PageEditRecipe> _upright(PageEditRecipe recipe) async {
+    try {
+      final turns = await _ocrService.turnsToUpright(recipe);
+      if (turns == null || turns == 0) return recipe;
+      return recipe.copyWith(
+        rotationQuarters: (recipe.rotationQuarters + turns) % 4,
+      );
+    } catch (e) {
+      debugPrint('IdCardModeScreen: $e');
+      return recipe;
     }
   }
 
@@ -488,7 +514,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                     child: SizedBox(
                       height: 52,
                       child: OutlinedButton(
-                        onPressed: (!hasFront || _isComposing)
+                        onPressed: (!hasFront || _isComposing || _isPreparing)
                             ? null
                             : () => _save(thenExport: true),
                         style: OutlinedButton.styleFrom(
@@ -503,7 +529,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                     child: SizedBox(
                       height: 52,
                       child: FilledButton(
-                        onPressed: (!hasFront || _isComposing)
+                        onPressed: (!hasFront || _isComposing || _isPreparing)
                             ? null
                             : () => _save(thenExport: false),
                         child: _isComposing
@@ -608,14 +634,25 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              LucideIcons.creditCard,
-                              size: 28,
-                              color: pal.mute,
-                            ),
+                            if (_isPreparing)
+                              SizedBox.square(
+                                dimension: 28,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: pal.accent,
+                                ),
+                              )
+                            else
+                              Icon(
+                                LucideIcons.creditCard,
+                                size: 28,
+                                color: pal.mute,
+                              ),
                             const SizedBox(height: 6),
                             Text(
-                              'Belum ada foto kartu',
+                              _isPreparing
+                                  ? 'Merapikan foto'
+                                  : 'Belum ada foto kartu',
                               style: AppTheme.jakarta(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -631,7 +668,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: onScan,
+                  onPressed: _isPreparing ? null : onScan,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: pal.ink,
                     minimumSize: const Size(0, 42),
@@ -651,7 +688,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: onGallery,
+                  onPressed: _isPreparing ? null : onGallery,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: pal.ink,
                     minimumSize: const Size(0, 42),
