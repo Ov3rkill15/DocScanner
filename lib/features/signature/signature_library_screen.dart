@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../config/app_theme.dart';
 import '../../services/file_service.dart';
@@ -93,14 +92,13 @@ class _SignatureLibraryScreenState extends State<SignatureLibraryScreen> {
               child: SizedBox(
                 width: double.infinity,
                 height: 52,
-                child: FilledButton.icon(
+                child: FilledButton(
                   onPressed: _create,
                   style: FilledButton.styleFrom(
                     backgroundColor: pal.accent,
                     foregroundColor: Colors.white,
                   ),
-                  icon: const Icon(LucideIcons.plus, size: 18),
-                  label: const Text('Buat Tanda Tangan Baru'),
+                  child: const Text('Buat Tanda Tangan Baru'),
                 ),
               ),
             ),

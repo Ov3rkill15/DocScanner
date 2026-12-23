@@ -462,8 +462,7 @@ class _ExportSheetState extends State<ExportSheet> {
                         minHeight: 48,
                       ),
                       style: IconButton.styleFrom(
-                        backgroundColor: pal.surface,
-                        side: BorderSide(color: pal.border),
+                        backgroundColor: pal.track,
                       ),
                       icon: Icon(
                         LucideIcons.x,
@@ -520,7 +519,7 @@ class _ExportSheetState extends State<ExportSheet> {
                       ),
                       const SizedBox(width: 8),
                       Material(
-                        color: pal.amber.withValues(alpha: 0.16),
+                        color: pal.track,
                         borderRadius: BorderRadius.circular(12),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
@@ -534,6 +533,7 @@ class _ExportSheetState extends State<ExportSheet> {
                             ),
                             padding: const EdgeInsets.symmetric(horizontal: 10),
                             child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (_isSuggestingName)
@@ -546,20 +546,14 @@ class _ExportSheetState extends State<ExportSheet> {
                                     ),
                                   )
                                 else
-                                  Icon(
-                                    LucideIcons.sparkles,
-                                    size: 14,
-                                    color: pal.amber,
+                                  Text(
+                                    'Saran',
+                                    style: AppTheme.jakarta(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: pal.ink,
+                                    ),
                                   ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  'Saran',
-                                  style: AppTheme.jakarta(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: pal.amberLabel,
-                                  ),
-                                ),
                               ],
                             ),
                           ),
@@ -577,20 +571,17 @@ class _ExportSheetState extends State<ExportSheet> {
                   decoration: BoxDecoration(
                     color: pal.track,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: pal.border),
                   ),
                   child: Row(
                     children: [
                       _buildFormatOption(
                         pal: pal,
                         format: ExportFormat.pdf,
-                        icon: LucideIcons.fileText,
                         label: 'PDF Dokumen',
                       ),
                       _buildFormatOption(
                         pal: pal,
                         format: ExportFormat.jpg,
-                        icon: LucideIcons.image,
                         label: 'Gambar JPG',
                       ),
                     ],
@@ -625,7 +616,7 @@ class _ExportSheetState extends State<ExportSheet> {
                             style: AppTheme.jakarta(
                               fontSize: 14,
                               fontWeight: FontWeight.w800,
-                              color: pal.accent,
+                              color: pal.ink,
                               tabular: true,
                             ),
                           ),
@@ -647,20 +638,20 @@ class _ExportSheetState extends State<ExportSheet> {
                                   _scheduleEstimate(immediate: true);
                                 },
                                 child: Container(
-                                  height: 36,
+                                  height: 40,
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
-                                    color: active ? pal.accent : pal.tray,
+                                    color: active ? pal.ink : pal.tray,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
-                                    preset.badgeLabel,
+                                    preset.badgeLabel.split(' (').first,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTheme.jakarta(
-                                      fontSize: 11,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w700,
-                                      color: active ? Colors.white : pal.ink,
+                                      color: active ? pal.canvas : pal.ink,
                                       tabular: true,
                                     ),
                                   ),
@@ -672,8 +663,8 @@ class _ExportSheetState extends State<ExportSheet> {
                       ),
                       SliderTheme(
                         data: SliderTheme.of(context).copyWith(
-                          activeTrackColor: pal.sage,
-                          thumbColor: pal.sage,
+                          activeTrackColor: pal.ink,
+                          thumbColor: pal.ink,
                           inactiveTrackColor: pal.track,
                         ),
                         child: Slider(
@@ -819,33 +810,20 @@ class _ExportSheetState extends State<ExportSheet> {
                       SizedBox(
                         width: 124,
                         height: 54,
-                        child: OutlinedButton.icon(
+                        child: FilledButton(
                           onPressed: _isExporting
                               ? null
                               : () => _executeExport(shareOnly: true),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: pal.sageSoftText,
-                            backgroundColor: pal.surface,
-                            side: BorderSide(
-                              color: pal.sage,
-                              width: 1.5,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: pal.track,
+                            foregroundColor: pal.ink,
                           ),
-                          icon: Icon(
-                            LucideIcons.share2,
-                            size: 17,
-                            color: pal.sageSoftText,
-                          ),
-                          label: Text(
+                          child: Text(
                             'Bagikan',
                             style: AppTheme.jakarta(
-                              fontSize: 13.5,
+                              fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: pal.sageSoftText,
+                              color: pal.ink,
                             ),
                           ),
                         ),
@@ -861,9 +839,6 @@ class _ExportSheetState extends State<ExportSheet> {
                             style: FilledButton.styleFrom(
                               backgroundColor: pal.accent,
                               foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
                             ),
                             icon: _isExporting
                                 ? const SizedBox(
@@ -874,13 +849,13 @@ class _ExportSheetState extends State<ExportSheet> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : const Icon(LucideIcons.download, size: 18),
+                                : null,
                             label: Text(
                               _isExporting
                                   ? 'Memproses...'
                                   : 'Simpan ke Perangkat',
                               style: AppTheme.jakarta(
-                                fontSize: 14,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
@@ -902,7 +877,6 @@ class _ExportSheetState extends State<ExportSheet> {
   Widget _buildFormatOption({
     required AppPalette pal,
     required ExportFormat format,
-    required IconData icon,
     required String label,
   }) {
     final active = _format == format;
@@ -923,12 +897,6 @@ class _ExportSheetState extends State<ExportSheet> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                size: 16,
-                color: active ? pal.ink : pal.body,
-              ),
-              const SizedBox(width: 7),
               Text(
                 label,
                 style: AppTheme.jakarta(

@@ -537,7 +537,6 @@ class _InspectorScreenState extends State<InspectorScreen> {
                             decoration: BoxDecoration(
                               color: pal.track,
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: pal.border),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1212,8 +1211,6 @@ class _InspectorScreenState extends State<InspectorScreen> {
                         setState(() => _showOcrSearch = !_showOcrSearch),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: pal.ink,
-                      backgroundColor: pal.surface,
-                      side: BorderSide(color: pal.border, width: 1.5),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
                     icon: Icon(LucideIcons.search, size: 17, color: pal.ink),
@@ -1236,8 +1233,6 @@ class _InspectorScreenState extends State<InspectorScreen> {
                         : _exportOcrTxt,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: pal.ink,
-                      backgroundColor: pal.surface,
-                      side: BorderSide(color: pal.border, width: 1.5),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
                     icon: Icon(LucideIcons.fileDown, size: 17, color: pal.ink),
@@ -1255,7 +1250,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
                 Expanded(
                   child: SizedBox(
                     height: 50,
-                    child: FilledButton.icon(
+                    child: FilledButton(
                       onPressed:
                           (_ocrResult?.fullText.trim().isEmpty ?? true)
                               ? null
@@ -1266,11 +1261,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
-                      icon: Icon(
-                        _copiedFeedback ? LucideIcons.check : LucideIcons.copy,
-                        size: 17,
-                      ),
-                      label: Text(
+                      child: Text(
                         _copiedFeedback ? 'Tersalin' : 'Salin Semua',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1374,12 +1365,8 @@ class _InspectorScreenState extends State<InspectorScreen> {
                       height: 72,
                       margin: const EdgeInsets.only(right: 10),
                       decoration: BoxDecoration(
-                        color: pal.surface,
+                        color: pal.track,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: pal.border,
-                          width: 1.4,
-                        ),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -1554,14 +1541,13 @@ class _InspectorScreenState extends State<InspectorScreen> {
             SizedBox(
               width: double.infinity,
               height: 52,
-              child: FilledButton.icon(
+              child: FilledButton(
                 onPressed: _handlePlaceSignature,
                 style: FilledButton.styleFrom(
                   backgroundColor: pal.accent,
                   foregroundColor: Colors.white,
                 ),
-                icon: const Icon(LucideIcons.penTool, size: 17),
-                label: Text(
+                child: Text(
                   'Tempatkan Tanda Tangan',
                   style: AppTheme.jakarta(
                     fontSize: 14,

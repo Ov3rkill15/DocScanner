@@ -207,7 +207,7 @@ class AppRadius {
   static const double full = 999;
 
   static BorderRadius get cardRadius => BorderRadius.circular(lg);
-  static BorderRadius get buttonRadius => BorderRadius.circular(xl);
+  static BorderRadius get buttonRadius => BorderRadius.circular(full);
   static BorderRadius get chipRadius => BorderRadius.circular(full);
   static BorderRadius get sheetRadius => const BorderRadius.vertical(
         top: Radius.circular(xxl),
@@ -320,6 +320,12 @@ class AppTheme {
   static ThemeData get lightTheme {
     const p = AppPalette.light;
     return ThemeData(
+      switchTheme: SwitchThemeData(
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        trackColor: WidgetStatePropertyAll(p.handle),
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
+        thumbIcon: const WidgetStatePropertyAll(Icon(null)),
+      ),
       useMaterial3: true,
       brightness: Brightness.light,
       materialTapTargetSize: MaterialTapTargetSize.padded,
@@ -396,9 +402,9 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: p.ink,
-          backgroundColor: p.surface,
+          backgroundColor: p.track,
           minimumSize: const Size(48, 48),
-          side: BorderSide(color: p.border, width: 1.5),
+          side: BorderSide.none,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
           shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonRadius),
           textStyle: jakarta(fontSize: 14, fontWeight: FontWeight.w700),
@@ -437,6 +443,12 @@ class AppTheme {
           fontSize: 14,
           fontWeight: FontWeight.w500,
         ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: p.track,
+        side: BorderSide.none,
+        shape: const StadiumBorder(),
+        showCheckmark: false,
       ),
       dividerTheme: DividerThemeData(
         color: p.border,
@@ -480,6 +492,12 @@ class AppTheme {
   static ThemeData get darkTheme {
     const p = AppPalette.dark;
     return ThemeData(
+      switchTheme: SwitchThemeData(
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        trackColor: WidgetStatePropertyAll(p.handle),
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
+        thumbIcon: const WidgetStatePropertyAll(Icon(null)),
+      ),
       useMaterial3: true,
       brightness: Brightness.dark,
       materialTapTargetSize: MaterialTapTargetSize.padded,
@@ -556,9 +574,9 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: p.ink,
-          backgroundColor: p.surface,
+          backgroundColor: p.track,
           minimumSize: const Size(48, 48),
-          side: BorderSide(color: p.border, width: 1.5),
+          side: BorderSide.none,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
           shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonRadius),
           textStyle: jakarta(fontSize: 14, fontWeight: FontWeight.w700),
@@ -597,6 +615,12 @@ class AppTheme {
           fontSize: 14,
           fontWeight: FontWeight.w500,
         ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: p.track,
+        side: BorderSide.none,
+        shape: const StadiumBorder(),
+        showCheckmark: false,
       ),
       dividerTheme: DividerThemeData(
         color: p.border,
