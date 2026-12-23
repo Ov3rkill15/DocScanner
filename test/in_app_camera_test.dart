@@ -404,14 +404,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Scan').first);
     await tester.pumpAndSettle();
-    for (final path in ['front.jpg', 'back.jpg']) {
+    final front = '${folder.path}/front.jpg';
+    final back = '${folder.path}/back.jpg';
+    for (final path in [front, back]) {
       rust
         ..send(CameraEventKind.shotStarted)
         ..send(
           CameraEventKind.pageReady,
           path: path,
           quad: _corners,
-          blurry: path == 'back.jpg',
+          blurry: path == back,
         );
       await tester.pump();
     }
@@ -440,7 +442,7 @@ void main() {
       await tester.pump();
     }
     await tester.pumpAndSettle();
-    expect(rust.sheets.single, ('front.jpg', 'back.jpg'));
+    expect(rust.sheets.single, (front, back));
     expect(library.documents, hasLength(1));
     expect(find.text('KTP tersimpan di Beranda'), findsOneWidget);
     expect(find.byType(IdCardModeScreen), findsNothing);
