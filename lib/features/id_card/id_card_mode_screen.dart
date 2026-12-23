@@ -421,21 +421,14 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                     Expanded(
                       child: SizedBox(
                         height: 52,
-                        child: OutlinedButton.icon(
+                        child: OutlinedButton(
                           onPressed: (!hasFront || _isComposing)
                               ? null
                               : () => _generateA4Sheet(openExportSheet: false),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: pal.ink,
-                            backgroundColor: pal.surface,
-                            side: BorderSide(color: pal.border, width: 1.5),
                           ),
-                          icon: Icon(
-                            LucideIcons.slidersHorizontal,
-                            size: 17,
-                            color: pal.ink,
-                          ),
-                          label: Text(
+                          child: Text(
                             'Buka Editor',
                             style: AppTheme.jakarta(
                               fontSize: 13.5,
@@ -468,7 +461,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                                     color: Colors.white,
                                   ),
                                 )
-                              : const Icon(LucideIcons.idCard, size: 18),
+                              : null,
                           label: Text(
                             _isComposing ? 'Menyusun...' : 'Buat & Ekspor A4',
                             style: AppTheme.jakarta(
@@ -597,12 +590,10 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                   onPressed: onScan,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: pal.ink,
-                    backgroundColor: pal.surface,
-                    side: BorderSide(color: pal.border),
                     minimumSize: const Size(0, 42),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
-                  icon: Icon(LucideIcons.scanLine, size: 15, color: pal.accent),
+                  icon: Icon(LucideIcons.scanLine, size: 15, color: pal.ink),
                   label: Text(
                     'Scan',
                     style: AppTheme.jakarta(
@@ -619,8 +610,6 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                   onPressed: onGallery,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: pal.ink,
-                    backgroundColor: pal.surface,
-                    side: BorderSide(color: pal.border),
                     minimumSize: const Size(0, 42),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
@@ -640,23 +629,21 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                 OutlinedButton.icon(
                   onPressed: onCrop,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: pal.sageSoftText,
-                    backgroundColor: pal.sage.withValues(alpha: 0.12),
-                    side: BorderSide(color: pal.sage.withValues(alpha: 0.45)),
+                    foregroundColor: pal.ink,
                     minimumSize: const Size(0, 42),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
                   icon: Icon(
                     LucideIcons.crop,
                     size: 15,
-                    color: pal.sageSoftText,
+                    color: pal.ink,
                   ),
                   label: Text(
                     'Potong',
                     style: AppTheme.jakarta(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: pal.sageSoftText,
+                      color: pal.ink,
                     ),
                   ),
                 ),

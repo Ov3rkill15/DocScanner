@@ -200,7 +200,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     alignment: Alignment.center,
                                     decoration: BoxDecoration(
                                       color: active
-                                          ? const Color(0xFFC1502E)
+                                          ? inkColor
                                           : (isDark
                                               ? const Color(0xFF2B2720)
                                               : const Color(0xFFF2EEE7)),
@@ -211,7 +211,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
-                                        color: active ? Colors.white : inkColor,
+                                        color: active
+                                            ? AppPalette.of(context).canvas
+                                            : inkColor,
                                       ),
                                     ),
                                   ),
@@ -223,8 +225,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       SliderTheme(
                         data: SliderTheme.of(context).copyWith(
-                          activeTrackColor: const Color(0xFF4E7A5B),
-                          thumbColor: const Color(0xFF4E7A5B),
+                          activeTrackColor: inkColor,
+                          thumbColor: inkColor,
                         ),
                         child: Slider(
                           value: _settings.defaultTargetMb.clamp(0.5, 8.0),
@@ -323,7 +325,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           style: TextStyle(fontSize: 12, color: muteColor),
                         ),
                         value: _settings.autoOcrOnExport,
-                        activeThumbColor: const Color(0xFF4E7A5B),
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: const Color(0xFF4E7A5B),
                         onChanged: (v) =>
                             _update((s) => s.copyWith(autoOcrOnExport: v)),
                       ),
@@ -342,7 +345,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           style: TextStyle(fontSize: 12, color: muteColor),
                         ),
                         value: _settings.showPageNumbers,
-                        activeThumbColor: const Color(0xFF4E7A5B),
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: const Color(0xFF4E7A5B),
                         onChanged: (v) =>
                             _update((s) => s.copyWith(showPageNumbers: v)),
                       ),

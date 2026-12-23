@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -389,11 +388,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Batal'),
           ),
-          FilledButton.icon(
+          FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(backgroundColor: pal.sage),
-            icon: const Icon(LucideIcons.folderInput, size: 16),
-            label: const Text('Gabungkan'),
+            child: const Text('Gabungkan'),
           ),
         ],
       ),
@@ -859,7 +857,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: ListTile(
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
-                          side: BorderSide(color: pal.border),
                         ),
                         leading: Icon(LucideIcons.fileText, color: pal.ink),
                         title: Text(
@@ -981,8 +978,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         },
                         style: OutlinedButton.styleFrom(
                           foregroundColor: pal.ink,
-                          backgroundColor: pal.surface,
-                          side: BorderSide(color: pal.border),
                         ),
                         icon: Icon(
                           LucideIcons.folderPlus,
@@ -1099,7 +1094,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   SizedBox(
                     width: double.infinity,
                     height: 52,
-                    child: FilledButton.icon(
+                    child: FilledButton(
                       onPressed: selectedPaths.length < 2
                           ? null
                           : () async {
@@ -1109,8 +1104,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       style: FilledButton.styleFrom(
                         backgroundColor: pal.accent,
                       ),
-                      icon: const Icon(LucideIcons.merge, size: 18),
-                      label: Text(
+                      child: Text(
                         'Gabungkan (${selectedPaths.length} PDF)',
                         style: AppTheme.jakarta(
                           fontSize: 14,
@@ -1734,13 +1728,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
                                   color: selectedCat == cat
-                                      ? Colors.white
+                                      ? pal.canvas
                                       : pal.ink,
                                 ),
                               ),
                               selected: selectedCat == cat,
-                              selectedColor: pal.accent,
-                              backgroundColor: pal.surface,
+                              selectedColor: pal.ink,
                               onSelected: (_) {
                                 setSheetState(() => selectedCat = cat);
                                 persistChanges();
@@ -1779,18 +1772,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   style: AppTheme.jakarta(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
-                                    color: pal.amberLabel,
+                                    color: pal.ink,
                                   ),
-                                ),
-                                backgroundColor:
-                                    pal.amber.withValues(alpha: 0.16),
-                                side: BorderSide(
-                                  color: pal.amber.withValues(alpha: 0.45),
                                 ),
                                 deleteIcon: Icon(
                                   LucideIcons.x,
                                   size: 14,
-                                  color: pal.amberLabel,
+                                  color: pal.body,
                                 ),
                                 deleteButtonTooltipMessage: 'Hapus tag $tag',
                                 onDeleted: () {
@@ -1856,14 +1844,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: doc.hasTag(preset)
-                                      ? Colors.white
+                                      ? pal.canvas
                                       : pal.ink,
                                 ),
                               ),
                               selected: doc.hasTag(preset),
-                              selectedColor: pal.sage,
-                              checkmarkColor: Colors.white,
-                              backgroundColor: pal.surface,
+                              selectedColor: pal.ink,
                               onSelected: (checked) {
                                 setSheetState(() {
                                   if (checked) {
@@ -2358,21 +2344,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: SizedBox(
                 width: 48,
                 height: 48,
-                child: Center(
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: pal.surface,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: pal.border),
-                    ),
-                    child: Icon(
-                      LucideIcons.settings,
-                      size: 19,
-                      color: pal.ink,
-                    ),
-                  ),
+                child: Icon(
+                  LucideIcons.settings,
+                  size: 22,
+                  color: pal.ink,
                 ),
               ),
             ),
@@ -2389,11 +2364,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child: Container(
             height: 48,
             decoration: BoxDecoration(
-              color: pal.surface,
+              color: pal.track,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: pal.border),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
                 Icon(LucideIcons.search, size: 18, color: pal.mute),
@@ -2445,61 +2419,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildGridListToggle(AppPalette pal) {
-    final activeBg = pal.isDark ? pal.accent : AppColors.ink;
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: pal.surface,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: pal.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(
-            button: true,
-            label: 'Tampilan Grid',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _isGridView = true),
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: _isGridView ? activeBg : Colors.transparent,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  LucideIcons.layoutGrid,
-                  size: 17,
-                  color: _isGridView ? Colors.white : pal.body,
-                ),
-              ),
-            ),
-          ),
-          Semantics(
-            button: true,
-            label: 'Tampilan Daftar',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _isGridView = false),
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: !_isGridView ? activeBg : Colors.transparent,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  LucideIcons.list,
-                  size: 17,
-                  color: !_isGridView ? Colors.white : pal.body,
-                ),
-              ),
-            ),
-          ),
-        ],
+    return IconButton(
+      tooltip: _isGridView ? 'Tampilan Daftar' : 'Tampilan Grid',
+      onPressed: () => setState(() => _isGridView = !_isGridView),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      style: IconButton.styleFrom(backgroundColor: pal.track),
+      icon: Icon(
+        _isGridView ? LucideIcons.list : LucideIcons.layoutGrid,
+        size: 20,
+        color: pal.ink,
       ),
     );
   }
@@ -2554,28 +2482,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   height: 116,
                   child: Stack(
                     children: [
-                      const Positioned.fill(
-                        child: CustomPaint(
-                          painter: _ScanCardArcsPainter(),
-                        ),
-                      ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                        padding: const EdgeInsets.fromLTRB(14, 14, 12, 12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.18),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                LucideIcons.scanLine,
-                                size: 19,
-                                color: Colors.white,
-                              ),
+                            const Icon(
+                              LucideIcons.scanLine,
+                              size: 26,
+                              color: Colors.white,
                             ),
                             const Spacer(),
                             Text(
@@ -2583,20 +2498,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTheme.jakarta(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
                                 color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              'Deteksi tepi otomatis',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.jakarta(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white.withValues(alpha: 0.88),
                               ),
                             ),
                           ],
@@ -2655,7 +2559,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     List<ScanDocument> searchedDocs,
     AppPalette pal,
   ) {
-    final activeBg = pal.isDark ? pal.accent : AppColors.ink;
+    final activeBg = pal.ink;
     return SizedBox(
       height: 44,
       child: ListView.separated(
@@ -2679,11 +2583,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
-                  color: isSelected ? activeBg : pal.surface,
+                  color: isSelected ? activeBg : pal.track,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: isSelected ? activeBg : pal.border,
-                  ),
                 ),
                 alignment: Alignment.center,
                 child: Row(
@@ -2694,7 +2595,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       style: AppTheme.jakarta(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: isSelected ? Colors.white : pal.ink,
+                        color: isSelected ? pal.canvas : pal.ink,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -2704,7 +2605,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: isSelected
-                            ? Colors.white.withValues(alpha: 0.78)
+                            ? pal.canvas.withValues(alpha: 0.78)
                             : pal.body,
                         tabular: true,
                       ),
@@ -2747,23 +2648,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ? pal.amber
                     : pal.amber.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: isSelected
-                      ? pal.amber
-                      : pal.amber.withValues(alpha: 0.38),
-                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    LucideIcons.tag,
-                    size: 12,
-                    color: isSelected ? Colors.white : pal.amberLabel,
-                  ),
-                  const SizedBox(width: 5),
                   Text(
-                    '$tag ($tagCount)',
+                    '$tag  $tagCount',
                     style: AppTheme.jakarta(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -2918,18 +2808,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: pal.tray,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              hasActiveFilter ? LucideIcons.fileSearch : LucideIcons.scanLine,
-              size: 28,
-              color: pal.ink,
-            ),
+          Icon(
+            hasActiveFilter ? LucideIcons.fileSearch : LucideIcons.scanLine,
+            size: 32,
+            color: pal.ink,
           ),
           const SizedBox(height: 16),
           Text(
@@ -2957,7 +2839,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 20),
-          FilledButton.icon(
+          FilledButton(
             onPressed: hasActiveFilter
                 ? () {
                     _searchController.clear();
@@ -2971,15 +2853,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             style: FilledButton.styleFrom(
               backgroundColor: pal.accent,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999),
-              ),
             ),
-            icon: Icon(
-              hasActiveFilter ? LucideIcons.rotateCcw : LucideIcons.scanLine,
-              size: 17,
-            ),
-            label: Text(hasActiveFilter ? 'Reset Filter' : 'Mulai Scan'),
+            child: Text(hasActiveFilter ? 'Reset Filter' : 'Mulai Scan'),
           ),
         ],
       ),
@@ -3053,7 +2928,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       decoration: BoxDecoration(
                         color: pal.track,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: pal.border),
                       ),
                       child: Row(
                         children: [
@@ -3190,7 +3064,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
-  /// 120Hz-optimized Floating Bottom Navigation Dock (no GPU-blocking BackdropFilter blur).
+  /// Floating bottom navigation dock (no GPU-blocking BackdropFilter blur).
   Widget _buildBottomFadeAndFloatingDock(AppPalette pal) {
     final bgColor = pal.canvas;
     final pillBg = pal.surface.withValues(alpha: 0.97);
@@ -3225,20 +3099,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 bottom: 22 + MediaQuery.paddingOf(context).bottom * 0.4,
               ),
               child: SizedBox(
-                width: 300,
-                height: 88,
+                width: 330,
+                height: 72,
                 child: Stack(
                   alignment: Alignment.bottomCenter,
                   clipBehavior: Clip.none,
                   children: [
                     Container(
-                      width: 300,
-                      height: 68,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      width: 330,
+                      height: 72,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                       decoration: BoxDecoration(
                         color: pillBg,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: pal.border),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(
@@ -3269,7 +3142,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               },
                             ),
                           ),
-                          const SizedBox(width: 74),
+                          const SizedBox(width: 124),
                           Expanded(
                             child: _FloatingDockTabButton(
                               icon: LucideIcons.folderOpen,
@@ -3291,37 +3164,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ),
                     Positioned(
-                      top: 0,
+                      top: 8,
                       child: Semantics(
                         button: true,
                         label: 'Pindai dokumen baru',
                         child: GestureDetector(
                           onTap: _startNewScan,
                           child: Container(
-                            width: 78,
-                            height: 78,
-                            padding: const EdgeInsets.all(5),
+                            width: 116,
+                            height: 56,
+                            alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: bgColor,
-                              shape: BoxShape.circle,
+                              color: pal.accent,
+                              borderRadius: BorderRadius.circular(999),
                             ),
-                            child: Container(
-                              width: 68,
-                              height: 68,
-                              decoration: BoxDecoration(
-                                color: pal.accent,
-                                shape: BoxShape.circle,
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x44C1502E),
-                                    blurRadius: 14,
-                                    offset: Offset(0, 6),
-                                  ),
-                                ],
-                              ),
-                              child: const Icon(
-                                LucideIcons.scanLine,
-                                size: 26,
+                            child: Text(
+                              'Scan',
+                              style: AppTheme.jakarta(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
                             ),
@@ -3338,32 +3199,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
   }
-}
-
-class _ScanCardArcsPainter extends CustomPainter {
-  const _ScanCardArcsPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.14)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-
-    final center = Offset(size.width * 0.92, size.height * 0.08);
-    for (final radius in <double>[28, 48, 68]) {
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        math.pi * 0.42,
-        math.pi * 0.72,
-        false,
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _SecondaryBentoToolCard extends StatelessWidget {
@@ -3393,27 +3228,11 @@ class _SecondaryBentoToolCard extends StatelessWidget {
           child: Container(
             width: 104,
             height: 116,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: pal.border),
-            ),
+            padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: pal.tray,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    icon,
-                    size: 18,
-                    color: pal.ink,
-                  ),
-                ),
+                Icon(icon, size: 24, color: pal.ink),
                 const Spacer(),
                 Text(
                   title,
@@ -3421,7 +3240,7 @@ class _SecondaryBentoToolCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.jakarta(
                     fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: pal.ink,
                     height: 1.2,
                   ),
@@ -3451,7 +3270,7 @@ class _UtilityActionChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: pal.surface,
+      color: pal.track,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
@@ -3460,14 +3279,10 @@ class _UtilityActionChip extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 44),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: pal.border),
-            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 15, color: pal.accent),
+                Icon(icon, size: 15, color: pal.ink),
                 const SizedBox(width: 7),
                 Text(
                   label,
@@ -3519,8 +3334,8 @@ class _FloatingDockTabButton extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                size: 19,
-                color: isSelected ? pal.accent : color,
+                size: 22,
+                color: color,
               ),
               const SizedBox(height: 2),
               Text(
@@ -3566,23 +3381,11 @@ class _ThemedActionTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        child: Container(
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: pal.border),
-          ),
           child: Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: accent, size: 20),
-              ),
+              Icon(icon, color: accent, size: 24),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

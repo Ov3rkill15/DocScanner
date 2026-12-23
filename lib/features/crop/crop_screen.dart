@@ -701,12 +701,7 @@ class _CropScreenState extends State<CropScreen>
                               _animateToCorners(_defaultInsetCorners()),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: pal.ink,
-                            backgroundColor: pal.surface,
-                            side: BorderSide(color: pal.border, width: 1.4),
                             padding: const EdgeInsets.symmetric(horizontal: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999),
-                            ),
                           ),
                           icon: Icon(
                             LucideIcons.refreshCcw,
@@ -729,15 +724,8 @@ class _CropScreenState extends State<CropScreen>
                         child: OutlinedButton.icon(
                           onPressed: _isDetecting ? null : _handleAutoDetect,
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: pal.amberLabel,
-                            backgroundColor: pal.amber.withValues(alpha: 0.14),
-                            side: BorderSide(
-                              color: pal.amber.withValues(alpha: 0.50),
-                            ),
+                            foregroundColor: pal.ink,
                             padding: const EdgeInsets.symmetric(horizontal: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999),
-                            ),
                           ),
                           icon: _isDetecting
                               ? SizedBox(
@@ -749,16 +737,16 @@ class _CropScreenState extends State<CropScreen>
                                   ),
                                 )
                               : Icon(
-                                  LucideIcons.wandSparkles,
+                                  LucideIcons.scan,
                                   size: 16,
-                                  color: pal.amberLabel,
+                                  color: pal.ink,
                                 ),
                           label: Text(
                             'Auto-Detect',
                             style: AppTheme.jakarta(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: pal.amberLabel,
+                              color: pal.ink,
                             ),
                           ),
                         ),
@@ -767,19 +755,15 @@ class _CropScreenState extends State<CropScreen>
                       Expanded(
                         child: SizedBox(
                           height: 50,
-                          child: FilledButton.icon(
+                          child: FilledButton(
                             onPressed: _handleApply,
                             style: FilledButton.styleFrom(
                               backgroundColor: pal.sage,
                               foregroundColor: Colors.white,
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
                             ),
-                            icon: const Icon(LucideIcons.check, size: 17),
-                            label: Text(
+                            child: Text(
                               'Terapkan',
                               style: AppTheme.jakarta(
                                 fontSize: 14,
