@@ -12,7 +12,8 @@ class AppSettings {
   final bool autoOcrOnExport;
   final String themePreference; // 'system' | 'light' | 'dark'
 
-  /// Scan with the app's own camera instead of Google's scanner.
+  /// Scan with the app's own camera. Off means Google's scanner, which is also used when the own
+  /// camera cannot open.
   final bool useInAppCamera;
 
   const AppSettings({
@@ -22,7 +23,7 @@ class AppSettings {
     this.watermarkText,
     this.autoOcrOnExport = true,
     this.themePreference = 'system',
-    this.useInAppCamera = false,
+    this.useInAppCamera = true,
   });
 
   CompressionLevel get nearestPreset =>
@@ -100,7 +101,7 @@ class AppSettings {
       watermarkText: json['watermarkText'] as String?,
       autoOcrOnExport: json['autoOcrOnExport'] as bool? ?? true,
       themePreference: safeTheme,
-      useInAppCamera: json['useInAppCamera'] as bool? ?? false,
+      useInAppCamera: json['useInAppCamera'] as bool? ?? true,
     );
   }
 }

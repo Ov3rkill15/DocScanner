@@ -204,19 +204,7 @@ class _CameraScreenState extends State<CameraScreen>
             icon: const Icon(LucideIcons.x),
             onPressed: _confirmLeave,
           ),
-          Expanded(
-            child: Center(
-              child: ValueListenableBuilder(
-                valueListenable: _camera.speed,
-                builder: (_, speed, _) => Text(
-                  speed.$1 == 0
-                      ? ''
-                      : '${speed.$1.round()} per detik, ${speed.$2.round()} ms',
-                  style: AppTheme.jakarta(fontSize: 12, color: _pal.mute),
-                ),
-              ),
-            ),
-          ),
+          const Spacer(),
           if (_camera.hasTorch)
             IconButton(
               tooltip: _camera.torchOn ? 'Matikan lampu' : 'Nyalakan lampu',

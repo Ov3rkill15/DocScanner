@@ -4,7 +4,7 @@ DocScanner adalah aplikasi Android untuk memindai, mengedit, mengatur, dan memba
 
 ## Fitur
 
-- Memindai dokumen multi-halaman menggunakan Google ML Kit Document Scanner.
+- Memindai dokumen multi-halaman dengan kamera sendiri yang ditulis di Rust. Pemindai Google ML Kit menjadi cadangan.
 - Mengimpor gambar dan PDF, serta menerima berkas melalui Android Share.
 - Mengedit halaman secara non-destruktif: potong perspektif, putar, atur gambar, dan pilih filter.
 - Filter dokumen: Asli, B&W Pro, Magic Color, Hapus Bayangan, dan Abu-abu.
@@ -19,11 +19,11 @@ DocScanner adalah aplikasi Android untuk memindai, mengedit, mengatur, dan memba
 | Lapisan | Teknologi | Tanggung jawab |
 | --- | --- | --- |
 | UI dan state | Flutter / Dart | Layar aplikasi, navigasi, interaksi, state editor, dan metadata dokumen |
-| Core engine | Rust + `flutter_rust_bridge` | Pemrosesan gambar, crop perspektif, filter, thumbnail, estimasi ukuran, dan operasi PDF |
+| Core engine | Rust + `flutter_rust_bridge` | Kamera scan (Camera2 NDK), deteksi tepi, pemrosesan gambar, crop perspektif, filter, thumbnail, estimasi ukuran, dan operasi PDF |
 | Integrasi Android | Kotlin | ML Kit Document Scanner, share intent, penyimpanan MediaStore/SAF, dan thumbnail PDF |
 | OCR | Google ML Kit | Pengenalan teks di perangkat dan penyediaan data untuk lapisan teks PDF |
 
-Perubahan editor disimpan sebagai resep edit; gambar sumber tidak ditimpa saat pengguna mengubah crop, rotasi, atau filter. Pemrosesan inti berjalan lokal di perangkat. ML Kit menyediakan pemindaian dan OCR, sedangkan Rust menjalankan pipeline gambar dan PDF.
+Perubahan editor disimpan sebagai resep edit; gambar sumber tidak ditimpa saat pengguna mengubah crop, rotasi, atau filter. Pemrosesan inti berjalan lokal di perangkat. Rust menjalankan kamera, pipeline gambar, dan PDF, sedangkan ML Kit menyediakan OCR dan pemindai cadangan.
 
 ## Persyaratan Pengembangan
 
@@ -85,4 +85,4 @@ rust/tests/    Tes Rust untuk pemrosesan gambar dan PDF
 
 ## Versi
 
-Versi aplikasi dan crate Rust saat ini adalah `2.0.0`. Lihat `pubspec.yaml` dan `rust/Cargo.toml` untuk detail versi dan dependensi.
+Versi aplikasi dan crate Rust saat ini adalah `2.1.0`. Lihat `pubspec.yaml` dan `rust/Cargo.toml` untuk detail versi dan dependensi.

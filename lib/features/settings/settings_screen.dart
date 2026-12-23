@@ -244,7 +244,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Divider(color: borderColor, height: 1),
                       SwitchListTile(
                         title: Text(
-                          'Kamera Baru (Uji Coba)',
+                          'Kamera DocScanner',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -252,7 +252,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                         subtitle: Text(
-                          'Memindai di dalam aplikasi tanpa pemindai Google',
+                          'Matikan untuk memakai pemindai Google',
                           style: TextStyle(fontSize: 12, color: muteColor),
                         ),
                         value: _settings.useInAppCamera,

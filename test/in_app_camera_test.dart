@@ -214,7 +214,9 @@ void main() {
     return () => pages;
   }
 
-  testWidgets('Google scanner stays the default', (tester) async {
+  testWidgets('Google scanner is used when the own camera is turned off',
+      (tester) async {
+    SettingsService.notifier.value = const AppSettings(useInAppCamera: false);
     final channel = _FakeChannel();
     expect((await startScan(tester, channel))(), ['google.jpg']);
     expect(channel.permissionRequests, 0);
@@ -486,10 +488,10 @@ void main() {
     expect(pages(), isEmpty);
   });
 
-  test('the camera setting is saved and is off for existing users', () {
-    expect(AppSettings.fromJson(const {}).useInAppCamera, isFalse);
-    final saved = const AppSettings(useInAppCamera: true).toJson();
-    expect(AppSettings.fromJson(saved).useInAppCamera, isTrue);
+  test('the camera setting is saved and is on for existing users', () {
+    expect(AppSettings.fromJson(const {}).useInAppCamera, isTrue);
+    final saved = const AppSettings(useInAppCamera: false).toJson();
+    expect(AppSettings.fromJson(saved).useInAppCamera, isFalse);
   });
 
   test('a scanned page starts cropped to the outline the camera found', () {

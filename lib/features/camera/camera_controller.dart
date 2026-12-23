@@ -21,8 +21,8 @@ class LiveOutline {
 
 typedef CameraPreview = ({int textureId, int quarterTurns, double aspectRatio});
 
-/// Connects the camera screen to the Rust camera. Frame updates go through [outline] and
-/// [speed] only, so 30 updates a second never rebuild the screen.
+/// Connects the camera screen to the Rust camera. Frame updates go through [outline]
+/// only, so 30 updates a second never rebuild the screen.
 class CameraController extends ChangeNotifier {
   CameraController(this._channel, {this.pageLimit});
 
@@ -34,7 +34,6 @@ class CameraController extends ChangeNotifier {
   final ValueNotifier<LiveOutline> outline = ValueNotifier(LiveOutline.none);
 
   /// Outline updates per second and milliseconds spent on each.
-  final ValueNotifier<(double, double)> speed = ValueNotifier((0, 0));
 
   final List<CapturedPage> pages = [];
   CameraPreview? preview;
@@ -136,7 +135,6 @@ class CameraController extends ChangeNotifier {
       case rust.CameraEventKind.frame:
         if (preview == null) return;
         outline.value = LiveOutline(event.quad, event.steadiness);
-        speed.value = (event.framesPerSecond, event.analysisMs);
       case rust.CameraEventKind.shotStarted:
         shotsTaken++;
         saving++;
