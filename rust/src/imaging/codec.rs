@@ -4,33 +4,100 @@ use image::{ColorType, DynamicImage, RgbImage};
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::Path;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
 
-pub struct CachedSourceEntry {
+/// Long side of the working copy that every on-screen picture is made from.
+pub const VIEW_SIDE: u32 = 2048;
+const VIEW_QUALITY: u8 = 88;
+/// Working copies kept in memory: the open page and the ones around it.
+const VIEWS_IN_MEMORY: usize = 4;
+
+struct CachedView {
     path: String,
     file_len: u64,
     modified: Option<SystemTime>,
-    pub full_rgb: RgbImage,
-    preview_2048: OnceLock<RgbImage>,
+    image: Arc<RgbImage>,
 }
 
-impl CachedSourceEntry {
-    pub fn preview_source(&self, max_dim: u32) -> &RgbImage {
-        if max_dim <= 2048 && self.full_rgb.width().max(self.full_rgb.height()) > 2048 {
-            self.preview_2048
-                .get_or_init(|| crate::imaging::geometry::downscale_to_max_dim(&self.full_rgb, 2048))
-        } else {
-            &self.full_rgb
+/// Most recently used last.
+static VIEW_CACHE: Mutex<Vec<CachedView>> = Mutex::new(Vec::new());
+
+/// Where the working copy of a photo is stored. Dart copies it along with the photo
+/// (`FileService.viewPath`), so both sides must use the same name.
+pub fn view_path(source: &str) -> String {
+    format!("{source}.view.jpg")
+}
+
+/// The stored working copy, unless the photo changed after it was made.
+fn stored_view(source: &str, source_modified: Option<SystemTime>) -> Option<String> {
+    let path = view_path(source);
+    let made = fs::metadata(&path).ok()?.modified().ok();
+    (made >= source_modified).then_some(path)
+}
+
+/// Whether `load_view` can avoid opening the full photo.
+pub fn has_stored_view(source: &str) -> bool {
+    let modified = fs::metadata(source).and_then(|m| m.modified()).ok();
+    stored_view(source, modified).is_some()
+}
+
+/// Upright picture of at most `VIEW_SIDE`, for everything shown on screen. Reads a stored working
+/// copy when there is one, which is several times faster than opening the full photo.
+pub fn load_view(source: &str) -> Result<Arc<RgbImage>, DocError> {
+    let meta = fs::metadata(source).map_err(|_| DocError::FileNotFound(source.to_string()))?;
+    let (file_len, modified) = (meta.len(), meta.modified().ok());
+    {
+        let mut cache = VIEW_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        let hit = cache
+            .iter()
+            .position(|v| v.path == source && v.file_len == file_len && v.modified == modified);
+        if let Some(index) = hit {
+            let view = cache.remove(index);
+            let image = Arc::clone(&view.image);
+            cache.push(view);
+            return Ok(image);
         }
     }
+    let stored = stored_view(source, modified).and_then(|p| decode_rgb_upright_uncached(&p).ok());
+    let image = match stored {
+        Some(image) => image,
+        None => {
+            let full = decode_rgb_upright_uncached(source)?;
+            if full.width().max(full.height()) <= VIEW_SIDE {
+                full
+            } else {
+                crate::imaging::geometry::downscale_to_max_dim(&full, VIEW_SIDE)
+            }
+        }
+    };
+    let image = Arc::new(image);
+    remember_view(source, file_len, modified, Arc::clone(&image));
+    Ok(image)
 }
 
-static LAST_SOURCE_CACHE: OnceLock<Mutex<Option<Arc<CachedSourceEntry>>>> = OnceLock::new();
+fn remember_view(
+    source: &str,
+    file_len: u64,
+    modified: Option<SystemTime>,
+    image: Arc<RgbImage>,
+) {
+    let mut cache = VIEW_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|v| v.path != source);
+    if cache.len() >= VIEWS_IN_MEMORY {
+        cache.remove(0);
+    }
+    cache.push(CachedView { path: source.to_string(), file_len, modified, image });
+}
+
+/// Stores the working copy next to the photo.
+pub fn store_view(source: &str, view: &RgbImage) -> Result<(), DocError> {
+    write_jpeg_to_path(view, &view_path(source), VIEW_QUALITY)
+}
 
 /// Reads EXIF orientation tag (1..=8), defaulting to 1 when absent or unreadable.
 pub fn read_exif_orientation(path: &Path) -> u32 {
@@ -81,37 +148,6 @@ pub fn apply_exif_orientation(img: RgbImage, orientation: u32) -> RgbImage {
         8 => image::imageops::rotate270(&img),
         _ => img,
     }
-}
-
-/// Decodes JPEG (via SIMD zune-jpeg) or PNG/WebP (via image crate) into a shared upright RgbImage,
-/// reusing the active editor page buffer when file path, size, and mtime match.
-pub fn decode_rgb_entry_cached(path_str: &str) -> Result<Arc<CachedSourceEntry>, DocError> {
-    let path = Path::new(path_str);
-    let meta = fs::metadata(path).map_err(|_| DocError::FileNotFound(path_str.to_string()))?;
-    let file_len = meta.len();
-    let modified = meta.modified().ok();
-
-    let cache = LAST_SOURCE_CACHE.get_or_init(|| Mutex::new(None));
-    if let Ok(guard) = cache.lock() {
-        if let Some(ref entry) = *guard {
-            if entry.path == path_str && entry.file_len == file_len && entry.modified == modified {
-                return Ok(Arc::clone(entry));
-            }
-        }
-    }
-
-    let full_rgb = decode_rgb_upright_uncached(path_str)?;
-    let entry = Arc::new(CachedSourceEntry {
-        path: path_str.to_string(),
-        file_len,
-        modified,
-        full_rgb,
-        preview_2048: OnceLock::new(),
-    });
-    if let Ok(mut guard) = cache.lock() {
-        *guard = Some(Arc::clone(&entry));
-    }
-    Ok(entry)
 }
 
 /// Decodes JPEG (via SIMD zune-jpeg) or PNG/WebP (via image crate) into an owned upright RgbImage.
@@ -188,6 +224,26 @@ mod tests {
 
         let dims = get_image_dimensions_impl(img_path.to_str().unwrap()).expect("read dims");
         assert_eq!(dims, (320, 240));
+    }
+
+    #[test]
+    fn a_stored_view_is_used_until_the_photo_changes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("photo.jpg").to_string_lossy().into_owned();
+        let photo = |v| encode_jpeg_bytes(&RgbImage::from_pixel(3000, 2000, Rgb([v; 3])), 90).unwrap();
+        fs::write(&path, photo(200)).unwrap();
+        assert!(!has_stored_view(&path));
+        // A different shade shows which of the two files was read.
+        store_view(&path, &RgbImage::from_pixel(2048, 1365, Rgb([50; 3]))).unwrap();
+        assert!(has_stored_view(&path));
+        assert!(load_view(&path).unwrap().get_pixel(5, 5)[0] < 60);
+
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(&path, photo(120)).unwrap();
+        assert!(!has_stored_view(&path));
+        let fresh = load_view(&path).unwrap();
+        assert_eq!(fresh.width(), VIEW_SIDE);
+        assert!(fresh.get_pixel(5, 5)[0].abs_diff(120) < 5);
     }
 
     #[test]

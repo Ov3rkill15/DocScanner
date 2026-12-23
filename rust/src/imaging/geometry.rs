@@ -1,6 +1,6 @@
 use crate::camera::detect::detect_quad;
 use crate::error::DocError;
-use crate::imaging::codec::decode_rgb_entry_cached;
+use crate::imaging::codec::load_view;
 use crate::pipeline::recipe::Point2D;
 use image::{GrayImage, RgbImage};
 use nalgebra::{SMatrix, SVector};
@@ -349,8 +349,7 @@ fn otsu_threshold(hist: &[u32; 256], total: u32) -> u8 {
 
 /// Detects outer document paper corners [TL, TR, BR, BL] normalized 0.0..=1.0 using Otsu + imageproc Canny.
 pub fn detect_document_quad_impl(source_path: &str) -> Result<Vec<Point2D>, DocError> {
-    let entry = decode_rgb_entry_cached(source_path)?;
-    let small = downscale_to_max_dim(entry.preview_source(480), 480);
+    let small = downscale_to_max_dim(&*load_view(source_path)?, 480);
     let w = small.width() as usize;
     let h = small.height() as usize;
 
