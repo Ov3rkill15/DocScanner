@@ -11,12 +11,13 @@ import '../../models/scan_document.dart';
 import '../../models/scan_page.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
+import '../../services/scan_session.dart';
 import '../../services/settings_service.dart';
 import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../export/export_sheet.dart';
 import '../inspector/inspector_screen.dart';
-import '../../widgets/scan_progress.dart';
+import '../camera/scan_pages.dart';
 import 'editor_controller.dart';
 
 /// Screen 03: Editor Pro — consistent Light/Dark theme, 120Hz transition-safe preview loading,
@@ -75,7 +76,13 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _showFineAdjustments = false;
   double _splitRatio = 0.5;
   bool _isSaving = false;
+
+  /// Pages scanned from inside the editor; whoever opened it takes care of the others.
+  final List<String> _scannedPaths = [];
   bool _routeListenerAttached = false;
+
+  /// Page whose sharp picture is on screen, so that later edits keep showing it while they decode.
+  String? _sharpPageId;
   final TransformationController _zoomController = TransformationController();
   double _currentZoom = 1.0;
 
@@ -153,6 +160,7 @@ class _EditorScreenState extends State<EditorScreen> {
     if (_ownsController) {
       _controller.dispose();
     }
+    ScanSession.release(_scannedPaths);
     super.dispose();
   }
 
@@ -963,7 +971,8 @@ class _EditorScreenState extends State<EditorScreen> {
     if (action == 'scan') {
       try {
         final paths =
-            await runWithScanProgress(context, _scannerChannel.scanDocument);
+            await scanPages(context, _scannerChannel);
+        _scannedPaths.addAll(paths);
         if (paths.isNotEmpty && mounted) {
           _controller.appendImagePaths(paths);
         }
@@ -1389,6 +1398,24 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  /// A small picture of the page as it is now, shown until the sharp one is ready. Null rather
+  /// than the uncropped photo, which would jump to the crop a moment later.
+  Widget? _buildQuickPicture(ScanPage page) {
+    final bytes = _controller.quickPictureFor(page);
+    if (bytes != null) {
+      return Image.memory(bytes, fit: BoxFit.contain, gaplessPlayback: true);
+    }
+    final path = page.thumbnailPath ??
+        (page.recipe.showsWholePhoto ? page.recipe.sourcePath : null);
+    if (path == null || !File(path).existsSync()) return null;
+    return Image.file(
+      File(path),
+      fit: BoxFit.contain,
+      cacheWidth: 540,
+      filterQuality: FilterQuality.medium,
+    );
+  }
+
   Widget _buildPreviewCanvas(AppPalette pal) {
     final afterBytes = _controller.filteredPreviewBytes;
     final beforeBytes = _controller.originalPreviewBytes;
@@ -1400,10 +1427,8 @@ class _EditorScreenState extends State<EditorScreen> {
 
     // Fast lightweight placeholder during route entrance (uses pre-cached 360px thumbnail, NEVER full 12MP file!)
     if (afterBytes == null) {
-      final page = _controller.currentPage;
-      final fastThumbPath = page.thumbnailPath ?? page.recipe.sourcePath;
-      final hasThumb = File(fastThumbPath).existsSync();
-
+      _sharpPageId = null;
+      final quickPicture = _buildQuickPicture(_controller.currentPage);
       return Container(
         width: double.infinity,
         height: double.infinity,
@@ -1416,51 +1441,49 @@ class _EditorScreenState extends State<EditorScreen> {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            if (hasThumb)
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Image.file(
-                  File(fastThumbPath),
-                  fit: BoxFit.contain,
-                  cacheWidth: 540,
-                  filterQuality: FilterQuality.medium,
+            if (quickPicture != null)
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: quickPicture,
+                ),
+              )
+            else
+              Positioned(
+                bottom: 12,
+                right: 12,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: pal.surface.withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: pal.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: pal.accent,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Menyiapkan HD',
+                        style: AppTheme.jakarta(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: pal.ink,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            Positioned(
-              bottom: 12,
-              right: 12,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(
-                  color: pal.surface.withValues(alpha: 0.94),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: pal.border),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 13,
-                      height: 13,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: pal.accent,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Menyiapkan HD',
-                      style: AppTheme.jakarta(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: pal.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           ],
         ),
       );
@@ -1534,6 +1557,14 @@ class _EditorScreenState extends State<EditorScreen> {
                         afterBytes,
                         fit: BoxFit.contain,
                         gaplessPlayback: true,
+                        // Decoding takes a few frames; keep the small picture up until then.
+                        frameBuilder: (_, child, frame, _) {
+                          final page = _controller.currentPage;
+                          if (frame != null) _sharpPageId = page.id;
+                          return _sharpPageId == page.id
+                              ? child
+                              : _buildQuickPicture(page) ?? child;
+                        },
                       ),
                     ),
                   ),
@@ -1824,8 +1855,10 @@ class _EditorScreenState extends State<EditorScreen> {
         gaplessPlayback: true,
       );
     }
+    // An edited page must not show up as the whole photo first.
     final displayFile = File(page.displayPath);
-    if (displayFile.existsSync()) {
+    if ((page.thumbnailPath != null || page.recipe.showsWholePhoto) &&
+        displayFile.existsSync()) {
       return Image.file(
         displayFile,
         fit: BoxFit.cover,

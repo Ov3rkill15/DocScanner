@@ -10,4 +10,6 @@ pub enum DocError {
     PdfBuildFailed(String),
     #[error("Kesalahan penyimpanan: {0}")]
     IoError(String),
+    #[error("Kamera bermasalah: {0}")]
+    CameraFailed(String),
 }

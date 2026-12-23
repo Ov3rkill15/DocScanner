@@ -17,6 +17,32 @@ class NativeScannerChannel {
     return paths?.cast<String>() ?? const [];
   }
 
+  /// Asks for the camera permission when needed; true once the camera may be used.
+  Future<bool> requestCameraPermission() async {
+    return await _channel.invokeMethod<bool>('requestCameraPermission') ??
+        false;
+  }
+
+  /// Creates the texture the Rust camera draws on. `isUpright` is false when Flutter receives
+  /// frames as the sensor sees them and has to turn them itself.
+  Future<({int textureId, bool isUpright})> openCameraPreview({
+    required int width,
+    required int height,
+  }) async {
+    final reply = await _channel.invokeMapMethod<String, dynamic>(
+      'openCameraPreview',
+      {'width': width, 'height': height},
+    );
+    return (
+      textureId: (reply!['textureId'] as num).toInt(),
+      isUpright: reply['isUpright'] as bool,
+    );
+  }
+
+  /// Releases the preview texture. Stop the Rust camera first.
+  Future<void> closeCameraPreview() =>
+      _channel.invokeMethod<void>('closeCameraPreview');
+
   /// Consumes pending ACTION_SEND / ACTION_SEND_MULTIPLE shared image paths copied to cacheDir.
   Future<List<String>> getSharedImages() async {
     try {

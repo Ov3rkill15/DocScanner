@@ -86,7 +86,7 @@ extension DocErrorPatterns on DocError {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( DocError_FileNotFound value)?  fileNotFound,TResult Function( DocError_DecodeFailed value)?  decodeFailed,TResult Function( DocError_InvalidQuad value)?  invalidQuad,TResult Function( DocError_PdfBuildFailed value)?  pdfBuildFailed,TResult Function( DocError_IoError value)?  ioError,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( DocError_FileNotFound value)?  fileNotFound,TResult Function( DocError_DecodeFailed value)?  decodeFailed,TResult Function( DocError_InvalidQuad value)?  invalidQuad,TResult Function( DocError_PdfBuildFailed value)?  pdfBuildFailed,TResult Function( DocError_IoError value)?  ioError,TResult Function( DocError_CameraFailed value)?  cameraFailed,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case DocError_FileNotFound() when fileNotFound != null:
@@ -94,7 +94,8 @@ return fileNotFound(_that);case DocError_DecodeFailed() when decodeFailed != nul
 return decodeFailed(_that);case DocError_InvalidQuad() when invalidQuad != null:
 return invalidQuad(_that);case DocError_PdfBuildFailed() when pdfBuildFailed != null:
 return pdfBuildFailed(_that);case DocError_IoError() when ioError != null:
-return ioError(_that);case _:
+return ioError(_that);case DocError_CameraFailed() when cameraFailed != null:
+return cameraFailed(_that);case _:
   return orElse();
 
 }
@@ -112,7 +113,7 @@ return ioError(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( DocError_FileNotFound value)  fileNotFound,required TResult Function( DocError_DecodeFailed value)  decodeFailed,required TResult Function( DocError_InvalidQuad value)  invalidQuad,required TResult Function( DocError_PdfBuildFailed value)  pdfBuildFailed,required TResult Function( DocError_IoError value)  ioError,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( DocError_FileNotFound value)  fileNotFound,required TResult Function( DocError_DecodeFailed value)  decodeFailed,required TResult Function( DocError_InvalidQuad value)  invalidQuad,required TResult Function( DocError_PdfBuildFailed value)  pdfBuildFailed,required TResult Function( DocError_IoError value)  ioError,required TResult Function( DocError_CameraFailed value)  cameraFailed,}){
 final _that = this;
 switch (_that) {
 case DocError_FileNotFound():
@@ -120,7 +121,8 @@ return fileNotFound(_that);case DocError_DecodeFailed():
 return decodeFailed(_that);case DocError_InvalidQuad():
 return invalidQuad(_that);case DocError_PdfBuildFailed():
 return pdfBuildFailed(_that);case DocError_IoError():
-return ioError(_that);}
+return ioError(_that);case DocError_CameraFailed():
+return cameraFailed(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -134,7 +136,7 @@ return ioError(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( DocError_FileNotFound value)?  fileNotFound,TResult? Function( DocError_DecodeFailed value)?  decodeFailed,TResult? Function( DocError_InvalidQuad value)?  invalidQuad,TResult? Function( DocError_PdfBuildFailed value)?  pdfBuildFailed,TResult? Function( DocError_IoError value)?  ioError,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( DocError_FileNotFound value)?  fileNotFound,TResult? Function( DocError_DecodeFailed value)?  decodeFailed,TResult? Function( DocError_InvalidQuad value)?  invalidQuad,TResult? Function( DocError_PdfBuildFailed value)?  pdfBuildFailed,TResult? Function( DocError_IoError value)?  ioError,TResult? Function( DocError_CameraFailed value)?  cameraFailed,}){
 final _that = this;
 switch (_that) {
 case DocError_FileNotFound() when fileNotFound != null:
@@ -142,7 +144,8 @@ return fileNotFound(_that);case DocError_DecodeFailed() when decodeFailed != nul
 return decodeFailed(_that);case DocError_InvalidQuad() when invalidQuad != null:
 return invalidQuad(_that);case DocError_PdfBuildFailed() when pdfBuildFailed != null:
 return pdfBuildFailed(_that);case DocError_IoError() when ioError != null:
-return ioError(_that);case _:
+return ioError(_that);case DocError_CameraFailed() when cameraFailed != null:
+return cameraFailed(_that);case _:
   return null;
 
 }
@@ -159,14 +162,15 @@ return ioError(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String field0)?  fileNotFound,TResult Function( String field0)?  decodeFailed,TResult Function( String field0)?  invalidQuad,TResult Function( String field0)?  pdfBuildFailed,TResult Function( String field0)?  ioError,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String field0)?  fileNotFound,TResult Function( String field0)?  decodeFailed,TResult Function( String field0)?  invalidQuad,TResult Function( String field0)?  pdfBuildFailed,TResult Function( String field0)?  ioError,TResult Function( String field0)?  cameraFailed,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case DocError_FileNotFound() when fileNotFound != null:
 return fileNotFound(_that.field0);case DocError_DecodeFailed() when decodeFailed != null:
 return decodeFailed(_that.field0);case DocError_InvalidQuad() when invalidQuad != null:
 return invalidQuad(_that.field0);case DocError_PdfBuildFailed() when pdfBuildFailed != null:
 return pdfBuildFailed(_that.field0);case DocError_IoError() when ioError != null:
-return ioError(_that.field0);case _:
+return ioError(_that.field0);case DocError_CameraFailed() when cameraFailed != null:
+return cameraFailed(_that.field0);case _:
   return orElse();
 
 }
@@ -184,14 +188,15 @@ return ioError(_that.field0);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String field0)  fileNotFound,required TResult Function( String field0)  decodeFailed,required TResult Function( String field0)  invalidQuad,required TResult Function( String field0)  pdfBuildFailed,required TResult Function( String field0)  ioError,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String field0)  fileNotFound,required TResult Function( String field0)  decodeFailed,required TResult Function( String field0)  invalidQuad,required TResult Function( String field0)  pdfBuildFailed,required TResult Function( String field0)  ioError,required TResult Function( String field0)  cameraFailed,}) {final _that = this;
 switch (_that) {
 case DocError_FileNotFound():
 return fileNotFound(_that.field0);case DocError_DecodeFailed():
 return decodeFailed(_that.field0);case DocError_InvalidQuad():
 return invalidQuad(_that.field0);case DocError_PdfBuildFailed():
 return pdfBuildFailed(_that.field0);case DocError_IoError():
-return ioError(_that.field0);}
+return ioError(_that.field0);case DocError_CameraFailed():
+return cameraFailed(_that.field0);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -205,14 +210,15 @@ return ioError(_that.field0);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String field0)?  fileNotFound,TResult? Function( String field0)?  decodeFailed,TResult? Function( String field0)?  invalidQuad,TResult? Function( String field0)?  pdfBuildFailed,TResult? Function( String field0)?  ioError,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String field0)?  fileNotFound,TResult? Function( String field0)?  decodeFailed,TResult? Function( String field0)?  invalidQuad,TResult? Function( String field0)?  pdfBuildFailed,TResult? Function( String field0)?  ioError,TResult? Function( String field0)?  cameraFailed,}) {final _that = this;
 switch (_that) {
 case DocError_FileNotFound() when fileNotFound != null:
 return fileNotFound(_that.field0);case DocError_DecodeFailed() when decodeFailed != null:
 return decodeFailed(_that.field0);case DocError_InvalidQuad() when invalidQuad != null:
 return invalidQuad(_that.field0);case DocError_PdfBuildFailed() when pdfBuildFailed != null:
 return pdfBuildFailed(_that.field0);case DocError_IoError() when ioError != null:
-return ioError(_that.field0);case _:
+return ioError(_that.field0);case DocError_CameraFailed() when cameraFailed != null:
+return cameraFailed(_that.field0);case _:
   return null;
 
 }
@@ -542,6 +548,72 @@ class _$DocError_IoErrorCopyWithImpl<$Res>
 /// with the given fields replaced by the non-null parameter values.
 @override @pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
   return _then(DocError_IoError(
+null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class DocError_CameraFailed extends DocError {
+  const DocError_CameraFailed(this.field0): super._();
+  
+
+@override final  String field0;
+
+/// Create a copy of DocError
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$DocError_CameraFailedCopyWith<DocError_CameraFailed> get copyWith => _$DocError_CameraFailedCopyWithImpl<DocError_CameraFailed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DocError_CameraFailed&&(identical(other.field0, field0) || other.field0 == field0));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,field0);
+
+@override
+String toString() {
+  return 'DocError.cameraFailed(field0: $field0)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $DocError_CameraFailedCopyWith<$Res> implements $DocErrorCopyWith<$Res> {
+  factory $DocError_CameraFailedCopyWith(DocError_CameraFailed value, $Res Function(DocError_CameraFailed) _then) = _$DocError_CameraFailedCopyWithImpl;
+@override @useResult
+$Res call({
+ String field0
+});
+
+
+
+
+}
+/// @nodoc
+class _$DocError_CameraFailedCopyWithImpl<$Res>
+    implements $DocError_CameraFailedCopyWith<$Res> {
+  _$DocError_CameraFailedCopyWithImpl(this._self, this._then);
+
+  final DocError_CameraFailed _self;
+  final $Res Function(DocError_CameraFailed) _then;
+
+/// Create a copy of DocError
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+  return _then(DocError_CameraFailed(
 null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
 as String,
   ));

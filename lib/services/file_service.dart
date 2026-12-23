@@ -253,8 +253,13 @@ class FileService {
       return destPath;
     }
     await File(sourcePath).copy(destPath);
+    final view = File(viewPath(sourcePath));
+    if (await view.exists()) await view.copy(viewPath(destPath));
     return destPath;
   }
+
+  /// Smaller copy that Rust opens for on-screen pictures (`view_path` in `imaging/codec.rs`).
+  static String viewPath(String photoPath) => '$photoPath.view.jpg';
 
   /// Deletes a document directory and any cached thumbnails belonging to [documentId].
   Future<void> deleteDocument(String documentId) async {

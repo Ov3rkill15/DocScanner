@@ -4,7 +4,9 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../src/rust/api/imaging_api.dart' as rust_imaging;
 import '../src/rust/api/pdf_api.dart' as rust_pdf;
+import '../models/recipe_extensions.dart';
 import '../src/rust/pipeline/recipe.dart';
+import 'text_direction.dart';
 
 /// A single recognized line of text and its position in upright page pixel coordinates.
 class OcrLine {
@@ -225,6 +227,51 @@ class OcrService {
       );
     } finally {
       await recognizer.close();
+    }
+  }
+
+  /// Clockwise quarter turns to add to [recipe] so that its text reads upright, or null when no
+  /// direction has enough text.
+  ///
+  /// Text lying on its side is usually found, but not always, so the other directions are tried
+  /// only when the picture as it is gives no answer.
+  Future<int?> turnsToUpright(PageEditRecipe recipe) async {
+    final tempDir = await getTemporaryDirectory();
+    final path = p.join(
+      tempDir.path,
+      'ocr_upright_${DateTime.now().microsecondsSinceEpoch}.jpg',
+    );
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    try {
+      for (final tried in const [0, 1, 3, 2]) {
+        await rust_imaging.exportPageImage(
+          recipe: recipe.copyWith(
+            rotationQuarters: (recipe.rotationQuarters + tried) % 4,
+          ),
+          outputPath: path,
+          quality: 85,
+          maxDimension: 1280,
+        );
+        final found =
+            await recognizer.processImage(InputImage.fromFilePath(path));
+        final turns = turnsToReadUpright([
+          for (final block in found.blocks)
+            for (final line in block.lines)
+              if (line.cornerPoints.length == 4)
+                (
+                  text: line.text,
+                  angle:
+                      readingAngle(line.cornerPoints[0], line.cornerPoints[1]),
+                ),
+        ]);
+        if (turns != null) return (tried + turns) % 4;
+      }
+      return null;
+    } finally {
+      await recognizer.close();
+      try {
+        await File(path).delete();
+      } on FileSystemException catch (_) {}
     }
   }
 

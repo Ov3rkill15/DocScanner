@@ -2,7 +2,7 @@ use crate::api::pdf_api::PdfSizeEstimate;
 use crate::error::DocError;
 use crate::imaging::codec::{encode_jpeg_bytes, get_image_dimensions_impl};
 use crate::imaging::geometry::downscale_to_max_dim;
-use crate::pipeline::executor::execute_recipe;
+use crate::pipeline::executor::{execute_recipe, FULL_PHOTOS_AT_ONCE};
 use crate::pipeline::recipe::{DocumentFilter, PageEditRecipe};
 use rayon::prelude::*;
 
@@ -127,10 +127,15 @@ pub fn prepare_pages_for_pdf(
     let q_init = initial_quality_for_target_mb(target_size_mb);
     let budget = per_page_byte_budget(target_size_mb, recipes.len());
 
-    recipes
-        .par_iter()
-        .map(|recipe| encode_single_page_within_budget(recipe, max_dim, q_init, budget))
-        .collect()
+    let mut pages = Vec::with_capacity(recipes.len());
+    for batch in recipes.chunks(FULL_PHOTOS_AT_ONCE) {
+        let done: Result<Vec<_>, DocError> = batch
+            .par_iter()
+            .map(|recipe| encode_single_page_within_budget(recipe, max_dim, q_init, budget))
+            .collect();
+        pages.extend(done?);
+    }
+    Ok(pages)
 }
 
 fn encode_single_page_within_budget(

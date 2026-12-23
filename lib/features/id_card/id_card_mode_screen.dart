@@ -14,12 +14,14 @@ import '../../models/scan_document.dart';
 import '../../models/scan_page.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
+import '../../services/ocr_service.dart';
 import '../../services/rust_imaging_service.dart';
+import '../../services/scan_session.dart';
 import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
-import '../editor/editor_screen.dart';
 import '../export/export_sheet.dart';
-import '../../widgets/scan_progress.dart';
+import '../camera/discard_dialog.dart';
+import '../camera/scan_pages.dart';
 
 /// Dedicated workflow for scanning/importing Front & Back sides of an ID card (KTP/SIM/KTM),
 /// cropping/adjusting each side, composing onto one 200 DPI A4 sheet in Rust,
@@ -28,12 +30,14 @@ class IdCardModeScreen extends StatefulWidget {
   final FileService? fileService;
   final RustImagingService? imagingService;
   final NativeScannerChannel? scannerChannel;
+  final OcrService? ocrService;
 
   const IdCardModeScreen({
     super.key,
     this.fileService,
     this.imagingService,
     this.scannerChannel,
+    this.ocrService,
   });
 
   @override
@@ -44,6 +48,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
   late final FileService _fileService;
   late final RustImagingService _imagingService;
   late final NativeScannerChannel _scannerChannel;
+  late final OcrService _ocrService;
   final ImagePicker _imagePicker = ImagePicker();
 
   PageEditRecipe? _frontRecipe;
@@ -56,12 +61,21 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
   late final TextEditingController _watermarkPreviewController;
   bool _isComposing = false;
 
+  /// Photos are being cropped and turned upright.
+  bool _isPreparing = false;
+  final List<String> _scannedPaths = [];
+
+  /// The sheet in the library, and the sides it was made from.
+  ScanDocument? _saved;
+  (PageEditRecipe, PageEditRecipe?)? _savedSides;
+
   @override
   void initState() {
     super.initState();
     _fileService = widget.fileService ?? FileService();
     _imagingService = widget.imagingService ?? RustImagingService();
     _scannerChannel = widget.scannerChannel ?? NativeScannerChannel();
+    _ocrService = widget.ocrService ?? OcrService();
 
     _purposeController = TextEditingController();
     _watermarkPreviewController = TextEditingController(
@@ -72,6 +86,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
 
   @override
   void dispose() {
+    ScanSession.release(_scannedPaths);
     _purposeController.removeListener(_syncWatermarkFromPurpose);
     _purposeController.dispose();
     _watermarkPreviewController.dispose();
@@ -94,18 +109,25 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
     }
   }
 
+  /// The front takes two photos in one go while the back is still empty.
   Future<void> _captureSide({required bool isFront, required bool fromCamera}) async {
-    String? pickedPath;
+    final both = isFront && _backRecipe == null;
+    var paths = const <String>[];
     try {
       if (fromCamera) {
-        final paths =
-            await runWithScanProgress(context, _scannerChannel.scanDocument);
-        if (paths.isNotEmpty) {
-          pickedPath = paths.first;
-        }
+        paths = await scanPages(
+          context,
+          _scannerChannel,
+          pageLimit: both ? 2 : 1,
+        );
+        _scannedPaths.addAll(paths);
+      } else if (both) {
+        // Some phones ignore the limit.
+        final images = await _imagePicker.pickMultiImage(limit: 2);
+        paths = [for (final image in images.take(2)) image.path];
       } else {
-        final img = await _imagePicker.pickImage(source: ImageSource.gallery);
-        pickedPath = img?.path;
+        final image = await _imagePicker.pickImage(source: ImageSource.gallery);
+        paths = [if (image != null) image.path];
       }
     } catch (e) {
       if (!mounted) return;
@@ -118,17 +140,46 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
       return;
     }
 
-    if (pickedPath == null || !mounted) return;
+    if (!mounted || paths.isEmpty) return;
+    setState(() => _isPreparing = true);
+    for (final (index, path) in paths.indexed) {
+      final recipe = await _upright(await _recipeFor(path));
+      if (!mounted) return;
+      await _applyAndRenderSide(
+        isFront: isFront && index == 0,
+        recipe: recipe,
+      );
+    }
+    if (mounted) setState(() => _isPreparing = false);
+  }
 
-    var recipe = PageEditRecipeExt.defaultsForSource(pickedPath);
+  /// Turns the card by its text, so a card photographed on its side fills its place on the sheet.
+  Future<PageEditRecipe> _upright(PageEditRecipe recipe) async {
     try {
-      final detected = await _imagingService.detectDocumentQuad(pickedPath);
+      final turns = await _ocrService.turnsToUpright(recipe);
+      if (turns == null || turns == 0) return recipe;
+      return recipe.copyWith(
+        rotationQuarters: (recipe.rotationQuarters + turns) % 4,
+      );
+    } catch (e) {
+      debugPrint('IdCardModeScreen: $e');
+      return recipe;
+    }
+  }
+
+  Future<PageEditRecipe> _recipeFor(String path) async {
+    final recipe = PageEditRecipeExt.defaultsForSource(path);
+    // Pages from our own camera keep the outline the user has just seen, or none.
+    if (recipe.cropQuad != null || ScanSession.cropOf(path) != null) {
+      return recipe;
+    }
+    try {
+      final detected = await _imagingService.detectDocumentQuad(path);
       if (detected.length == 4) {
-        recipe = recipe.copyWith(cropQuad: makeQuadFromList(detected));
+        return recipe.copyWith(cropQuad: makeQuadFromList(detected));
       }
     } catch (_) {}
-
-    await _applyAndRenderSide(isFront: isFront, recipe: recipe);
+    return recipe;
   }
 
   Future<void> _cropSide({required bool isFront}) async {
@@ -187,83 +238,115 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
     }
   }
 
-  Future<void> _generateA4Sheet({required bool openExportSheet}) async {
+  bool get _hasUnsavedSides =>
+      (_frontRecipe != null || _backRecipe != null) &&
+      _savedSides != (_frontRecipe, _backRecipe);
+
+  /// Puts the sheet in the library. Saving again after a change updates the same document.
+  Future<ScanDocument> _saveSheet() async {
+    final sides = (_frontRecipe!, _backRecipe);
+    final saved = _saved;
+    if (saved != null && _savedSides == sides) return saved;
+
+    const uuid = Uuid();
+    String newId(String prefix) =>
+        '$prefix${uuid.v4().replaceAll('-', '').substring(0, 12)}';
+    final docId = saved?.id ?? newId('doc_');
+    final pageId = newId('p_');
+    final folderPath = await _fileService.createDocumentFolder(docId);
+    final composedPath = p.join(folderPath, 'orig_$pageId.jpg');
+    await _imagingService.composeIdCardA4(
+      frontRecipe: sides.$1,
+      backRecipe: sides.$2,
+      outputPath: composedPath,
+    );
+
+    final doc = ScanDocument(
+      id: docId,
+      name: saved?.name ??
+          'KTP_2Sisi_${DateFormat('ddMMM_HHmm').format(DateTime.now())}',
+      folderPath: folderPath,
+      category: DocumentCategories.idCard,
+      tags: const ['Identitas', DocumentCategories.idCardSheetTag],
+      pages: [
+        ScanPage(
+          id: pageId,
+          imagePath: composedPath,
+          orderIndex: 0,
+          recipe: PageEditRecipeExt.defaultsForSource(composedPath),
+        ),
+      ],
+    );
+    try {
+      await _imagingService.refreshDocumentThumbnails(doc);
+    } catch (_) {}
+
+    final allDocs = await _fileService.loadDocuments();
+    allDocs
+      ..removeWhere((known) => known.id == docId)
+      ..insert(0, doc);
+    await _fileService.saveDocuments(allDocs);
+    await ScanSession.markSaved(_scannedPaths);
+    if (saved != null) {
+      await _fileService.deleteFile(saved.pages.first.imagePath);
+    }
+    _saved = doc;
+    _savedSides = sides;
+    return doc;
+  }
+
+  Future<void> _save({required bool thenExport}) async {
     if (_frontRecipe == null || _isComposing) return;
     setState(() => _isComposing = true);
-
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      const uuid = Uuid();
-      final docId = 'doc_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
-      final pageId = 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
-      final folderPath = await _fileService.createDocumentFolder(docId);
-      final composedPath = p.join(folderPath, 'orig_$pageId.jpg');
-
-      await _imagingService.composeIdCardA4(
-        frontRecipe: _frontRecipe!,
-        backRecipe: _backRecipe,
-        outputPath: composedPath,
-      );
-
-      final title = 'KTP_2Sisi_${DateFormat('ddMMM_HHmm').format(DateTime.now())}';
-      final page = ScanPage(
-        id: pageId,
-        imagePath: composedPath,
-        orderIndex: 0,
-        recipe: PageEditRecipeExt.defaultsForSource(composedPath),
-      );
-      final doc = ScanDocument(
-        id: docId,
-        name: title,
-        folderPath: folderPath,
-        category: DocumentCategories.idCard,
-        tags: const ['Identitas', 'KTP 2 Sisi'],
-        pages: [page],
-      );
-
-      try {
-        await _imagingService.refreshDocumentThumbnails(doc);
-      } catch (_) {}
-
-      final allDocs = await _fileService.loadDocuments();
-      allDocs.insert(0, doc);
-      await _fileService.saveDocuments(allDocs);
-
+      final doc = await _saveSheet();
       if (!mounted) return;
       setState(() => _isComposing = false);
 
-      final watermark = _enableVerificationWatermark
-          ? _watermarkPreviewController.text.trim()
-          : null;
-
-      if (openExportSheet) {
+      if (thenExport) {
         final exported = await showExportDocumentSheet(
           context,
           pages: doc.pages,
           initialTitle: doc.name,
           persistedDocument: doc,
-          initialWatermarkText: watermark,
+          initialWatermarkText: _enableVerificationWatermark
+              ? _watermarkPreviewController.text.trim()
+              : null,
         );
-        if (exported == true && mounted) {
-          Navigator.pop(context, doc);
-        }
+        if (exported != true || !mounted) return;
       } else {
-        await Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => EditorScreen(document: doc),
+        messenger.showSnackBar(
+          const SnackBar(
+            backgroundColor: AppColors.sage,
+            content: Text(
+              'KTP tersimpan di Beranda',
+              style: TextStyle(color: Colors.white),
+            ),
           ),
         );
       }
+      Navigator.pop(context, doc);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isComposing = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
           backgroundColor: AppColors.crimson,
-          content: Text('Gagal menyusun lembar KTP: $e'),
+          content: Text('Gagal menyimpan KTP: $e'),
         ),
       );
     }
+  }
+
+  Future<void> _confirmLeave() async {
+    if (_isComposing) return;
+    final discard = await confirmDiscardPages(
+      context,
+      count: _backRecipe != null && _frontRecipe != null ? 2 : 1,
+      stayLabel: 'Kembali',
+    );
+    if (discard && mounted) Navigator.pop(context);
   }
 
   @override
@@ -273,207 +356,196 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: pal.systemOverlay,
-      child: Scaffold(
-        backgroundColor: pal.canvas,
-        appBar: AppBar(
+      child: PopScope(
+        canPop: !_hasUnsavedSides && !_isComposing,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmLeave();
+        },
+        child: Scaffold(
           backgroundColor: pal.canvas,
-          foregroundColor: pal.ink,
-          leading: IconButton(
-            icon: Icon(LucideIcons.arrowLeft, color: pal.ink, size: 21),
-            tooltip: 'Kembali',
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(
-            'Mode KTP 2 Sisi (A4)',
-            style: AppTheme.jakarta(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: pal.ink,
+          appBar: AppBar(
+            backgroundColor: pal.canvas,
+            foregroundColor: pal.ink,
+            leading: IconButton(
+              icon: Icon(LucideIcons.arrowLeft, color: pal.ink, size: 21),
+              tooltip: 'Kembali',
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            title: Text(
+              'Mode KTP 2 Sisi (A4)',
+              style: AppTheme.jakarta(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: pal.ink,
+              ),
             ),
           ),
-        ),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Susun sisi depan dan belakang KTP/SIM/KTM secara proporsional dalam 1 halaman A4 siap cetak.',
-                  style: AppTheme.jakarta(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: pal.body,
-                    height: 1.45,
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Sisi depan dan belakang KTP, SIM, atau KTM disusun dalam satu halaman A4.',
+                    style: AppTheme.jakarta(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: pal.body,
+                      height: 1.45,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-                _buildCardSlot(
-                  pal: pal,
-                  title: 'Sisi Depan (Wajib)',
-                  subtitle: 'Bagian foto & NIK identitas',
-                  recipe: _frontRecipe,
-                  previewBytes: _frontPreviewBytes,
-                  onScan: () => _captureSide(isFront: true, fromCamera: true),
-                  onGallery: () =>
-                      _captureSide(isFront: true, fromCamera: false),
-                  onCrop: () => _cropSide(isFront: true),
-                  onClear: () => setState(() {
-                    _frontRecipe = null;
-                    _frontPreviewBytes = null;
-                  }),
-                ),
-                const SizedBox(height: 14),
-
-                _buildCardSlot(
-                  pal: pal,
-                  title: 'Sisi Belakang (Opsional)',
-                  subtitle: 'Biarkan kosong jika hanya 1 sisi',
-                  recipe: _backRecipe,
-                  previewBytes: _backPreviewBytes,
-                  onScan: () => _captureSide(isFront: false, fromCamera: true),
-                  onGallery: () =>
-                      _captureSide(isFront: false, fromCamera: false),
-                  onCrop: () => _cropSide(isFront: false),
-                  onClear: () => setState(() {
-                    _backRecipe = null;
-                    _backPreviewBytes = null;
-                  }),
-                ),
-                const SizedBox(height: 16),
-
-                // Verification Watermark Card
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: pal.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: pal.border),
+                  _buildCardSlot(
+                    pal: pal,
+                    title: 'Sisi Depan (Wajib)',
+                    subtitle: 'Bisa langsung foto depan lalu belakang',
+                    recipe: _frontRecipe,
+                    previewBytes: _frontPreviewBytes,
+                    onScan: () => _captureSide(isFront: true, fromCamera: true),
+                    onGallery: () =>
+                        _captureSide(isFront: true, fromCamera: false),
+                    onCrop: () => _cropSide(isFront: true),
+                    onClear: () => setState(() {
+                      _frontRecipe = null;
+                      _frontPreviewBytes = null;
+                    }),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            LucideIcons.shieldCheck,
-                            size: 18,
-                            color: pal.sage,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Watermark Verifikasi Keamanan',
-                              style: AppTheme.jakarta(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                                color: pal.ink,
+                  const SizedBox(height: 14),
+
+                  _buildCardSlot(
+                    pal: pal,
+                    title: 'Sisi Belakang (Opsional)',
+                    subtitle: 'Biarkan kosong jika hanya 1 sisi',
+                    recipe: _backRecipe,
+                    previewBytes: _backPreviewBytes,
+                    onScan: () => _captureSide(isFront: false, fromCamera: true),
+                    onGallery: () =>
+                        _captureSide(isFront: false, fromCamera: false),
+                    onCrop: () => _cropSide(isFront: false),
+                    onClear: () => setState(() {
+                      _backRecipe = null;
+                      _backPreviewBytes = null;
+                    }),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Verification Watermark Card
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: pal.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: pal.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              LucideIcons.shieldCheck,
+                              size: 18,
+                              color: pal.sage,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Watermark Verifikasi Keamanan',
+                                style: AppTheme.jakarta(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: pal.ink,
+                                ),
                               ),
                             ),
+                            Switch.adaptive(
+                              value: _enableVerificationWatermark,
+                              activeThumbColor: Colors.white,
+                              activeTrackColor: pal.sage,
+                              onChanged: (v) => setState(
+                                () => _enableVerificationWatermark = v,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_enableVerificationWatermark) ...[
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _purposeController,
+                            style: AppTheme.jakarta(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: pal.ink,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Keperluan Verifikasi (opsional)',
+                              hintText: 'Contoh: Bank BCA, Pendaftaran Kampus',
+                            ),
                           ),
-                          Switch.adaptive(
-                            value: _enableVerificationWatermark,
-                            activeThumbColor: Colors.white,
-                            activeTrackColor: pal.sage,
-                            onChanged: (v) => setState(
-                              () => _enableVerificationWatermark = v,
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _watermarkPreviewController,
+                            style: AppTheme.jakarta(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: pal.accent,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Teks Watermark Tercetak di PDF',
                             ),
                           ),
                         ],
-                      ),
-                      if (_enableVerificationWatermark) ...[
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _purposeController,
-                          style: AppTheme.jakarta(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: pal.ink,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Keperluan Verifikasi (opsional)',
-                            hintText: 'Contoh: Bank BCA, Pendaftaran Kampus',
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _watermarkPreviewController,
-                          style: AppTheme.jakarta(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: pal.accent,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Teks Watermark Tercetak di PDF',
-                          ),
-                        ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 20),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 52,
-                        child: OutlinedButton(
-                          onPressed: (!hasFront || _isComposing)
-                              ? null
-                              : () => _generateA4Sheet(openExportSheet: false),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: pal.ink,
-                          ),
-                          child: Text(
-                            'Buka Editor',
-                            style: AppTheme.jakarta(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: pal.ink,
-                            ),
-                          ),
+                ],
+              ),
+            ),
+          ),
+          // Always in view: at the end of the page nobody found it.
+          bottomNavigationBar: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: OutlinedButton(
+                        onPressed: (!hasFront || _isComposing || _isPreparing)
+                            ? null
+                            : () => _save(thenExport: true),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: pal.ink,
                         ),
+                        child: const Text('Simpan & ekspor'),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: SizedBox(
-                        height: 52,
-                        child: FilledButton.icon(
-                          onPressed: (!hasFront || _isComposing)
-                              ? null
-                              : () => _generateA4Sheet(openExportSheet: true),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: pal.accent,
-                            foregroundColor: Colors.white,
-                          ),
-                          icon: _isComposing
-                              ? const SizedBox(
-                                  width: 17,
-                                  height: 17,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : null,
-                          label: Text(
-                            _isComposing ? 'Menyusun...' : 'Buat & Ekspor A4',
-                            style: AppTheme.jakarta(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: (!hasFront || _isComposing || _isPreparing)
+                            ? null
+                            : () => _save(thenExport: false),
+                        child: _isComposing
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Simpan'),
                       ),
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -562,14 +634,25 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              LucideIcons.creditCard,
-                              size: 28,
-                              color: pal.mute,
-                            ),
+                            if (_isPreparing)
+                              SizedBox.square(
+                                dimension: 28,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: pal.accent,
+                                ),
+                              )
+                            else
+                              Icon(
+                                LucideIcons.creditCard,
+                                size: 28,
+                                color: pal.mute,
+                              ),
                             const SizedBox(height: 6),
                             Text(
-                              'Belum ada foto kartu',
+                              _isPreparing
+                                  ? 'Merapikan foto'
+                                  : 'Belum ada foto kartu',
                               style: AppTheme.jakarta(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -585,7 +668,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: onScan,
+                  onPressed: _isPreparing ? null : onScan,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: pal.ink,
                     minimumSize: const Size(0, 42),
@@ -605,7 +688,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: onGallery,
+                  onPressed: _isPreparing ? null : onGallery,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: pal.ink,
                     minimumSize: const Size(0, 42),

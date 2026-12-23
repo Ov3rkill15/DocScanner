@@ -18,4 +18,5 @@ sealed class DocError with _$DocError implements FrbException {
   const factory DocError.pdfBuildFailed(String field0) =
       DocError_PdfBuildFailed;
   const factory DocError.ioError(String field0) = DocError_IoError;
+  const factory DocError.cameraFailed(String field0) = DocError_CameraFailed;
 }

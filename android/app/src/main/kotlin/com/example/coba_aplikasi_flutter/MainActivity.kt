@@ -46,6 +46,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingScanResult: MethodChannel.Result? = null
     private var pendingSafResult: MethodChannel.Result? = null
     private var pendingSafSourcePath: String? = null
+    private val cameraPreview = CameraPreviewHost(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -226,6 +227,20 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "scanDocument" -> startDocumentScanner(result)
+
+                "requestCameraPermission" -> cameraPreview.requestPermission(result)
+
+                "openCameraPreview" -> cameraPreview.open(
+                    flutterEngine.renderer,
+                    call.argument<Int>("width") ?: 1440,
+                    call.argument<Int>("height") ?: 1080,
+                    result
+                )
+
+                "closeCameraPreview" -> {
+                    cameraPreview.release()
+                    result.success(null)
+                }
 
                 "getSharedImages" -> takeSharedPaths(sharedImagePaths, result)
 

@@ -11,6 +11,9 @@ class DocumentCategories {
   static const String idCard = 'KTP & ID';
   static const String receipt = 'Nota';
 
+  /// Tag of an A4 sheet with both sides of a card, which is upright unlike a single card.
+  static const String idCardSheetTag = 'KTP 2 Sisi';
+
   static const List<String> filterOrder = [
     all,
     document,

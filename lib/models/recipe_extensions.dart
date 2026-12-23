@@ -1,4 +1,5 @@
 import '../src/rust/lib.dart';
+import '../services/scan_session.dart';
 import '../src/rust/pipeline/recipe.dart';
 
 extension DocumentFilterExt on DocumentFilter {
@@ -130,10 +131,11 @@ extension PageEditRecipeExt on PageEditRecipe {
     String sourcePath, {
     DocumentFilter filter = DocumentFilter.original,
   }) {
+    final scanned = ScanSession.cropOf(sourcePath);
     return PageEditRecipe(
       sourcePath: sourcePath,
-      cropQuad: null,
-      rotationQuarters: 0,
+      cropQuad: scanned?.corners,
+      rotationQuarters: scanned?.quarterTurns ?? 0,
       fineAngleDeg: 0.0,
       filter: filter,
       brightness: 0.0,
@@ -141,6 +143,10 @@ extension PageEditRecipeExt on PageEditRecipe {
       signatures: const [],
     );
   }
+
+  /// Whether the page looks like the untouched photo, apart from its colours.
+  bool get showsWholePhoto =>
+      cropQuad == null && rotationQuarters == 0 && fineAngleDeg == 0;
 
   PageEditRecipe copyWith({
     String? sourcePath,

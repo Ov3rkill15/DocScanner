@@ -42,7 +42,15 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
 
   static final Map<String, Uint8List> _thumbnailCache = {};
 
-  Future<Uint8List?> _generatePdfThumbnail(File file) async {
+  /// Thumbnails being drawn. Every rebuild asks again, and PDFs are drawn one at a time, so
+  /// repeated jobs would hold up whatever is opened next.
+  static final Map<String, Future<Uint8List?>> _thumbnailJobs = {};
+
+  Future<Uint8List?> _generatePdfThumbnail(File file) =>
+      _thumbnailJobs[file.path] ??= _drawPdfThumbnail(file)
+          .whenComplete(() => _thumbnailJobs.remove(file.path));
+
+  Future<Uint8List?> _drawPdfThumbnail(File file) async {
     if (_thumbnailCache.containsKey(file.path)) {
       return _thumbnailCache[file.path];
     }

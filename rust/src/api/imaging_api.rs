@@ -1,8 +1,10 @@
 pub use crate::error::DocError;
-use crate::imaging::codec::{decode_rgb_upright_uncached, encode_jpeg_bytes, write_jpeg_to_path};
+use crate::imaging::codec::{
+    encode_jpeg_bytes, has_stored_view, load_view, store_view, write_jpeg_to_path, VIEW_SIDE,
+};
 use crate::imaging::geometry::downscale_to_max_dim;
 use crate::pipeline::executor::{
-    execute_enhancement_stage, execute_geometry_stage, execute_recipe,
+    execute_geometry_stage, execute_recipe, FULL_PHOTOS_AT_ONCE,
 };
 pub use crate::pipeline::recipe::{
     DocumentFilter, PageEditRecipe, Point2D, SignaturePlacement, ThumbnailJob,
@@ -89,20 +91,45 @@ pub fn export_page_image(
 
 /// Batch parallel thumbnail generation to cache_dir.
 pub fn generate_thumbnails(jobs: Vec<ThumbnailJob>) -> Result<Vec<String>, DocError> {
-    let _ = execute_enhancement_stage;
-    jobs.par_iter()
-        .map(|job| {
-            let max_dim = job.max_size.max(64);
-            let img = if let Some(ref rec) = job.recipe {
-                execute_recipe(rec, Some(max_dim))?
-            } else {
-                let raw = decode_rgb_upright_uncached(&job.source_path)?;
-                downscale_to_max_dim(&raw, max_dim)
-            };
-            write_jpeg_to_path(&img, &job.output_path, 82)?;
-            Ok(job.output_path.clone())
-        })
-        .collect()
+    let run = |job: &ThumbnailJob| -> Result<(), DocError> {
+        let max_dim = job.max_size.max(64);
+        let img = match &job.recipe {
+            Some(recipe) => execute_recipe(recipe, Some(max_dim))?,
+            None => downscale_to_max_dim(&*load_view(&job.source_path)?, max_dim),
+        };
+        write_jpeg_to_path(&img, &job.output_path, 82)
+    };
+    let source = |job: &ThumbnailJob| match &job.recipe {
+        Some(recipe) => recipe.source_path.clone(),
+        None => job.source_path.clone(),
+    };
+    let (light, heavy): (Vec<_>, Vec<_>) =
+        jobs.iter().partition(|job| has_stored_view(&source(job)));
+    light.par_iter().try_for_each(|job| run(job))?;
+    for batch in heavy.chunks(FULL_PHOTOS_AT_ONCE) {
+        batch.par_iter().try_for_each(|job| run(job))?;
+    }
+    Ok(jobs.into_iter().map(|job| job.output_path).collect())
+}
+
+/// Stores the small working copy of photos that have none yet, such as gallery photos and
+/// documents saved by an older version. One at a time, because it runs beside the open page.
+pub fn store_missing_views(paths: Vec<String>) {
+    for path in paths {
+        if has_stored_view(&path) {
+            continue;
+        }
+        let too_small = get_image_dimensions(path.clone()).map_or(true, |(w, h)| w.max(h) <= VIEW_SIDE);
+        if too_small {
+            continue;
+        }
+        if let Ok(view) = load_view(&path) {
+            // The document may have been deleted meanwhile; storing would bring its folder back.
+            if std::path::Path::new(&path).exists() {
+                let _ = store_view(&path, &view);
+            }
+        }
+    }
 }
 
 /// Composes 1 or 2 cropped/enhanced ID card sides onto a single crisp white A4 page (1654 x 2339 px at 200 DPI).

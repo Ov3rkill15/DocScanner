@@ -12,6 +12,10 @@ class AppSettings {
   final bool autoOcrOnExport;
   final String themePreference; // 'system' | 'light' | 'dark'
 
+  /// Scan with the app's own camera. Off means Google's scanner, which is also used when the own
+  /// camera cannot open.
+  final bool useInAppCamera;
+
   const AppSettings({
     this.defaultTargetMb = 2.0,
     this.defaultFilter = DocumentFilter.original,
@@ -19,6 +23,7 @@ class AppSettings {
     this.watermarkText,
     this.autoOcrOnExport = true,
     this.themePreference = 'system',
+    this.useInAppCamera = true,
   });
 
   CompressionLevel get nearestPreset =>
@@ -43,6 +48,7 @@ class AppSettings {
     bool clearWatermarkText = false,
     bool? autoOcrOnExport,
     String? themePreference,
+    bool? useInAppCamera,
   }) {
     return AppSettings(
       defaultTargetMb:
@@ -53,6 +59,7 @@ class AppSettings {
           clearWatermarkText ? null : (watermarkText ?? this.watermarkText),
       autoOcrOnExport: autoOcrOnExport ?? this.autoOcrOnExport,
       themePreference: themePreference ?? this.themePreference,
+      useInAppCamera: useInAppCamera ?? this.useInAppCamera,
     );
   }
 
@@ -64,6 +71,7 @@ class AppSettings {
         'watermarkText': watermarkText,
         'autoOcrOnExport': autoOcrOnExport,
         'themePreference': themePreference,
+        'useInAppCamera': useInAppCamera,
       };
 
   /// Deserializes v2 settings.json and deterministically migrates legacy v1 CompressionLevel keys.
@@ -93,6 +101,7 @@ class AppSettings {
       watermarkText: json['watermarkText'] as String?,
       autoOcrOnExport: json['autoOcrOnExport'] as bool? ?? true,
       themePreference: safeTheme,
+      useInAppCamera: json['useInAppCamera'] as bool? ?? true,
     );
   }
 }

@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/camera_api.dart';
 import 'api/imaging_api.dart';
 import 'api/pdf_api.dart';
 import 'dart:async';
@@ -23,6 +24,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw);
+
+  @protected
+  RustStreamSink<CameraEvent> dco_decode_StreamSink_camera_event_Sse(
+    dynamic raw,
+  );
+
+  @protected
   String dco_decode_String(dynamic raw);
 
   @protected
@@ -35,7 +44,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PdfExportOptions dco_decode_box_autoadd_pdf_export_options(dynamic raw);
 
   @protected
+  Point2D dco_decode_box_autoadd_point_2_d(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  CameraEvent dco_decode_camera_event(dynamic raw);
+
+  @protected
+  CameraEventKind dco_decode_camera_event_kind(dynamic raw);
+
+  @protected
+  CameraInfo dco_decode_camera_info(dynamic raw);
 
   @protected
   DocError dco_decode_doc_error(dynamic raw);
@@ -104,6 +125,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<OcrPageInput>? dco_decode_opt_list_ocr_page_input(dynamic raw);
 
   @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
   Point2DArray4? dco_decode_opt_point_2_d_array_4(dynamic raw);
 
   @protected
@@ -143,6 +167,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_u_8(dynamic raw);
 
   @protected
+  void dco_decode_unit(dynamic raw);
+
+  @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  RustStreamSink<CameraEvent> sse_decode_StreamSink_camera_event_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
@@ -159,7 +194,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Point2D sse_decode_box_autoadd_point_2_d(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  CameraEvent sse_decode_camera_event(SseDeserializer deserializer);
+
+  @protected
+  CameraEventKind sse_decode_camera_event_kind(SseDeserializer deserializer);
+
+  @protected
+  CameraInfo sse_decode_camera_info(SseDeserializer deserializer);
 
   @protected
   DocError sse_decode_doc_error(SseDeserializer deserializer);
@@ -246,6 +293,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
   Point2DArray4? sse_decode_opt_point_2_d_array_4(SseDeserializer deserializer);
 
   @protected
@@ -287,6 +337,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_u_8(SseDeserializer deserializer);
 
   @protected
+  void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  void sse_encode_AnyhowException(
+    AnyhowException self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_camera_event_Sse(
+    RustStreamSink<CameraEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
@@ -305,7 +370,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_point_2_d(Point2D self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_camera_event(CameraEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_camera_event_kind(
+    CameraEventKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_camera_info(CameraInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_doc_error(DocError self, SseSerializer serializer);
@@ -413,6 +493,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+    Uint8List? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_point_2_d_array_4(
     Point2DArray4? self,
     SseSerializer serializer,
@@ -471,6 +557,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_unit(void self, SseSerializer serializer);
 }
 
 // Section: wire_class

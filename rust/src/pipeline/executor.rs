@@ -1,28 +1,41 @@
 use crate::error::DocError;
-use crate::imaging::codec::decode_rgb_entry_cached;
+use crate::imaging::codec::{decode_rgb_upright_uncached, load_view, VIEW_SIDE};
 use crate::imaging::composite::composite_signatures;
 use crate::imaging::filters::{apply_brightness_contrast, apply_document_filter};
 use crate::imaging::geometry::{apply_rotations, downscale_to_max_dim, warp_perspective_quad};
 use crate::pipeline::recipe::{DocumentFilter, PageEditRecipe};
 use image::RgbImage;
 
+/// A 12 MP photo takes about 37 MB in memory, so only a few are open at the same time. Phones
+/// with little memory would otherwise close the app when a long document is saved.
+pub const FULL_PHOTOS_AT_ONCE: usize = 3;
+
+/// Whether this size needs every pixel of the photo. A crop enlarges part of the picture, so it
+/// needs the full photo sooner.
+pub fn needs_full_photo(recipe: &PageEditRecipe, max_dimension: Option<u32>) -> bool {
+    let enough = if recipe.crop_quad.is_some() { 1600 } else { VIEW_SIDE };
+    max_dimension.is_none_or(|max_dim| max_dim > enough)
+}
+
 /// Stage 1-3: Decode -> 4-point Perspective Warp (or parallel downscale) -> Quarter & Fine Rotations.
 pub fn execute_geometry_stage(
     recipe: &PageEditRecipe,
     max_dimension: Option<u32>,
 ) -> Result<RgbImage, DocError> {
-    let entry = decode_rgb_entry_cached(&recipe.source_path)?;
-
-    let cropped = if let Some(ref quad) = recipe.crop_quad {
-        let base = match max_dimension {
-            Some(max_dim) if max_dim <= 1600 => entry.preview_source(2048),
-            _ => &entry.full_rgb,
-        };
-        warp_perspective_quad(base, quad, max_dimension)?
-    } else if let Some(max_dim) = max_dimension {
-        downscale_to_max_dim(entry.preview_source(max_dim), max_dim)
+    let source = &recipe.source_path;
+    let cropped = if needs_full_photo(recipe, max_dimension) {
+        let full = decode_rgb_upright_uncached(source)?;
+        match (&recipe.crop_quad, max_dimension) {
+            (Some(quad), _) => warp_perspective_quad(&full, quad, max_dimension)?,
+            (None, Some(max_dim)) => downscale_to_max_dim(&full, max_dim),
+            (None, None) => full,
+        }
     } else {
-        entry.full_rgb.clone()
+        let view = load_view(source)?;
+        match &recipe.crop_quad {
+            Some(quad) => warp_perspective_quad(&view, quad, max_dimension)?,
+            None => downscale_to_max_dim(&view, max_dimension.unwrap_or(VIEW_SIDE)),
+        }
     };
 
     Ok(apply_rotations(

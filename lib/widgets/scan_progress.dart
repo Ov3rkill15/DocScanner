@@ -2,9 +2,23 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 
-/// Runs [scan] with a progress layer over the current screen.
-///
-/// The scanner covers the layer while it is open, so people see it only in the two gaps that
+/// Runs [work] with a progress layer that shows [label] over the current screen.
+Future<T> runWithProgress<T>(
+  BuildContext context,
+  String label,
+  Future<T> Function() work,
+) async {
+  final entry = OverlayEntry(builder: (_) => _ProgressLayer(label));
+  Overlay.of(context, rootOverlay: true).insert(entry);
+  try {
+    return await work();
+  } finally {
+    entry.remove();
+    entry.dispose();
+  }
+}
+
+/// Runs [scan] with a progress layer. The scanner covers the layer while it is open, so people see it only in the two gaps that
 /// used to look frozen: before the scanner appears and while its pages are being copied.
 Future<List<String>> runWithScanProgress(
   BuildContext context,
@@ -12,21 +26,19 @@ Future<List<String>> runWithScanProgress(
 ) async {
   if (_scanInProgress) return const [];
   _scanInProgress = true;
-  final entry = OverlayEntry(builder: (_) => const _ScanProgressLayer());
-  Overlay.of(context, rootOverlay: true).insert(entry);
   try {
-    return await scan();
+    return await runWithProgress(context, 'Menyiapkan pindaian', scan);
   } finally {
-    entry.remove();
-    entry.dispose();
     _scanInProgress = false;
   }
 }
 
 bool _scanInProgress = false;
 
-class _ScanProgressLayer extends StatelessWidget {
-  const _ScanProgressLayer();
+class _ProgressLayer extends StatelessWidget {
+  final String label;
+
+  const _ProgressLayer(this.label);
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +67,7 @@ class _ScanProgressLayer extends StatelessWidget {
                     ),
                     const SizedBox(width: 14),
                     Text(
-                      'Menyiapkan pindaian',
+                      label,
                       style: AppTheme.jakarta(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
