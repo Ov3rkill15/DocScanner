@@ -819,8 +819,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CameraEvent dco_decode_camera_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return CameraEvent(
       kind: dco_decode_camera_event_kind(arr[0]),
       quad: dco_decode_list_point_2_d(arr[1]),
@@ -829,8 +829,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       analysisMs: dco_decode_f_32(arr[4]),
       path: dco_decode_opt_String(arr[5]),
       doubtful: dco_decode_bool(arr[6]),
-      thumbnail: dco_decode_opt_list_prim_u_8_strict(arr[7]),
-      message: dco_decode_opt_String(arr[8]),
+      blurry: dco_decode_bool(arr[7]),
+      quarterTurns: dco_decode_i_32(arr[8]),
+      thumbnail: dco_decode_opt_list_prim_u_8_strict(arr[9]),
+      message: dco_decode_opt_String(arr[10]),
     );
   }
 
@@ -1244,6 +1246,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_analysisMs = sse_decode_f_32(deserializer);
     var var_path = sse_decode_opt_String(deserializer);
     var var_doubtful = sse_decode_bool(deserializer);
+    var var_blurry = sse_decode_bool(deserializer);
+    var var_quarterTurns = sse_decode_i_32(deserializer);
     var var_thumbnail = sse_decode_opt_list_prim_u_8_strict(deserializer);
     var var_message = sse_decode_opt_String(deserializer);
     return CameraEvent(
@@ -1254,6 +1258,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       analysisMs: var_analysisMs,
       path: var_path,
       doubtful: var_doubtful,
+      blurry: var_blurry,
+      quarterTurns: var_quarterTurns,
       thumbnail: var_thumbnail,
       message: var_message,
     );
@@ -1805,6 +1811,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_32(self.analysisMs, serializer);
     sse_encode_opt_String(self.path, serializer);
     sse_encode_bool(self.doubtful, serializer);
+    sse_encode_bool(self.blurry, serializer);
+    sse_encode_i_32(self.quarterTurns, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.thumbnail, serializer);
     sse_encode_opt_String(self.message, serializer);
   }

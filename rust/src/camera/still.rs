@@ -1,9 +1,12 @@
 use std::path::Path;
 
+use image::RgbImage;
+
 use super::detect::{detect_page, max_corner_shift, Quad};
+use super::sharpness::is_blurry;
 use crate::error::DocError;
-use crate::imaging::codec::{decode_rgb_upright_uncached, encode_jpeg_bytes};
-use crate::imaging::geometry::{downscale_to_max_dim, warp_perspective_quad};
+use crate::imaging::codec::{decode_rgb_upright_uncached, encode_jpeg_bytes, VIEW_SIDE};
+use crate::imaging::geometry::{apply_rotations, downscale_to_max_dim, warp_perspective_quad};
 
 const DETECT_SIDE: u32 = 640;
 const THUMB_SIDE: u32 = 480;
@@ -16,7 +19,10 @@ pub struct ProcessedStill {
     pub quad: Option<Quad>,
     /// The outline is missing or unsure, so the user should look at it.
     pub doubtful: bool,
+    pub blurry: bool,
     pub thumbnail: Vec<u8>,
+    /// Working copy for the editor, not stored yet.
+    pub view: RgbImage,
 }
 
 /// Writes the photo in full before giving it its final name, so a crash cannot leave half a page.
@@ -28,8 +34,14 @@ pub fn save_photo(bytes: &[u8], path: &Path) -> Result<(), DocError> {
 }
 
 /// Finds the page again in the photo itself, because the hand moves between preview and shot.
-pub fn process_still(path: &str, live_quad: Option<Quad>) -> Result<ProcessedStill, DocError> {
-    let photo = downscale_to_max_dim(&decode_rgb_upright_uncached(path)?, DETECT_SIDE);
+/// `quarter_turns` only turns the thumbnail; the outline stays in the photo's own coordinates.
+pub fn process_still(
+    path: &str,
+    live_quad: Option<Quad>,
+    quarter_turns: i32,
+) -> Result<ProcessedStill, DocError> {
+    let view = downscale_to_max_dim(&decode_rgb_upright_uncached(path)?, VIEW_SIDE);
+    let photo = downscale_to_max_dim(&view, DETECT_SIDE);
     let luma = image::imageops::grayscale(&photo);
     let (width, height) = luma.dimensions();
     let found = detect_page(luma.as_raw(), width, height, width, live_quad.as_ref());
@@ -45,7 +57,14 @@ pub fn process_still(path: &str, live_quad: Option<Quad>) -> Result<ProcessedSti
         Some(quad) => warp_perspective_quad(&photo, quad, Some(THUMB_SIDE))?,
         None => downscale_to_max_dim(&photo, THUMB_SIDE),
     };
-    Ok(ProcessedStill { quad, doubtful, thumbnail: encode_jpeg_bytes(&page, 80)? })
+    let page = apply_rotations(page, quarter_turns as u8, 0.0);
+    Ok(ProcessedStill {
+        blurry: is_blurry(&image::imageops::grayscale(&view), quad.as_ref()),
+        quad,
+        doubtful,
+        thumbnail: encode_jpeg_bytes(&page, 80)?,
+        view,
+    })
 }
 
 #[cfg(test)]
@@ -71,7 +90,7 @@ mod tests {
         let expected = [(0.1875, 0.125), (0.8125, 0.15), (0.825, 0.875), (0.175, 0.85)]
             .map(|(x, y)| Point2D { x, y });
         let live = expected.clone().map(|p| Point2D { x: p.x + 0.05, y: p.y });
-        let result = process_still(&path, Some(live)).unwrap();
+        let result = process_still(&path, Some(live), 0).unwrap();
         assert!(max_corner_shift(&result.quad.unwrap(), &expected) < 0.012);
         assert!(!result.doubtful);
         assert!(!result.thumbnail.is_empty());
@@ -83,7 +102,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = photo_with_page(dir.path());
         let live = [(0.5, 0.5), (0.9, 0.5), (0.9, 0.9), (0.5, 0.9)].map(|(x, y)| Point2D { x, y });
-        let result = process_still(&path, Some(live.clone())).unwrap();
+        let result = process_still(&path, Some(live.clone()), 0).unwrap();
         assert!(result.doubtful);
         assert_eq!(result.quad.unwrap(), live);
     }
@@ -94,7 +113,7 @@ mod tests {
         let path = dir.path().join("empty.jpg");
         let table = image::RgbImage::from_pixel(1600, 1200, image::Rgb([120; 3]));
         save_photo(&encode_jpeg_bytes(&table, 95).unwrap(), &path).unwrap();
-        let result = process_still(&path.to_string_lossy(), None).unwrap();
+        let result = process_still(&path.to_string_lossy(), None, 0).unwrap();
         assert!(result.doubtful && result.quad.is_none());
     }
 
@@ -108,6 +127,6 @@ mod tests {
         draw_polygon_mut(&mut img, &hand.map(|(x, y)| Point::new(x, y)), image::Rgb([150; 3]));
         let path = dir.path().join("hand.jpg");
         save_photo(&encode_jpeg_bytes(&img, 95).unwrap(), &path).unwrap();
-        assert!(process_still(&path.to_string_lossy(), None).unwrap().doubtful);
+        assert!(process_still(&path.to_string_lossy(), None, 0).unwrap().doubtful);
     }
 }

@@ -57,6 +57,12 @@ class CameraEvent {
 
   /// On `PageReady`: the outline is missing or unsure, so the user should check it.
   final bool doubtful;
+
+  /// On `PageReady`: the print is clearly out of focus or shaken.
+  final bool blurry;
+
+  /// On `PageReady`: quarter turns clockwise that make the photo upright.
+  final int quarterTurns;
   final Uint8List? thumbnail;
   final String? message;
 
@@ -68,6 +74,8 @@ class CameraEvent {
     required this.analysisMs,
     this.path,
     required this.doubtful,
+    required this.blurry,
+    required this.quarterTurns,
     this.thumbnail,
     this.message,
   });
@@ -81,6 +89,8 @@ class CameraEvent {
       analysisMs.hashCode ^
       path.hashCode ^
       doubtful.hashCode ^
+      blurry.hashCode ^
+      quarterTurns.hashCode ^
       thumbnail.hashCode ^
       message.hashCode;
 
@@ -96,6 +106,8 @@ class CameraEvent {
           analysisMs == other.analysisMs &&
           path == other.path &&
           doubtful == other.doubtful &&
+          blurry == other.blurry &&
+          quarterTurns == other.quarterTurns &&
           thumbnail == other.thumbnail &&
           message == other.message;
 }

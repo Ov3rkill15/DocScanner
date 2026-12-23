@@ -17,6 +17,7 @@ import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../services/pdf_service.dart';
 import '../../services/rust_imaging_service.dart';
+import '../../services/scan_session.dart';
 import '../../widgets/app_logo.dart';
 import '../../widgets/doc_card.dart';
 import '../camera/scan_pages.dart';
@@ -84,6 +85,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // Inside Alat & File: 0 = File PDF, 1 = File Gambar
   int _activeFilesSubTab = 0;
   int _galleryRefreshNonce = 0;
+
+  /// Only the first check after a start may look for unsaved pages: later on, the same folder
+  /// holds the scan in progress.
+  bool _checkedUnsavedScan = false;
 
   String _selectedCategory = DocumentCategories.all;
   String? _selectedTag;
@@ -171,6 +176,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _checkIncomingIntentsAndQuickScan() async {
+    final firstCheck = !_checkedUnsavedScan;
+    _checkedUnsavedScan = true;
     try {
       final quickScan = await _scannerChannel.consumeQuickScanFlag();
       if (quickScan && mounted) {
@@ -204,6 +211,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
         );
+        return;
+      }
+
+      if (firstCheck && mounted) {
+        final paths = await resumeUnsavedScan(context, _scannerChannel);
+        await _editScannedPages(paths);
       }
     } catch (_) {}
   }
@@ -215,10 +228,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       final scannedPaths =
           await scanPages(context, _scannerChannel);
-      if (scannedPaths.isEmpty || !mounted) return;
-      await _openEditorWithImages(
+      await _editScannedPages(
         scannedPaths,
-        fromScan: true,
         initialCategory: initialCategory,
         autoOpenInspectorTab: autoOpenInspectorTab,
       );
@@ -234,6 +245,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       );
     }
+  }
+
+  Future<void> _editScannedPages(
+    List<String> paths, {
+    String initialCategory = DocumentCategories.document,
+    InspectorTab? autoOpenInspectorTab,
+  }) async {
+    if (paths.isEmpty || !mounted) return;
+    await _openEditorWithImages(
+      paths,
+      fromScan: true,
+      initialCategory: initialCategory,
+      autoOpenInspectorTab: autoOpenInspectorTab,
+    );
+    // The editor is closed, so the pages are either saved or thrown away.
+    await ScanSession.release(paths);
   }
 
   Future<void> _importFromGallery({

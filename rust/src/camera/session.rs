@@ -7,7 +7,7 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -15,6 +15,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ndk_sys::*;
 
 use super::detect::{detect_quad_near, rotate_point, rotate_quad, Quad};
+use super::gravity::Gravity;
 use super::jni::{take_window, Window};
 use super::perf::{log, CameraStats, Report};
 use super::sizes::{choose_frame_rate, choose_sizes, Size};
@@ -22,6 +23,7 @@ use super::still::{process_still, save_photo};
 use super::tracker::{frame_signature, AutoShutter, QuadTracker};
 use crate::api::camera_api::{CameraEvent, CameraEventKind, CameraInfo};
 use crate::error::DocError;
+use crate::imaging::codec::store_view;
 use crate::frb_generated::StreamSink;
 use crate::pipeline::recipe::Point2D;
 
@@ -276,6 +278,7 @@ enum Shot {
 struct Photo {
     bytes: Vec<u8>,
     live_quad: Option<Quad>,
+    quarter_turns: i32,
 }
 
 struct Shared {
@@ -297,6 +300,8 @@ struct Shared {
     photos: Mutex<Option<Sender<Photo>>>,
     tap_focus_until: Mutex<Option<Instant>>,
     stats: CameraStats,
+    /// Which way the phone is held, as quarter turns clockwise for a photo.
+    quarter_turns: AtomicI32,
 }
 
 impl Shared {
@@ -449,7 +454,11 @@ unsafe extern "C" fn on_photo(context: *mut c_void, reader: *mut AImageReader) {
     };
     let live_quad = lock(&shared.live_quad).clone();
     if let Some(photos) = lock(&shared.photos).as_ref() {
-        let _ = photos.send(Photo { bytes, live_quad });
+        let _ = photos.send(Photo {
+            bytes,
+            live_quad,
+            quarter_turns: shared.quarter_turns.load(Ordering::Relaxed),
+        });
     }
     *lock(&shared.shot) = Shot::Idle;
 }
@@ -464,6 +473,7 @@ fn analyze_frames(shared: &Shared) {
     let mut last_frame = started;
     let mut fps = 0.0f32;
     let mut report = Report::new();
+    let mut gravity = Gravity::new();
 
     loop {
         let frame = {
@@ -485,6 +495,9 @@ fn analyze_frames(shared: &Shared) {
         };
 
         let begin = Instant::now();
+        if let Some(gravity) = &mut gravity {
+            shared.quarter_turns.store(gravity.quarter_turns(), Ordering::Relaxed);
+        }
         let expected = lock(&shared.live_quad)
             .as_ref()
             .map(|quad| rotate_quad(quad, 360 - shared.orientation));
@@ -577,13 +590,22 @@ fn process_photos(
         // The photo is safe on disk now, so a failure here only loses the automatic crop.
         let mut event = CameraEvent::new(CameraEventKind::PageReady);
         event.doubtful = true;
-        if let Ok(still) = process_still(&path_text, photo.live_quad) {
+        event.quarter_turns = photo.quarter_turns;
+        let mut view = None;
+        if let Ok(still) = process_still(&path_text, photo.live_quad, photo.quarter_turns) {
             event.doubtful = still.doubtful;
+            event.blurry = still.blurry;
+            view = Some(still.view);
             event.quad = still.quad.map(Vec::from).unwrap_or_default();
             event.thumbnail = Some(still.thumbnail);
         }
-        event.path = Some(path_text);
+        event.path = Some(path_text.clone());
         shared.emit(event);
+        // Written after the page is reported, so it never holds up scanning. Without it the
+        // editor only opens the page more slowly.
+        if let Some(view) = view {
+            let _ = store_view(&path_text, &view);
+        }
     }
 }
 
@@ -1003,6 +1025,7 @@ pub fn start(
         photos: Mutex::new(Some(sender)),
         tap_focus_until: Mutex::default(),
         stats: CameraStats::default(),
+        quarter_turns: AtomicI32::new(0),
     });
     *lock(&ACTIVE) = Some(shared.clone());
 

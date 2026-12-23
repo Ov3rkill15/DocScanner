@@ -1,23 +1,31 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../config/app_theme.dart';
 import '../../models/recipe_extensions.dart';
+import '../../services/native_scanner_channel.dart';
 import '../../services/rust_imaging_service.dart';
-import '../../services/scan_outlines.dart';
+import '../../services/scan_session.dart';
 import '../crop/crop_screen.dart';
-import 'camera_controller.dart';
+import 'camera_screen.dart';
+import 'captured_page.dart';
 import 'discard_dialog.dart';
 
-/// Shows every page once scanning is done, so a wrong crop can be fixed by hand. Pages whose
-/// outline is unsure are marked. Pops true to go on and null when the pages are discarded.
+enum _PageAction { outline, retake, remove }
+
+/// Shows every page once scanning is done, so a bad one can be fixed, taken again or dropped.
+/// Pages that need a look are marked. Pops the pages to keep; null when all are discarded.
 class ReviewScreen extends StatefulWidget {
   final List<CapturedPage> pages;
+  final NativeScannerChannel channel;
   final RustImagingService? imaging;
 
-  const ReviewScreen({super.key, required this.pages, this.imaging});
+  const ReviewScreen({
+    super.key,
+    required this.pages,
+    required this.channel,
+    this.imaging,
+  });
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
@@ -27,11 +35,44 @@ class _ReviewScreenState extends State<ReviewScreen> {
   late final RustImagingService _imaging =
       widget.imaging ?? RustImagingService();
   late final List<CapturedPage> _pages = List.of(widget.pages);
+
+  /// Dropped pages, deleted on the way out so that dropping one can be undone until then.
+  final List<CapturedPage> _dropped = [];
   bool _leaving = false;
 
-  Future<void> _adjust(int index) async {
-    final page = _pages[index];
-    final known = ScanOutlines.of(page.path);
+  @override
+  void initState() {
+    super.initState();
+    _addMissingThumbnails();
+  }
+
+  Future<void> _addMissingThumbnails() async {
+    for (final page in widget.pages.where((page) => page.thumbnail == null)) {
+      await _refreshThumbnail(page.path);
+      if (!mounted) return;
+    }
+  }
+
+  Future<void> _refreshThumbnail(String path) async {
+    try {
+      final thumbnail = await _imaging.renderPagePreview(
+        PageEditRecipeExt.defaultsForSource(path),
+        maxDimension: 480,
+        jpegQuality: 80,
+      );
+      ScanSession.setThumbnail(path, thumbnail);
+      final index = _pages.indexWhere((page) => page.path == path);
+      if (mounted && index >= 0) {
+        setState(() => _pages[index] = _pages[index].withThumbnail(thumbnail));
+      }
+    } catch (e) {
+      // The page itself is fine; only its small picture is missing or old.
+      debugPrint('ReviewScreen: $e');
+    }
+  }
+
+  Future<void> _adjust(CapturedPage page) async {
+    final known = ScanSession.cropOf(page.path);
     final result = await Navigator.of(context).push<CropScreenResult>(
       MaterialPageRoute(
         builder: (_) => CropScreen(
@@ -43,28 +84,132 @@ class _ReviewScreenState extends State<ReviewScreen> {
       ),
     );
     if (result == null || !mounted) return;
-    ScanOutlines.remember(
+    ScanSession.remember(
       page.path,
-      result.cropQuad,
+      corners: result.cropQuad,
       quarterTurns: result.rotationQuarters,
     );
-    setState(() => _pages[index] = page.checked(page.thumbnail));
-    try {
-      final thumbnail = await _imaging.renderPagePreview(
-        PageEditRecipeExt.defaultsForSource(page.path),
-        maxDimension: 480,
-        jpegQuality: 80,
-      );
-      if (mounted) setState(() => _pages[index] = page.checked(thumbnail));
-    } catch (e) {
-      // The crop itself is kept; only the small picture stays the old one.
-      debugPrint('ReviewScreen: $e');
+    final index = _pages.indexOf(page);
+    if (index >= 0) setState(() => _pages[index] = page.withOutlineChecked());
+    await _refreshThumbnail(page.path);
+  }
+
+  /// Opens the camera for more pages; empty when the user comes back without any.
+  Future<List<CapturedPage>> _scan({int? limit}) async {
+    final result = await Navigator.of(context).push<CameraResult>(
+      MaterialPageRoute(
+        builder: (_) => CameraScreen(channel: widget.channel, pageLimit: limit),
+      ),
+    );
+    if (!mounted) return const [];
+    switch (result) {
+      case CameraPages(:final pages):
+        return pages;
+      case CameraUnavailable(:final reason):
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(reason)));
+        return const [];
+      case null:
+        return const [];
     }
   }
 
-  void _leave(bool? result) {
+  Future<void> _addPages() async {
+    final pages = await _scan();
+    if (mounted && pages.isNotEmpty) setState(() => _pages.addAll(pages));
+  }
+
+  Future<void> _retake(CapturedPage page) async {
+    final pages = await _scan(limit: 1);
+    final index = _pages.indexOf(page);
+    if (!mounted || pages.isEmpty || index < 0) return;
+    setState(() {
+      _pages[index] = pages.first;
+      // The camera may have caught one more before it closed.
+      _dropped
+        ..add(page)
+        ..addAll(pages.skip(1));
+    });
+  }
+
+  Future<void> _remove(CapturedPage page) async {
+    if (_pages.length == 1) return _confirmLeave();
+    final index = _pages.indexOf(page);
+    setState(() {
+      _pages.removeAt(index);
+      _dropped.add(page);
+    });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Halaman ${index + 1} dihapus'),
+          action: SnackBarAction(
+            label: 'Urungkan',
+            onPressed: () {
+              if (!mounted || _leaving || !_dropped.remove(page)) return;
+              setState(
+                () => _pages.insert(index.clamp(0, _pages.length), page),
+              );
+            },
+          ),
+        ),
+      );
+  }
+
+  Future<void> _showActions(CapturedPage page) async {
+    final pal = AppPalette.of(context);
+    ListTile option(_PageAction action, IconData icon, String label) =>
+        ListTile(
+          leading: Icon(icon, size: 20, color: pal.ink),
+          title: Text(
+            label,
+            style: AppTheme.jakarta(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: pal.ink,
+            ),
+          ),
+          onTap: () => Navigator.pop(context, action),
+        );
+    final action = await showModalBottomSheet<_PageAction>(
+      context: context,
+      backgroundColor: pal.sheet,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              option(_PageAction.outline, LucideIcons.crop, 'Atur tepi'),
+              option(_PageAction.retake, LucideIcons.camera, 'Foto ulang'),
+              option(_PageAction.remove, LucideIcons.trash2, 'Hapus halaman'),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (action) {
+      case _PageAction.outline:
+        await _adjust(page);
+      case _PageAction.retake:
+        await _retake(page);
+      case _PageAction.remove:
+        await _remove(page);
+      case null:
+    }
+  }
+
+  void _leave(List<CapturedPage>? result) {
     if (_leaving) return;
     setState(() => _leaving = true);
+    ScanSession.release([
+      for (final page in _dropped) page.path,
+      if (result == null)
+        for (final page in _pages) page.path,
+    ]);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     Navigator.of(context).pop(result);
   }
 
@@ -80,7 +225,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final pal = AppPalette.of(context);
-    final doubtful = _pages.where((page) => page.doubtful).length;
+    final marked = _pages.where((page) => page.issue != null).length;
     return PopScope(
       canPop: _leaving,
       onPopInvokedWithResult: (didPop, _) {
@@ -116,9 +261,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      doubtful == 0
+                      marked == 0
                           ? 'Ketuk halaman kalau tepinya belum pas.'
-                          : '$doubtful halaman perlu dicek. Ketuk untuk mengatur tepinya.',
+                          : '$marked halaman perlu dicek lagi.',
                       style: AppTheme.jakarta(fontSize: 14, color: pal.body),
                     ),
                   ],
@@ -137,18 +282,39 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   itemBuilder: (_, index) => _PageTile(
                     number: index + 1,
                     page: _pages[index],
-                    onTap: () => _adjust(index),
+                    onTap: () => _adjust(_pages[index]),
+                    onMore: () => _showActions(_pages[index]),
                   ),
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: SizedBox(
-                  height: 52,
-                  child: FilledButton(
-                    onPressed: () => _leave(true),
-                    child: const Text('Lanjut'),
-                  ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      height: 52,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          backgroundColor: pal.track,
+                          foregroundColor: pal.ink,
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                        ),
+                        onPressed: _addPages,
+                        child: const Text('Tambah halaman'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: SizedBox(
+                        height: 52,
+                        child: FilledButton(
+                          onPressed: () => _leave(_pages),
+                          child: const Text('Lanjut'),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -163,30 +329,30 @@ class _PageTile extends StatelessWidget {
   final int number;
   final CapturedPage page;
   final VoidCallback onTap;
+  final VoidCallback onMore;
 
   const _PageTile({
     required this.number,
     required this.page,
     required this.onTap,
+    required this.onMore,
   });
 
   @override
   Widget build(BuildContext context) {
     final pal = AppPalette.of(context);
+    final issue = page.issue;
     final thumbnail = page.thumbnail;
-    return Semantics(
-      button: true,
-      label: page.doubtful
-          ? 'Halaman $number, tepi perlu dicek'
-          : 'Halaman $number, atur tepi',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Column(
-          children: [
-            Expanded(
-              child: Center(
+    return Column(
+      children: [
+        Expanded(
+          child: Center(
+            child: Semantics(
+              button: true,
+              label: 'Halaman $number, atur tepi',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: onTap,
                 // The border keeps white paper apart from the light background.
                 child: Container(
                   clipBehavior: Clip.antiAlias,
@@ -196,8 +362,8 @@ class _PageTile extends StatelessWidget {
                   foregroundDecoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(AppRadius.xs),
                     border: Border.all(
-                      color: page.doubtful ? pal.amber : pal.handle,
-                      width: page.doubtful ? 2 : 1,
+                      color: issue != null ? pal.amber : pal.handle,
+                      width: issue != null ? 2 : 1,
                     ),
                   ),
                   child: thumbnail != null
@@ -206,28 +372,37 @@ class _PageTile extends StatelessWidget {
                           fit: BoxFit.contain,
                           gaplessPlayback: true,
                         )
-                      : Image.file(
-                          File(page.path),
-                          fit: BoxFit.contain,
-                          cacheWidth: 480,
-                          errorBuilder: (_, _, _) => const SizedBox.expand(),
-                        ),
+                      : const SizedBox.expand(),
                 ),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              page.doubtful ? '$number. Cek tepinya' : '$number',
-              textAlign: TextAlign.center,
-              style: AppTheme.jakarta(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: page.doubtful ? pal.ink : pal.body,
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: onTap,
+                excludeFromSemantics: true,
+                child: Text(
+                  issue != null ? '$number. ${issue.label}' : '$number',
+                  style: AppTheme.jakarta(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: issue != null ? pal.ink : pal.body,
+                  ),
+                ),
               ),
+            ),
+            IconButton(
+              tooltip: 'Pilihan halaman $number',
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+              icon: Icon(LucideIcons.ellipsis, size: 18, color: pal.body),
+              onPressed: onMore,
             ),
           ],
         ),
-      ),
+      ],
     );
   }
 }

@@ -39,6 +39,10 @@ pub struct CameraEvent {
     pub path: Option<String>,
     /// On `PageReady`: the outline is missing or unsure, so the user should check it.
     pub doubtful: bool,
+    /// On `PageReady`: the print is clearly out of focus or shaken.
+    pub blurry: bool,
+    /// On `PageReady`: quarter turns clockwise that make the photo upright.
+    pub quarter_turns: i32,
     pub thumbnail: Option<Vec<u8>>,
     pub message: Option<String>,
 }
@@ -54,6 +58,8 @@ impl CameraEvent {
             analysis_ms: 0.0,
             path: None,
             doubtful: false,
+            blurry: false,
+            quarter_turns: 0,
             thumbnail: None,
             message: None,
         }

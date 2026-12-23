@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:coba_aplikasi_flutter/features/camera/scan_pages.dart';
+import 'package:coba_aplikasi_flutter/features/editor/editor_controller.dart';
 import 'package:coba_aplikasi_flutter/models/app_settings.dart';
 import 'package:coba_aplikasi_flutter/models/recipe_extensions.dart';
 import 'package:coba_aplikasi_flutter/services/native_scanner_channel.dart';
-import 'package:coba_aplikasi_flutter/services/scan_outlines.dart';
+import 'package:coba_aplikasi_flutter/services/scan_session.dart';
 import 'package:coba_aplikasi_flutter/services/settings_service.dart';
 import 'package:coba_aplikasi_flutter/src/rust/api/camera_api.dart';
 import 'package:coba_aplikasi_flutter/src/rust/frb_generated.dart';
@@ -79,6 +81,8 @@ class _FakeRust implements RustLibApi {
     String? path,
     List<Point2D> quad = const [],
     bool doubtful = false,
+    bool blurry = false,
+    int quarterTurns = 0,
   }) {
     events.add(
       CameraEvent(
@@ -89,6 +93,8 @@ class _FakeRust implements RustLibApi {
         analysisMs: 8,
         path: path,
         doubtful: doubtful,
+        blurry: blurry,
+        quarterTurns: quarterTurns,
       ),
     );
   }
@@ -129,13 +135,15 @@ const _corners = [
 
 void main() {
   final rust = _FakeRust();
+  final folder = Directory.systemTemp.createTempSync('camera_test');
+  tearDownAll(() => folder.deleteSync(recursive: true));
   setUpAll(() {
     TestWidgetsFlutterBinding.ensureInitialized();
     RustLib.initMock(api: rust);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'),
-      (_) async => '/tmp',
+      (_) async => folder.path,
     );
   });
 
@@ -206,7 +214,7 @@ void main() {
     expect(pages(), ['taken.jpg']);
     expect(rust.stops, 1);
     expect(channel.previewClosed, isTrue);
-    expect(ScanOutlines.of('taken.jpg')!.corners.toList(), _corners);
+    expect(ScanSession.cropOf('taken.jpg')!.corners!.toList(), _corners);
     expect(channel.googleScans, 0);
   });
 
@@ -243,7 +251,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('1 halaman perlu dicek'), findsOneWidget);
-    await tester.tap(find.text('2. Cek tepinya'));
+    await tester.tap(find.text('2. Cek tepi'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Putar 90 derajat'));
     await tester.pumpAndSettle();
@@ -251,7 +259,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('perlu dicek'), findsNothing);
-    expect(find.text('2. Cek tepinya'), findsNothing);
+    expect(find.text('2. Cek tepi'), findsNothing);
     expect(rust.previews.last.cropQuad, isNotNull);
     await tester.tap(find.text('Lanjut'));
     await tester.pumpAndSettle();
@@ -259,6 +267,82 @@ void main() {
     final recipe = PageEditRecipeExt.defaultsForSource('unsure.jpg');
     expect(recipe.cropQuad, isNotNull);
     expect(recipe.rotationQuarters, 1);
+  });
+
+  testWidgets('a page can be removed, brought back, taken again and added',
+      (tester) async {
+    SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
+    final channel = _FakeChannel()..permission = true;
+    final pages = await startScan(tester, channel);
+    void takePage(String path, {bool blurry = false}) => rust
+      ..send(CameraEventKind.shotStarted)
+      ..send(
+        CameraEventKind.pageReady,
+        path: path,
+        quad: _corners,
+        blurry: blurry,
+      );
+    Future<void> finishScan() async {
+      await tester.tap(find.text('Selesai'));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> choose(int page, String action) async {
+      await tester.tap(find.byTooltip('Pilihan halaman $page'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+
+    takePage('one.jpg');
+    takePage('blurred.jpg', blurry: true);
+    await tester.pumpAndSettle();
+    await finishScan();
+    expect(find.text('2. Buram'), findsOneWidget);
+
+    await choose(1, 'Hapus halaman');
+    expect(find.text('1. Buram'), findsOneWidget);
+    await tester.tap(find.text('Urungkan'));
+    await tester.pumpAndSettle();
+    expect(find.text('2. Buram'), findsOneWidget);
+
+    await choose(2, 'Foto ulang');
+    takePage('sharp.jpg');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(find.text('Periksa halaman'), findsOneWidget);
+    expect(find.textContaining('Buram'), findsNothing);
+
+    await tester.tap(find.text('Tambah halaman'));
+    await tester.pumpAndSettle();
+    takePage('three.jpg');
+    await tester.pumpAndSettle();
+    await finishScan();
+
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(pages(), ['one.jpg', 'sharp.jpg', 'three.jpg']);
+    expect(ScanSession.cropOf('blurred.jpg'), isNull);
+  });
+
+  test('a fresh scan opens with its cropped picture, not the whole photo', () {
+    ScanSession.remember(
+      'fresh.jpg',
+      corners: _corners,
+      quarterTurns: 1,
+      thumbnail: _pixel,
+    );
+    final editor = EditorController.fromImagePaths(
+      ['fresh.jpg'],
+      autoRenderPreviews: false,
+    );
+    expect(editor.currentRecipe.showsWholePhoto, isFalse);
+    expect(editor.currentRecipe.rotationQuarters, 1);
+    expect(editor.quickPictureFor(editor.currentPage), _pixel);
+    editor.rotateClockwise();
+    expect(editor.quickPictureFor(editor.currentPage), isNull);
+    editor.dispose();
   });
 
   testWidgets('leaving the review asks before discarding', (tester) async {
@@ -294,8 +378,8 @@ void main() {
   });
 
   test('a scanned page starts cropped to the outline the camera found', () {
-    ScanOutlines.remember('scanned.jpg', _corners);
-    ScanOutlines.remember('no_page_found.jpg', const []);
+    ScanSession.remember('scanned.jpg', corners: _corners);
+    ScanSession.remember('no_page_found.jpg');
     expect(
       PageEditRecipeExt.defaultsForSource('scanned.jpg').cropQuad!.toList(),
       _corners,

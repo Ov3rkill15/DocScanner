@@ -15,6 +15,7 @@ import '../../models/scan_page.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../services/rust_imaging_service.dart';
+import '../../services/scan_session.dart';
 import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../editor/editor_screen.dart';
@@ -55,6 +56,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
   late final TextEditingController _purposeController;
   late final TextEditingController _watermarkPreviewController;
   bool _isComposing = false;
+  final List<String> _scannedPaths = [];
 
   @override
   void initState() {
@@ -72,6 +74,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
 
   @override
   void dispose() {
+    ScanSession.release(_scannedPaths);
     _purposeController.removeListener(_syncWatermarkFromPurpose);
     _purposeController.dispose();
     _watermarkPreviewController.dispose();
@@ -100,6 +103,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
       if (fromCamera) {
         final paths =
             await scanPages(context, _scannerChannel, review: false);
+        _scannedPaths.addAll(paths);
         if (paths.isNotEmpty) {
           pickedPath = paths.first;
         }

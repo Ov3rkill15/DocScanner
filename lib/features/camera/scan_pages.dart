@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../services/native_scanner_channel.dart';
+import '../../services/scan_session.dart';
 import '../../services/settings_service.dart';
 import '../../widgets/scan_progress.dart';
 import 'camera_screen.dart';
+import 'captured_page.dart';
 import 'review_screen.dart';
 
 /// Scans pages with the in-app camera when it is turned on, otherwise with Google's scanner.
@@ -13,6 +15,8 @@ import 'review_screen.dart';
 ///
 /// [review] shows all pages afterwards so their outlines can be corrected. Turn it off where the
 /// next screen already offers that.
+///
+/// The caller must pass the paths to [ScanSession.release] when it is done with them.
 Future<List<String>> scanPages(
   BuildContext context,
   NativeScannerChannel channel, {
@@ -28,13 +32,14 @@ Future<List<String>> scanPages(
       case null:
         return const [];
       case CameraPages(:final pages):
-        if (review) {
-          final go = await navigator.push<bool>(
-            MaterialPageRoute(builder: (_) => ReviewScreen(pages: pages)),
-          );
-          if (go != true) return const [];
-        }
-        return [for (final page in pages) page.path];
+        final kept = review
+            ? await navigator.push<List<CapturedPage>>(
+                MaterialPageRoute(
+                  builder: (_) => ReviewScreen(pages: pages, channel: channel),
+                ),
+              )
+            : pages;
+        return [for (final page in kept ?? const <CapturedPage>[]) page.path];
       case CameraUnavailable(:final reason):
         messenger.showSnackBar(
           SnackBar(content: Text('$reason. Memakai pemindai Google.')),
@@ -43,4 +48,42 @@ Future<List<String>> scanPages(
     if (!context.mounted) return const [];
   }
   return runWithScanProgress(context, channel.scanDocument);
+}
+
+/// Offers pages that an earlier run of the app left unsaved. Returns the pages to continue with.
+Future<List<String>> resumeUnsavedScan(
+  BuildContext context,
+  NativeScannerChannel channel,
+) async {
+  final paths = await ScanSession.unsaved();
+  if (paths.isEmpty || !context.mounted) return const [];
+  final resume = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Lanjutkan scan terakhir?'),
+      content: Text('${paths.length} halaman belum sempat disimpan.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, false),
+          child: const Text('Buang'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog, true),
+          child: const Text('Lanjutkan'),
+        ),
+      ],
+    ),
+  );
+  if (resume == false) await ScanSession.release(paths);
+  // Closing the question without an answer keeps the pages for next time.
+  if (resume != true || !context.mounted) return const [];
+  final kept = await Navigator.of(context).push<List<CapturedPage>>(
+    MaterialPageRoute(
+      builder: (_) => ReviewScreen(
+        pages: [for (final path in paths) CapturedPage(path, null)],
+        channel: channel,
+      ),
+    ),
+  );
+  return [for (final page in kept ?? const <CapturedPage>[]) page.path];
 }

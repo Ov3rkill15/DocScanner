@@ -756,6 +756,8 @@ impl SseDecode for crate::api::camera_api::CameraEvent {
         let mut var_analysisMs = <f32>::sse_decode(deserializer);
         let mut var_path = <Option<String>>::sse_decode(deserializer);
         let mut var_doubtful = <bool>::sse_decode(deserializer);
+        let mut var_blurry = <bool>::sse_decode(deserializer);
+        let mut var_quarterTurns = <i32>::sse_decode(deserializer);
         let mut var_thumbnail = <Option<Vec<u8>>>::sse_decode(deserializer);
         let mut var_message = <Option<String>>::sse_decode(deserializer);
         return crate::api::camera_api::CameraEvent {
@@ -766,6 +768,8 @@ impl SseDecode for crate::api::camera_api::CameraEvent {
             analysis_ms: var_analysisMs,
             path: var_path,
             doubtful: var_doubtful,
+            blurry: var_blurry,
+            quarter_turns: var_quarterTurns,
             thumbnail: var_thumbnail,
             message: var_message,
         };
@@ -1376,6 +1380,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::camera_api::CameraEvent {
             self.analysis_ms.into_into_dart().into_dart(),
             self.path.into_into_dart().into_dart(),
             self.doubtful.into_into_dart().into_dart(),
+            self.blurry.into_into_dart().into_dart(),
+            self.quarter_turns.into_into_dart().into_dart(),
             self.thumbnail.into_into_dart().into_dart(),
             self.message.into_into_dart().into_dart(),
         ]
@@ -1776,6 +1782,8 @@ impl SseEncode for crate::api::camera_api::CameraEvent {
         <f32>::sse_encode(self.analysis_ms, serializer);
         <Option<String>>::sse_encode(self.path, serializer);
         <bool>::sse_encode(self.doubtful, serializer);
+        <bool>::sse_encode(self.blurry, serializer);
+        <i32>::sse_encode(self.quarter_turns, serializer);
         <Option<Vec<u8>>>::sse_encode(self.thumbnail, serializer);
         <Option<String>>::sse_encode(self.message, serializer);
     }

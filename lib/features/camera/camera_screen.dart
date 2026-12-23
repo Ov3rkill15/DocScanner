@@ -8,6 +8,7 @@ import '../../config/app_theme.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../src/rust/pipeline/recipe.dart';
 import 'camera_controller.dart';
+import 'captured_page.dart';
 import 'discard_dialog.dart';
 import 'outline_layer.dart';
 
@@ -33,7 +34,10 @@ class CameraUnavailable extends CameraResult {
 class CameraScreen extends StatefulWidget {
   final NativeScannerChannel channel;
 
-  const CameraScreen({super.key, required this.channel});
+  /// Closes by itself after this many pages, for example 1 to take a page again.
+  final int? pageLimit;
+
+  const CameraScreen({super.key, required this.channel, this.pageLimit});
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
@@ -59,7 +63,7 @@ class _CameraScreenState extends State<CameraScreen>
     );
     WidgetsBinding.instance.addObserver(this);
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    _camera = CameraController(widget.channel)
+    _camera = CameraController(widget.channel, pageLimit: widget.pageLimit)
       ..addListener(_onCameraChanged)
       ..onShotFailed = _showMessage
       ..open();
@@ -92,6 +96,7 @@ class _CameraScreenState extends State<CameraScreen>
       HapticFeedback.mediumImpact();
       _flash.reverse(from: 1);
     }
+    if (_camera.isFull) _finish();
     final reason = _camera.unavailable;
     if (reason != null && !_leaving) {
       // Pages already taken are worth more than an error message.
@@ -133,7 +138,9 @@ class _CameraScreenState extends State<CameraScreen>
       count: _camera.pages.length,
       stayLabel: 'Lanjut memindai',
     );
-    if (discard) _leave(null);
+    if (!discard) return;
+    _camera.discard();
+    _leave(null);
   }
 
   void _focus(TapUpDetails tap, Size area) {

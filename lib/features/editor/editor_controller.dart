@@ -11,6 +11,7 @@ import '../../models/scan_document.dart';
 import '../../models/scan_page.dart';
 import '../../services/file_service.dart';
 import '../../services/rust_imaging_service.dart';
+import '../../services/scan_session.dart';
 import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../inspector/inspector_screen.dart';
@@ -223,7 +224,25 @@ class EditorController extends ChangeNotifier {
   Map<DocumentFilter, Uint8List> get filterThumbnails => _filterThumbnails;
 
   Uint8List? filmstripBytesFor(ScanPage page) {
-    return _filmstripCache['${page.id}_${page.recipe.shortHash}'];
+    return _filmstripCache['${page.id}_${page.recipe.shortHash}'] ??
+        _scanPictureFor(page);
+  }
+
+  /// Best picture of the page as it is now that needs no work: the camera's own for a fresh
+  /// scan, otherwise the filmstrip's when the page has no thumbnail on disk.
+  Uint8List? quickPictureFor(ScanPage page) =>
+      _scanPictureFor(page) ??
+      (page.thumbnailPath == null ? filmstripBytesFor(page) : null);
+
+  /// The camera's picture, as long as the page still has the crop it was made with.
+  static Uint8List? _scanPictureFor(ScanPage page) {
+    final crop = ScanSession.cropOf(page.imagePath);
+    final recipe = page.recipe;
+    final unchanged = crop != null &&
+        listEquals(crop.corners, recipe.cropQuad) &&
+        crop.quarterTurns == recipe.rotationQuarters &&
+        recipe.fineAngleDeg == 0;
+    return unchanged ? ScanSession.thumbnailOf(page.imagePath) : null;
   }
 
   /// Called by EditorScreen once the route entrance transition completes so 120Hz slide/fade stays silky.
@@ -760,6 +779,7 @@ class EditorController extends ChangeNotifier {
 
     final folderPath = await _fileService.createDocumentFolder(docId);
     final persistedPages = <ScanPage>[];
+    final copiedFrom = <String>[];
 
     for (int i = 0; i < _pages.length; i++) {
       final page = _pages[i];
@@ -776,6 +796,7 @@ class EditorController extends ChangeNotifier {
           page.imagePath,
           safePageId,
         );
+        copiedFrom.add(page.imagePath);
       }
 
       final updatedRecipe = (page.recipe.sourcePath == page.imagePath ||
@@ -823,6 +844,7 @@ class EditorController extends ChangeNotifier {
       allDocs.insert(0, doc);
     }
     await _fileService.saveDocuments(allDocs);
+    await ScanSession.markSaved(copiedFrom);
 
     _isNewScanSession = false;
     _hasUnsavedChanges = false;
@@ -848,6 +870,7 @@ class EditorController extends ChangeNotifier {
       sourcePages: pagesToMove,
       removeSourceDocumentId: shouldRemoveEntireSourceDoc ? _documentId : null,
     );
+    await ScanSession.markSaved(pagesToMove.map((page) => page.imagePath));
 
     try {
       await _imagingService.refreshDocumentThumbnails(updatedTarget);
@@ -893,6 +916,7 @@ class EditorController extends ChangeNotifier {
       newName: newGroupName,
       category: _category,
     );
+    await ScanSession.markSaved([currentPage.imagePath]);
 
     try {
       await _imagingService.refreshDocumentThumbnails(extracted);

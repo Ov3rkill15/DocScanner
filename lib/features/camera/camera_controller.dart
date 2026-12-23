@@ -1,26 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../../services/native_scanner_channel.dart';
-import '../../services/scan_outlines.dart';
+import '../../services/scan_session.dart';
 import '../../src/rust/api/camera_api.dart' as rust;
 import '../../src/rust/error.dart';
 import '../../src/rust/pipeline/recipe.dart';
-
-class CapturedPage {
-  final String path;
-  final Uint8List? thumbnail;
-
-  /// The outline is missing or unsure, so the user should look at it.
-  final bool doubtful;
-
-  const CapturedPage(this.path, this.thumbnail, {this.doubtful = false});
-
-  /// The same page after the user set its outline by hand.
-  CapturedPage checked(Uint8List? thumbnail) => CapturedPage(path, thumbnail);
-}
+import 'captured_page.dart';
 
 /// One preview frame's outline, as Rust reports it.
 class LiveOutline {
@@ -37,9 +24,12 @@ typedef CameraPreview = ({int textureId, int quarterTurns, double aspectRatio});
 /// Connects the camera screen to the Rust camera. Frame updates go through [outline] and
 /// [speed] only, so 30 updates a second never rebuild the screen.
 class CameraController extends ChangeNotifier {
-  CameraController(this._channel);
+  CameraController(this._channel, {this.pageLimit});
 
   final NativeScannerChannel _channel;
+
+  /// The camera is done after this many pages; null for no limit.
+  final int? pageLimit;
 
   final ValueNotifier<LiveOutline> outline = ValueNotifier(LiveOutline.none);
 
@@ -57,6 +47,8 @@ class CameraController extends ChangeNotifier {
 
   /// Photos started but not yet saved and cropped.
   int saving = 0;
+
+  bool get isFull => pageLimit != null && pages.length >= pageLimit!;
 
   /// Set when the camera cannot run; the screen then closes.
   String? unavailable;
@@ -100,7 +92,7 @@ class CameraController extends ChangeNotifier {
       );
       final sideways = info.sensorOrientation % 180 != 0;
       final wide = info.previewWidth / info.previewHeight;
-      final folder = await getTemporaryDirectory();
+      final folder = await ScanSession.folder();
       _events = rust
           .cameraStart(outputDir: folder.path, autoCapture: autoCapture)
           .listen(_onEvent, onError: (Object e) => _fail(_reason(e)));
@@ -152,9 +144,23 @@ class CameraController extends ChangeNotifier {
       case rust.CameraEventKind.pageReady:
         if (saving > 0) saving--;
         final path = event.path!;
-        ScanOutlines.remember(path, event.quad);
+        ScanSession.remember(
+          path,
+          corners: event.quad,
+          quarterTurns: event.quarterTurns,
+          thumbnail: event.thumbnail,
+        );
         pages.add(
-          CapturedPage(path, event.thumbnail, doubtful: event.doubtful),
+          CapturedPage(
+            path,
+            event.thumbnail,
+            // A photo that must be taken again matters more than its outline.
+            issue: event.blurry
+                ? PageIssue.blurry
+                : event.doubtful
+                    ? PageIssue.outline
+                    : null,
+          ),
         );
         _changed();
       case rust.CameraEventKind.shotFailed:
@@ -186,8 +192,15 @@ class CameraController extends ChangeNotifier {
     await rust.cameraSetAutoCapture(enabled: autoCapture);
   }
 
+  /// Throws every page away, also one that is still being saved.
+  Future<void> discard() async {
+    await close();
+    await ScanSession.release([for (final page in pages) page.path]);
+  }
+
   void removePage(CapturedPage page) {
     pages.remove(page);
+    ScanSession.release([page.path]);
     _changed();
   }
 
