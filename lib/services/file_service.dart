@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../models/recipe_extensions.dart';
 import '../models/scan_document.dart';
 import '../models/scan_page.dart';
+import 'signature_export_service.dart';
 
 /// App-private Scoped Storage manager rooted at `<appDocs>/DocScanner/`
 /// preserving v1 upgrade data while enforcing path-traversal safety and atomic .tmp writes.
@@ -374,6 +375,22 @@ class FileService {
     }
   }
 
+  /// Lists signatures drawn in the app, newest first.
+  Future<List<File>> listSignatures() async {
+    final dir = await getSignaturesDirectory();
+    final files = await dir
+        .list()
+        .where((e) => e is File && p.extension(e.path).toLowerCase() == '.png')
+        .cast<File>()
+        .toList();
+    files.sort((a, b) => b.path.compareTo(a.path));
+    return files;
+  }
+
+  /// Whether any saved document page still references this signature PNG.
+  Future<bool> isSignatureInUse(String signaturePath) async =>
+      (await _referencedPaths()).contains(p.normalize(signaturePath));
+
   /// Lists app-exported PDFs stored inside app-private `DocScanner/exports/pdf/`.
   Future<List<File>> listSavedPdfs() async {
     try {
@@ -523,6 +540,7 @@ class FileService {
                 name.startsWith('ocr_upright_') ||
                 name.startsWith('pdf_thumb_') ||
                 name.startsWith('recompress_') ||
+                name.startsWith(SignatureExportService.exportPrefix) ||
                 _isLegacyGeneratedVariant(name);
             if (isTempCache && !referenced.contains(p.normalize(entity.path))) {
               orphaned.add(entity);

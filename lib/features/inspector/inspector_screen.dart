@@ -18,6 +18,7 @@ import '../../services/native_scanner_channel.dart';
 import '../../services/ocr_service.dart';
 import '../../services/rust_imaging_service.dart';
 import '../../src/rust/pipeline/recipe.dart';
+import '../signature/signature_actions_sheet.dart';
 import '../signature/signature_screen.dart';
 
 enum InspectorTab { ocr, sign }
@@ -150,14 +151,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
   }
 
   Future<void> _loadSavedSignatures() async {
-    final sigDir = await _fileService.getSignaturesDirectory();
-    if (!sigDir.existsSync()) return;
-    final files = sigDir
-        .listSync()
-        .whereType<File>()
-        .where((f) => f.path.toLowerCase().endsWith('.png'))
-        .toList()
-      ..sort((a, b) => b.path.compareTo(a.path));
+    final files = await _fileService.listSignatures();
 
     if (!mounted) return;
     setState(() {
@@ -213,6 +207,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
         builder: (_) => SignatureScreen(
           initialColor: _selectedInkColor,
           initialStrokeWidth: _strokeWidthPx,
+          fileService: _fileService,
         ),
       ),
     );
@@ -220,6 +215,21 @@ class _InspectorScreenState extends State<InspectorScreen> {
       await _loadSavedSignatures();
       _selectSignatureFile(newPath);
     }
+  }
+
+  Future<void> _openSignatureActions(String pngPath) async {
+    final deleted = await showSignatureActionsSheet(
+      context,
+      file: File(pngPath),
+      fileService: _fileService,
+      usedOnCurrentPage:
+          _placements.any((s) => s.signaturePngPath == pngPath),
+    );
+    if (!deleted || !mounted) return;
+    if (_draftPlacement?.signaturePngPath == pngPath) {
+      setState(() => _draftPlacement = null);
+    }
+    await _loadSavedSignatures();
   }
 
   void _commitAndPop({List<SignaturePlacement>? overrideSignatures}) {
@@ -1302,13 +1312,43 @@ class _InspectorScreenState extends State<InspectorScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            Text(
-              'Tanda Tangan',
-              style: AppTheme.jakarta(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: pal.ink,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Tanda Tangan',
+                    style: AppTheme.jakarta(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: pal.ink,
+                    ),
+                  ),
+                ),
+                if (_draftPlacement != null)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _openSignatureActions(
+                      _draftPlacement!.signaturePngPath,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        children: [
+                          Icon(LucideIcons.share2, size: 15, color: pal.sage),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Bagikan PNG',
+                            style: AppTheme.jakarta(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: pal.sage,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 2),
             Text(
@@ -1367,13 +1407,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
                         _draftPlacement?.signaturePngPath == file.path;
                     return GestureDetector(
                       onTap: () => _selectSignatureFile(file.path),
-                      onLongPress: () async {
-                        await file.delete();
-                        if (_draftPlacement?.signaturePngPath == file.path) {
-                          setState(() => _draftPlacement = null);
-                        }
-                        _loadSavedSignatures();
-                      },
+                      onLongPress: () => _openSignatureActions(file.path),
                       child: Container(
                         width: 116,
                         height: 72,

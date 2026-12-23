@@ -24,6 +24,8 @@ import '../export/export_sheet.dart';
 import '../image_gallery/image_gallery_screen.dart';
 import '../inspector/inspector_screen.dart';
 import '../pdf_gallery/pdf_gallery_screen.dart';
+import '../signature/signature_actions_sheet.dart';
+import '../signature/signature_library_screen.dart';
 import '../signature/signature_screen.dart';
 
 enum DocumentSortBy { date, name, size }
@@ -689,6 +691,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final pal = AppPalette.of(context);
     final choice = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: pal.sheet,
       shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetRadius),
       builder: (ctx) => SafeArea(
@@ -735,6 +738,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 subtitle: 'Kanvas pena vektor transparan dengan pilihan tinta',
                 onTap: () => Navigator.pop(ctx, 'create'),
               ),
+              const SizedBox(height: 8),
+              _ThemedActionTile(
+                pal: pal,
+                icon: LucideIcons.share2,
+                accent: pal.sage,
+                title: 'Tanda Tangan Tersimpan',
+                subtitle: 'Bagikan atau simpan sebagai PNG',
+                onTap: () => Navigator.pop(ctx, 'library'),
+              ),
               if (_allDocuments.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 _ThemedActionTile(
@@ -756,19 +768,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (choice == 'create') {
       final createdPath = await Navigator.push<String>(
         context,
-        MaterialPageRoute(builder: (_) => const SignatureScreen()),
+        MaterialPageRoute(
+          builder: (_) => SignatureScreen(fileService: _fileService),
+        ),
       );
       if (createdPath != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            backgroundColor: AppColors.sage,
-            content: Text(
-              'Tanda tangan disimpan dan siap digunakan di Inspektur',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
+        await showSignatureActionsSheet(
+          context,
+          file: File(createdPath),
+          fileService: _fileService,
         );
       }
+    } else if (choice == 'library') {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SignatureLibraryScreen(fileService: _fileService),
+        ),
+      );
     } else if (choice == 'sign_doc') {
       await _pickLibraryDocAndInspect(InspectorTab.sign);
     }
