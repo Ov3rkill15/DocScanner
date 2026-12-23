@@ -37,6 +37,8 @@ const JPEG_QUALITY: u8 = 95;
 const FORMAT_PRIVATE: i32 = 0x22;
 const FORMAT_YUV: i32 = 0x23;
 const FORMAT_JPEG: i32 = 0x100;
+/// The camera driver's own name for JPEG, which some phones pass through unchanged.
+const FORMAT_BLOB: i32 = 0x21;
 
 const AF_OFF: u8 = 0;
 const AF_AUTO: u8 = 1;
@@ -185,15 +187,21 @@ fn describe_back_camera(manager: &Manager, id: CString) -> Result<Option<Chosen>
     }
 
     let configs = i32s(Tag::ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS);
-    let sizes = |format: i32| -> Vec<Size> {
+    let sizes = |formats: &[i32]| -> Vec<Size> {
         configs
             .chunks_exact(4)
-            .filter(|c| c[0] == format && c[3] == 0)
+            .filter(|c| formats.contains(&c[0]) && c[3] == 0)
             .map(|c| Size { width: c[1], height: c[2] })
             .collect()
     };
+    let yuv = sizes(&[FORMAT_YUV]);
+    let mut on_screen = sizes(&[FORMAT_PRIVATE]);
+    if on_screen.is_empty() {
+        // Android guarantees that sizes offered for YUV also work on screen.
+        on_screen.clone_from(&yuv);
+    }
     let Some((preview, analysis, photo)) =
-        choose_sizes(&sizes(FORMAT_PRIVATE), &sizes(FORMAT_YUV), &sizes(FORMAT_JPEG))
+        choose_sizes(&on_screen, &yuv, &sizes(&[FORMAT_JPEG, FORMAT_BLOB]))
     else {
         return Ok(None);
     };
@@ -944,7 +952,8 @@ pub fn stop() {
 }
 
 fn close_current() {
-    if let Some(shared) = lock(&ACTIVE).take() {
+    let shared = lock(&ACTIVE).take();
+    if let Some(shared) = shared {
         // Waiting for `reading` lets a callback finish with its image before readers go away.
         let _reading = lock(&shared.reading);
         shared.closed.store(true, Ordering::Release);
