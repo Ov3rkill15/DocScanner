@@ -54,7 +54,7 @@ Sebelum build Android, pastikan target Rust sudah terpasang dan `ANDROID_NDK_HOM
 
 ```powershell
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -p 24 -o ..\android\app\src\main\jniLibs build --release
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 24 -o ..\android\app\src\main\jniLibs build --release
 ```
 
 Lalu, dari root repository, build APK:

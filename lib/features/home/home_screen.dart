@@ -20,6 +20,7 @@ import '../../services/pdf_service.dart';
 import '../../services/rust_imaging_service.dart';
 import '../../widgets/app_logo.dart';
 import '../../widgets/doc_card.dart';
+import '../../widgets/scan_progress.dart';
 import '../export/export_sheet.dart';
 import '../image_gallery/image_gallery_screen.dart';
 import '../inspector/inspector_screen.dart';
@@ -136,8 +137,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadDocuments() async {
-    final docs = await _fileService.loadDocuments();
+    final List<ScanDocument> docs;
+    try {
+      docs = await _fileService.loadDocuments();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      _showLibraryNotice('Daftar dokumen gagal dibaca: $e');
+      return;
+    }
     if (!mounted) return;
+    final notice = FileService.takeRecoveryNotice();
+    if (notice != null) _showLibraryNotice(notice);
     setState(() {
       _allDocuments = docs;
       _isLoading = false;
@@ -148,6 +159,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _isSelectMode = false;
       }
     });
+  }
+
+  void _showLibraryNotice(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.crimson,
+        duration: const Duration(seconds: 8),
+        content: Text(message, style: const TextStyle(color: Colors.white)),
+      ),
+    );
   }
 
   Future<void> _checkIncomingIntentsAndQuickScan() async {
@@ -193,7 +214,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     InspectorTab? autoOpenInspectorTab,
   }) async {
     try {
-      final scannedPaths = await _scannerChannel.scanDocument();
+      final scannedPaths =
+          await runWithScanProgress(context, _scannerChannel.scanDocument);
       if (scannedPaths.isEmpty || !mounted) return;
       await _openEditorWithImages(
         scannedPaths,

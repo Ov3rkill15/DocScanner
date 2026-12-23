@@ -37,6 +37,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val TAG = "DocScannerNative"
     private val executor = Executors.newSingleThreadExecutor()
 
+    // Shared files are copied on the executor, and these lists are only touched there. Reading them
+    // through the same single thread means a read always waits for copies that started earlier.
     private val sharedImagePaths: MutableList<String> = mutableListOf()
     private val sharedPdfPaths: MutableList<String> = mutableListOf()
     private var pendingQuickScan = false
@@ -128,10 +130,21 @@ class MainActivity : FlutterFragmentActivity() {
         val resolvedMime = contentResolver.getType(uri) ?: declaredMime ?: ""
         val uriStr = uri.toString().lowercase()
         val isPdf = resolvedMime.equals("application/pdf", ignoreCase = true) || uriStr.endsWith(".pdf")
-        if (isPdf) {
-            copyUriToCache(uri, "shared_pdf", ".pdf")?.let { sharedPdfPaths.add(it) }
-        } else if (resolvedMime.startsWith("image/") || declaredMime?.startsWith("image/") == true) {
-            copyUriToCache(uri, "shared_image", ".jpg")?.let { sharedImagePaths.add(it) }
+        val isImage = resolvedMime.startsWith("image/") || declaredMime?.startsWith("image/") == true
+        executor.execute {
+            if (isPdf) {
+                copyUriToCache(uri, "shared_pdf", ".pdf")?.let { sharedPdfPaths.add(it) }
+            } else if (isImage) {
+                copyUriToCache(uri, "shared_image", ".jpg")?.let { sharedImagePaths.add(it) }
+            }
+        }
+    }
+
+    private fun takeSharedPaths(source: MutableList<String>, result: MethodChannel.Result) {
+        executor.execute {
+            val paths = source.toList()
+            source.clear()
+            runOnUiThread { result.success(paths.ifEmpty { null }) }
         }
     }
 
@@ -153,16 +166,30 @@ class MainActivity : FlutterFragmentActivity() {
     private val scannerLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val resultData = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-            val pages = resultData?.pages?.mapNotNull { page ->
-                page.imageUri?.let { uri -> copyUriToCache(uri, "scan_page", ".jpg") }
-            } ?: emptyList()
-            pendingScanResult?.success(pages)
-        } else {
-            pendingScanResult?.success(null)
-        }
+        val callback = pendingScanResult
         pendingScanResult = null
+        if (callback == null) return@registerForActivityResult
+
+        val uris = if (result.resultCode == Activity.RESULT_OK) {
+            GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+                ?.pages?.mapNotNull { it.imageUri }.orEmpty()
+        } else {
+            emptyList()
+        }
+        if (uris.isEmpty()) {
+            callback.success(null)
+            return@registerForActivityResult
+        }
+        executor.execute {
+            val pages = uris.mapNotNull { uri -> copyUriToCache(uri, "scan_page", ".jpg") }
+            runOnUiThread {
+                if (pages.isEmpty()) {
+                    callback.error("SCAN_COPY_ERROR", "Hasil pindaian tidak dapat disalin", null)
+                } else {
+                    callback.success(pages)
+                }
+            }
+        }
     }
 
     private val safCreateLauncher = registerForActivityResult(
@@ -200,17 +227,9 @@ class MainActivity : FlutterFragmentActivity() {
             when (call.method) {
                 "scanDocument" -> startDocumentScanner(result)
 
-                "getSharedImages" -> {
-                    val paths = sharedImagePaths.toList()
-                    sharedImagePaths.clear()
-                    result.success(if (paths.isNotEmpty()) paths else null)
-                }
+                "getSharedImages" -> takeSharedPaths(sharedImagePaths, result)
 
-                "getSharedPdfs" -> {
-                    val paths = sharedPdfPaths.toList()
-                    sharedPdfPaths.clear()
-                    result.success(if (paths.isNotEmpty()) paths else null)
-                }
+                "getSharedPdfs" -> takeSharedPaths(sharedPdfPaths, result)
 
                 "consumeQuickScanFlag" -> {
                     val flag = pendingQuickScan
@@ -345,16 +364,19 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun startDocumentScanner(result: MethodChannel.Result) {
+    private val documentScanner by lazy {
         val options = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true)
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .build()
+        GmsDocumentScanning.getClient(options)
+    }
 
-        val scanner = GmsDocumentScanning.getClient(options)
-        scanner.getStartScanIntent(this)
+    private fun startDocumentScanner(result: MethodChannel.Result) {
+        documentScanner.getStartScanIntent(this)
             .addOnSuccessListener { intentSender ->
+                pendingScanResult?.success(null)
                 pendingScanResult = result
                 scannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
             }
