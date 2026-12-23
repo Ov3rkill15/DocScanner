@@ -20,13 +20,14 @@ class OutlineLayer extends StatefulWidget {
 
 class _OutlineLayerState extends State<OutlineLayer>
     with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_onTick);
+  late final Ticker _ticker;
   final _OutlineModel _model = _OutlineModel();
   Duration _last = Duration.zero;
 
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_onTick);
     widget.outline.addListener(_onOutline);
   }
 

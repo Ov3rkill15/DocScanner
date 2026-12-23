@@ -777,7 +777,7 @@ impl Hardware {
     fn take_photo(&mut self) -> Result<(), DocError> {
         let mut callbacks = no_callbacks(self.context());
         callbacks.onCaptureFailed = Some(on_photo_failed);
-            unsafe {
+        unsafe {
             check(
                 ACameraCaptureSession_capture(
                     self.session,

@@ -1,17 +1,23 @@
+import 'dart:async';
+
 import 'package:coba_aplikasi_flutter/features/camera/scan_pages.dart';
 import 'package:coba_aplikasi_flutter/models/app_settings.dart';
 import 'package:coba_aplikasi_flutter/models/recipe_extensions.dart';
 import 'package:coba_aplikasi_flutter/services/native_scanner_channel.dart';
 import 'package:coba_aplikasi_flutter/services/scan_outlines.dart';
 import 'package:coba_aplikasi_flutter/services/settings_service.dart';
+import 'package:coba_aplikasi_flutter/src/rust/api/camera_api.dart';
+import 'package:coba_aplikasi_flutter/src/rust/frb_generated.dart';
 import 'package:coba_aplikasi_flutter/src/rust/pipeline/recipe.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeChannel extends NativeScannerChannel {
   bool permission = false;
   int permissionRequests = 0;
   int googleScans = 0;
+  bool previewClosed = false;
 
   @override
   Future<bool> requestCameraPermission() async {
@@ -20,7 +26,14 @@ class _FakeChannel extends NativeScannerChannel {
   }
 
   @override
-  Future<void> closeCameraPreview() async {}
+  Future<({int textureId, bool isUpright})> openCameraPreview({
+    required int width,
+    required int height,
+  }) async =>
+      (textureId: 1, isUpright: false);
+
+  @override
+  Future<void> closeCameraPreview() async => previewClosed = true;
 
   @override
   Future<List<String>> scanDocument() async {
@@ -29,10 +42,79 @@ class _FakeChannel extends NativeScannerChannel {
   }
 }
 
+/// Plays the Rust side: the test decides which events the camera sends.
+class _FakeRust implements RustLibApi {
+  late StreamController<CameraEvent> events;
+  int captures = 0;
+  int stops = 0;
+
+  @override
+  Future<CameraInfo> crateApiCameraApiCameraInfo() async => const CameraInfo(
+        previewWidth: 1440,
+        previewHeight: 1080,
+        sensorOrientation: 90,
+        hasTorch: true,
+      );
+
+  @override
+  Stream<CameraEvent> crateApiCameraApiCameraStart({
+    required String outputDir,
+    required bool autoCapture,
+  }) =>
+      (events = StreamController<CameraEvent>()).stream;
+
+  @override
+  Future<bool> crateApiCameraApiCameraCapture() async {
+    captures++;
+    send(CameraEventKind.shotStarted);
+    return true;
+  }
+
+  @override
+  Future<void> crateApiCameraApiCameraStop() async => stops++;
+
+  void send(CameraEventKind kind, {String? path, List<Point2D> quad = const []}) {
+    events.add(
+      CameraEvent(
+        kind: kind,
+        quad: quad,
+        steadiness: 0.5,
+        framesPerSecond: 30,
+        analysisMs: 8,
+        path: path,
+      ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const _corners = [
+  Point2D(x: 0.1, y: 0.1),
+  Point2D(x: 0.9, y: 0.12),
+  Point2D(x: 0.92, y: 0.9),
+  Point2D(x: 0.08, y: 0.88),
+];
+
 void main() {
+  final rust = _FakeRust();
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    RustLib.initMock(api: rust);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (_) async => '/tmp',
+    );
+  });
+
   tearDown(() => SettingsService.notifier.value = const AppSettings());
 
-  Future<List<String>> scan(WidgetTester tester, _FakeChannel channel) async {
+  Future<List<String>? Function()> startScan(
+    WidgetTester tester,
+    _FakeChannel channel,
+  ) async {
     late BuildContext context;
     await tester.pumpWidget(
       MaterialApp(
@@ -49,12 +131,12 @@ void main() {
     List<String>? pages;
     scanPages(context, channel).then((p) => pages = p);
     await tester.pumpAndSettle();
-    return pages!;
+    return () => pages;
   }
 
   testWidgets('Google scanner stays the default', (tester) async {
     final channel = _FakeChannel();
-    expect(await scan(tester, channel), ['google.jpg']);
+    expect((await startScan(tester, channel))(), ['google.jpg']);
     expect(channel.permissionRequests, 0);
   });
 
@@ -62,10 +144,54 @@ void main() {
       (tester) async {
     SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
     final channel = _FakeChannel();
-    expect(await scan(tester, channel), ['google.jpg']);
+    expect((await startScan(tester, channel))(), ['google.jpg']);
     expect(channel.permissionRequests, 1);
     expect(channel.googleScans, 1);
     expect(find.textContaining('Izin kamera belum diberikan'), findsOneWidget);
+  });
+
+  testWidgets('a page still being saved is waited for, then returned cropped',
+      (tester) async {
+    SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
+    final channel = _FakeChannel()..permission = true;
+    final pages = await startScan(tester, channel);
+
+    rust.send(CameraEventKind.frame, quad: _corners);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Ambil foto'));
+    await tester.pumpAndSettle();
+    expect(rust.captures, 1);
+
+    await tester.tap(find.text('Selesai'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(pages(), isNull);
+    expect(rust.stops, 0);
+
+    rust.send(CameraEventKind.pageReady, path: 'taken.jpg', quad: _corners);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(pages(), ['taken.jpg']);
+    expect(rust.stops, 1);
+    expect(channel.previewClosed, isTrue);
+    expect(ScanOutlines.of('taken.jpg')!.toList(), _corners);
+    expect(channel.googleScans, 0);
+  });
+
+  testWidgets('leaving with pages asks first', (tester) async {
+    SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
+    final channel = _FakeChannel()..permission = true;
+    final pages = await startScan(tester, channel);
+    rust
+      ..send(CameraEventKind.shotStarted)
+      ..send(CameraEventKind.pageReady, path: 'unsaved.jpg');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Tutup'));
+    await tester.pumpAndSettle();
+    expect(find.text('Buang hasil pindaian?'), findsOneWidget);
+    await tester.tap(find.text('Buang'));
+    await tester.pumpAndSettle();
+    expect(pages(), isEmpty);
   });
 
   test('the camera setting is saved and is off for existing users', () {
@@ -75,17 +201,11 @@ void main() {
   });
 
   test('a scanned page starts cropped to the outline the camera found', () {
-    const corners = [
-      Point2D(x: 0.1, y: 0.1),
-      Point2D(x: 0.9, y: 0.1),
-      Point2D(x: 0.9, y: 0.9),
-      Point2D(x: 0.1, y: 0.9),
-    ];
-    ScanOutlines.remember('scanned.jpg', corners);
+    ScanOutlines.remember('scanned.jpg', _corners);
     ScanOutlines.remember('no_page_found.jpg', const []);
     expect(
       PageEditRecipeExt.defaultsForSource('scanned.jpg').cropQuad!.toList(),
-      corners,
+      _corners,
     );
     expect(
       PageEditRecipeExt.defaultsForSource('no_page_found.jpg').cropQuad,

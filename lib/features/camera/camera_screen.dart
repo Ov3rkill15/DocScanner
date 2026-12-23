@@ -42,11 +42,8 @@ class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const _pal = AppPalette.dark;
 
-  late final CameraController _camera = CameraController(widget.channel);
-  late final AnimationController _flash = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 180),
-  );
+  late final CameraController _camera;
+  late final AnimationController _flash;
   int _shotsSeen = 0;
   Offset? _focusMark;
   bool _finishing = false;
@@ -55,9 +52,13 @@ class _CameraScreenState extends State<CameraScreen>
   @override
   void initState() {
     super.initState();
+    _flash = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+    );
     WidgetsBinding.instance.addObserver(this);
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    _camera
+    _camera = CameraController(widget.channel)
       ..addListener(_onCameraChanged)
       ..onShotFailed = _showMessage
       ..open();
@@ -354,17 +355,19 @@ class _CameraScreenState extends State<CameraScreen>
                   constraints: const BoxConstraints(minWidth: 22),
                   height: 22,
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: _pal.ink,
                     borderRadius: BorderRadius.circular(11),
                   ),
-                  child: Text(
-                    '$count',
-                    style: AppTheme.jakarta(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: _pal.canvas,
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      '$count',
+                      style: AppTheme.jakarta(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _pal.canvas,
+                      ),
                     ),
                   ),
                 ),
@@ -403,6 +406,7 @@ class _Pill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Center(
             widthFactor: 1,
+            heightFactor: 1,
             child: Text(
               label,
               style: AppTheme.jakarta(
