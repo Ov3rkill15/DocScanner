@@ -19,6 +19,7 @@ import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../editor/editor_screen.dart';
 import '../export/export_sheet.dart';
+import '../../widgets/scan_progress.dart';
 
 /// Dedicated workflow for scanning/importing Front & Back sides of an ID card (KTP/SIM/KTM),
 /// cropping/adjusting each side, composing onto one 200 DPI A4 sheet in Rust,
@@ -97,7 +98,8 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
     String? pickedPath;
     try {
       if (fromCamera) {
-        final paths = await _scannerChannel.scanDocument();
+        final paths =
+            await runWithScanProgress(context, _scannerChannel.scanDocument);
         if (paths.isNotEmpty) {
           pickedPath = paths.first;
         }

@@ -9,15 +9,12 @@ class NativeScannerChannel {
   );
 
   /// Launches Google ML Kit Document Scanner (SCANNER_MODE_FULL, JPEG output, gallery allowed).
+  /// Returns an empty list when the user cancels; throws when the scanner cannot run,
+  /// so the caller can say so instead of appearing to do nothing.
   Future<List<String>> scanDocument() async {
-    try {
-      final List<dynamic>? paths =
-          await _channel.invokeMethod<List<dynamic>>('scanDocument');
-      return paths?.cast<String>() ?? const [];
-    } catch (e) {
-      debugPrint('NativeScannerChannel.scanDocument error: $e');
-      return const [];
-    }
+    final List<dynamic>? paths =
+        await _channel.invokeMethod<List<dynamic>>('scanDocument');
+    return paths?.cast<String>() ?? const [];
   }
 
   /// Consumes pending ACTION_SEND / ACTION_SEND_MULTIPLE shared image paths copied to cacheDir.

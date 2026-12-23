@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
@@ -13,6 +14,10 @@ import 'signature_export_service.dart';
 class FileService {
   static const String _docsDirName = 'DocScanner';
   static const String _metaFileName = 'documents.json';
+  static const String _metaBackupFileName = 'documents.json.bak';
+
+  /// Set when [loadDocuments] had to repair the library; shown once by HomeScreen.
+  static String? _pendingRecoveryNotice;
   static final RegExp _safeIdPattern = RegExp(r'^[a-zA-Z0-9_-]+$');
 
   final Future<Directory> Function()? _baseDirOverride;
@@ -65,6 +70,18 @@ class FileService {
     return File(p.join(dir.path, _metaFileName));
   }
 
+  Future<File> get _metaBackupFile async {
+    final dir = await storageDir;
+    return File(p.join(dir.path, _metaBackupFileName));
+  }
+
+  /// Returns and clears the message describing the last library repair, if any.
+  static String? takeRecoveryNotice() {
+    final notice = _pendingRecoveryNotice;
+    _pendingRecoveryNotice = null;
+    return notice;
+  }
+
   Future<Directory> getThumbsDirectory() async {
     final base = await storageDir;
     final dir = Directory(p.join(base.path, 'thumbs'));
@@ -102,6 +119,7 @@ class FileService {
   }
 
   /// Atomically writes [documents] to documents.json via a flushed .tmp rename.
+  /// The previous list is kept as documents.json.bak so [loadDocuments] can recover it.
   Future<void> saveDocuments(List<ScanDocument> documents) async {
     final targetFile = await _metaFile;
     final tmpFile = File('${targetFile.path}.tmp');
@@ -115,6 +133,16 @@ class FileService {
       await raf.close();
     }
 
+    // loadDocuments moves an unreadable list out of the way, so whatever still
+    // stands here is readable and safe to keep as the backup.
+    if (await targetFile.exists()) {
+      try {
+        await targetFile.copy((await _metaBackupFile).path);
+      } catch (e) {
+        debugPrint('FileService.saveDocuments backup skipped: $e');
+      }
+    }
+
     try {
       await tmpFile.rename(targetFile.path);
     } catch (_) {
@@ -126,19 +154,75 @@ class FileService {
   }
 
   /// Loads all saved documents from documents.json, running deterministic v1 -> v2 migration.
+  ///
+  /// An unreadable list is never reported as an empty library while its data can still be saved:
+  /// the damaged file is kept beside the original and the last backup is used instead.
+  /// Read failures (as opposed to damaged content) are thrown, so callers that load, change and
+  /// save the list cannot overwrite it with an empty one.
   Future<List<ScanDocument>> loadDocuments() async {
-    try {
-      final file = await _metaFile;
-      if (!file.existsSync()) return [];
-      final content = file.readAsStringSync();
-      if (content.trim().isEmpty) return [];
-      final jsonList = jsonDecode(content) as List<dynamic>;
-      return jsonList
-          .map((j) => ScanDocument.fromJson(j as Map<String, dynamic>))
-          .toList();
-    } catch (_) {
-      return [];
+    final file = await _metaFile;
+    if (file.existsSync()) {
+      final parsed = _parseDocuments(file.readAsBytesSync());
+      if (parsed != null) {
+        if (parsed.skipped > 0) {
+          final isNew = _keepDamagedCopy(file, move: false);
+          if (isNew) {
+            _pendingRecoveryNotice =
+                '${parsed.skipped} dokumen tidak terbaca. Salinan datanya tetap disimpan.';
+          }
+        }
+        return parsed.documents;
+      }
+      _keepDamagedCopy(file, move: true);
+      _pendingRecoveryNotice =
+          'Daftar dokumen rusak. Salinan datanya tetap disimpan.';
     }
+
+    final backup = await _metaBackupFile;
+    if (!backup.existsSync()) return [];
+    final restored = _parseDocuments(backup.readAsBytesSync());
+    if (restored == null) return [];
+    _pendingRecoveryNotice =
+        'Daftar dokumen dipulihkan dari cadangan terakhir. Perubahan paling baru mungkin belum masuk.';
+    backup.copySync(file.path);
+    return restored.documents;
+  }
+
+  /// Returns null when the content as a whole is unreadable. Entries that fail on their own
+  /// are counted in `skipped` so one bad document cannot hide the others.
+  ({List<ScanDocument> documents, int skipped})? _parseDocuments(List<int> bytes) {
+    final List<dynamic> entries;
+    try {
+      entries = jsonDecode(utf8.decode(bytes)) as List<dynamic>;
+    } catch (e) {
+      debugPrint('FileService: documents list unreadable: $e');
+      return null;
+    }
+    final documents = <ScanDocument>[];
+    int skipped = 0;
+    for (final entry in entries) {
+      try {
+        documents.add(ScanDocument.fromJson(entry as Map<String, dynamic>));
+      } catch (e) {
+        debugPrint('FileService: skipped unreadable document: $e');
+        skipped++;
+      }
+    }
+    return (documents: documents, skipped: skipped);
+  }
+
+  /// Keeps [file] as `documents.damaged-<mtime>.json`. Returns false if that copy already exists.
+  bool _keepDamagedCopy(File file, {required bool move}) {
+    final stamp = file.lastModifiedSync().millisecondsSinceEpoch;
+    final keepPath =
+        p.join(p.dirname(file.path), 'documents.damaged-$stamp.json');
+    if (move) {
+      file.renameSync(keepPath);
+      return true;
+    }
+    if (File(keepPath).existsSync()) return false;
+    file.copySync(keepPath);
+    return true;
   }
 
   /// Creates an app-private folder for [documentId] after verifying path-traversal safety.

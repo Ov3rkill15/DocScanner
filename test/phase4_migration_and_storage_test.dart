@@ -168,4 +168,63 @@ void main() {
       }
     });
   });
+
+  group('Damaged documents.json never erases the library', () {
+    late Directory dir;
+    late FileService fs;
+    File meta() => File(p.join(dir.path, 'documents.json'));
+    ScanDocument doc(String id) =>
+        ScanDocument(id: id, name: id, folderPath: dir.path);
+    List<File> damaged() => dir
+        .listSync()
+        .whereType<File>()
+        .where((f) => p.basename(f.path).startsWith('documents.damaged-'))
+        .toList();
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('docscanner_damaged_');
+      fs = FileService(baseDirOverride: () async => dir);
+      FileService.takeRecoveryNotice();
+    });
+    tearDown(() => dir.delete(recursive: true));
+
+    test('restores the backup and keeps the damaged file through the next save',
+        () async {
+      await fs.saveDocuments([doc('a')]);
+      await fs.saveDocuments([doc('a'), doc('b')]);
+      meta().writeAsStringSync('[{"id":"a"');
+
+      final loaded = await fs.loadDocuments();
+      expect(loaded.map((d) => d.id), ['a']);
+      expect(FileService.takeRecoveryNotice(), isNotNull);
+      expect(FileService.takeRecoveryNotice(), isNull);
+
+      await fs.saveDocuments([doc('c'), ...loaded]);
+      expect((await fs.loadDocuments()).map((d) => d.id), ['c', 'a']);
+      expect(damaged().single.readAsStringSync(), '[{"id":"a"');
+    });
+
+    test('without a backup the damaged content is still kept', () async {
+      meta().writeAsStringSync('');
+      expect(await fs.loadDocuments(), isEmpty);
+      await fs.saveDocuments([doc('new')]);
+      expect(damaged(), hasLength(1));
+    });
+
+    test('one bad entry does not hide the others', () async {
+      await fs.saveDocuments([doc('a'), doc('b')]);
+      final text = meta().readAsStringSync();
+      meta().writeAsStringSync('[42,${text.substring(1)}');
+
+      expect((await fs.loadDocuments()).map((d) => d.id), ['a', 'b']);
+      expect((await fs.loadDocuments()).map((d) => d.id), ['a', 'b']);
+      expect(damaged(), hasLength(1));
+      expect(meta().existsSync(), isTrue);
+    });
+
+    test('a first run has an empty library and no notice', () async {
+      expect(await fs.loadDocuments(), isEmpty);
+      expect(FileService.takeRecoveryNotice(), isNull);
+    });
+  });
 }
