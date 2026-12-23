@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:signature/signature.dart';
 import '../../config/app_theme.dart';
 import '../../services/file_service.dart';
+import '../../services/signature_export_service.dart';
 
 /// Drawing pad modal for creating a transparent PNG signature with 4 ink colors and 1.0-4.0 px stroke width.
 /// Follows Light / Dark theme consistently while keeping the signing paper surface crisp white.
@@ -13,12 +14,14 @@ class SignatureScreen extends StatefulWidget {
   final String? pdfPath;
   final Color initialColor;
   final double initialStrokeWidth;
+  final FileService? fileService;
 
   const SignatureScreen({
     super.key,
     this.pdfPath,
     this.initialColor = AppColors.penBlack,
     this.initialStrokeWidth = 2.4,
+    this.fileService,
   });
 
   @override
@@ -87,16 +90,18 @@ class _SignatureScreenState extends State<SignatureScreen> {
 
     setState(() => _isSaving = true);
     try {
-      final Uint8List? bytes = await _signatureController.toPngBytes(
-        width: 720,
-        height: 360,
+      final Uint8List? bytes = await SignatureExportService.renderDrawing(
+        points: _signatureController.points,
+        penColor: _penColor,
+        penWidth: _penWidth,
       );
       if (bytes == null) {
         if (mounted) setState(() => _isSaving = false);
         return;
       }
 
-      final sigDir = await FileService().getSignaturesDirectory();
+      final sigDir = await (widget.fileService ?? FileService())
+          .getSignaturesDirectory();
       final filePath = p.join(
         sigDir.path,
         'signature_${DateTime.now().millisecondsSinceEpoch}.png',
