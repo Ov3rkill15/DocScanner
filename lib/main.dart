@@ -29,6 +29,10 @@ class DocScannerApp extends StatelessWidget {
           darkTheme: AppTheme.darkTheme,
           themeMode: settings.flutterThemeMode,
           initialRoute: AppRoutes.splash,
+          // By default Flutter also opens '/' below '/splash'. That second home screen would
+          // show an outdated library on back, and could overwrite the current one.
+          onGenerateInitialRoutes: (name) =>
+              [AppRoutes.generateRoute(RouteSettings(name: name))],
           onGenerateRoute: AppRoutes.generateRoute,
           builder: (context, child) {
             final brightness = Theme.of(context).brightness;

@@ -20,12 +20,11 @@ class PdfPageEditorScreen extends StatefulWidget {
 
 class _PdfPageEntry {
   final int originalIndex;
-  final String thumbPath;
 
-  const _PdfPageEntry({
-    required this.originalIndex,
-    required this.thumbPath,
-  });
+  /// Empty until the page is drawn.
+  String thumbPath = '';
+
+  _PdfPageEntry(this.originalIndex);
 }
 
 class _PdfPageEditorScreenState extends State<PdfPageEditorScreen> {
@@ -59,9 +58,18 @@ class _PdfPageEditorScreenState extends State<PdfPageEditorScreen> {
       final count = await _nativeChannel.getPdfPageCount(widget.pdfPath);
       final tempDir = await getTemporaryDirectory();
       final stamp = DateTime.now().microsecondsSinceEpoch;
-      final loaded = <_PdfPageEntry>[];
+      if (!mounted) return;
+      // Every page is listed right away, also one that cannot be drawn: saving keeps only the
+      // listed pages.
+      final entries = [for (int i = 0; i < count; i++) _PdfPageEntry(i)];
+      setState(() {
+        _entries = List.of(entries);
+        _isLoading = false;
+      });
 
-      for (int i = 0; i < count; i++) {
+      for (final entry in entries) {
+        if (!_entries.contains(entry)) continue;
+        final i = entry.originalIndex;
         final thumbPath = p.join(tempDir.path, 'pdf_thumb_${stamp}_$i.jpg');
         final out = await _nativeChannel.renderPdfPageThumb(
           pdfPath: widget.pdfPath,
@@ -69,16 +77,13 @@ class _PdfPageEditorScreenState extends State<PdfPageEditorScreen> {
           maxWidth: 420,
           outputPath: thumbPath,
         );
-        if (out != null && File(out).existsSync()) {
-          loaded.add(_PdfPageEntry(originalIndex: i, thumbPath: out));
+        if (out == null) continue;
+        if (!mounted) {
+          await File(out).delete();
+          return;
         }
+        setState(() => entry.thumbPath = out);
       }
-
-      if (!mounted) return;
-      setState(() {
-        _entries = loaded;
-        _isLoading = false;
-      });
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);

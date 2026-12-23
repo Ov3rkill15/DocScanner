@@ -197,12 +197,15 @@ class _GridImageTile extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Thumbnail image
-            Image.file(
-              File(imagePath),
-              fit: BoxFit.cover,
-              cacheWidth: 300,
-            ),
+            // Thumbnail image; the path is empty while it is still being made.
+            if (imagePath.isEmpty)
+              const ColoredBox(color: Color(0xFF2A2722))
+            else
+              Image.file(
+                File(imagePath),
+                fit: BoxFit.cover,
+                cacheWidth: 300,
+              ),
 
             // Dim overlay when checked
             if (isChecked)

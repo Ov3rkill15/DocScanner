@@ -20,10 +20,12 @@ import '../../services/rust_imaging_service.dart';
 import '../../services/scan_session.dart';
 import '../../widgets/app_logo.dart';
 import '../../widgets/doc_card.dart';
+import '../../widgets/scan_progress.dart';
 import '../camera/scan_pages.dart';
 import '../export/export_sheet.dart';
 import '../image_gallery/image_gallery_screen.dart';
 import '../inspector/inspector_screen.dart';
+import '../pdf_gallery/merge_pdf_sheet.dart';
 import '../pdf_gallery/pdf_gallery_screen.dart';
 import '../signature/signature_actions_sheet.dart';
 import '../signature/signature_library_screen.dart';
@@ -462,6 +464,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppColors.sage,
+          persist: false,
           action: SnackBarAction(
             label: 'Buka',
             textColor: Colors.white,
@@ -923,250 +926,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _handleQuickMergePdfTool() async {
-    final savedPdfs = await _fileService.listSavedPdfs();
-    if (!mounted) return;
-
-    final pal = AppPalette.of(context);
-    final selectedPaths = <String>[];
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: pal.sheet,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetRadius),
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: pal.handle,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Gabung PDF Lossless',
-                              style: AppTheme.jakarta(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: pal.ink,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Pilih minimal 2 file PDF untuk digabungkan ke Download/DocScanner/PDF.',
-                              style: AppTheme.jakarta(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                                color: pal.body,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final res = await FilePicker.pickFiles(
-                            type: FileType.custom,
-                            allowedExtensions: ['pdf'],
-                            allowMultiple: true,
-                          );
-                          if (res == null) return;
-                          for (final f in res.files) {
-                            if (f.path != null) {
-                              final imported =
-                                  await _fileService.importExternalPdf(f.path!);
-                              if (!savedPdfs.any((x) => x.path == imported.path)) {
-                                savedPdfs.insert(0, imported);
-                              }
-                              if (!selectedPaths.contains(imported.path)) {
-                                selectedPaths.add(imported.path);
-                              }
-                            }
-                          }
-                          setSheetState(() {});
-                        },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: pal.ink,
-                        ),
-                        icon: Icon(
-                          LucideIcons.folderPlus,
-                          size: 16,
-                          color: pal.ink,
-                        ),
-                        label: Text(
-                          'Impor',
-                          style: AppTheme.jakarta(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: pal.ink,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  if (savedPdfs.isEmpty)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: pal.surface,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: pal.border),
-                      ),
-                      child: Text(
-                        'Belum ada file PDF di perangkat aplikasi. Ketuk Impor untuk memilih PDF dari penyimpanan.',
-                        style: AppTheme.jakarta(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: pal.body,
-                        ),
-                      ),
-                    )
-                  else
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 280),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: savedPdfs.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (_, idx) {
-                          final file = savedPdfs[idx];
-                          final orderIdx = selectedPaths.indexOf(file.path);
-                          final isChecked = orderIdx >= 0;
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: () {
-                              setSheetState(() {
-                                if (isChecked) {
-                                  selectedPaths.remove(file.path);
-                                } else {
-                                  selectedPaths.add(file.path);
-                                }
-                              });
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: pal.surface,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: isChecked ? pal.accent : pal.border,
-                                  width: isChecked ? 1.6 : 1.0,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 26,
-                                    height: 26,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          isChecked ? pal.accent : pal.tray,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Text(
-                                      isChecked ? '${orderIdx + 1}' : '',
-                                      style: AppTheme.jakarta(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                        tabular: true,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      p.basename(file.path),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTheme.jakarta(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: pal.ink,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: FilledButton(
-                      onPressed: selectedPaths.length < 2
-                          ? null
-                          : () async {
-                              Navigator.pop(ctx);
-                              await _executePdfMerge(selectedPaths);
-                            },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: pal.accent,
-                      ),
-                      child: Text(
-                        'Gabungkan (${selectedPaths.length} PDF)',
-                        style: AppTheme.jakarta(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                          tabular: true,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
+    final paths = await showMergePdfSheet(context, _fileService);
+    if (paths != null && mounted) await _executePdfMerge(paths);
   }
 
   Future<void> _executePdfMerge(List<String> inputPaths) async {
     try {
-      final outDir = await _fileService.getExportedPdfsDirectory();
       final stamp = DateFormat('ddMMM_HHmmss').format(DateTime.now());
-      final title = 'Gabungan_$stamp';
-      final outPath = p.join(outDir.path, '$title.pdf');
-      final merged = await _pdfService.mergePdfs(
-        inputPdfPaths: inputPaths,
-        title: title,
-        outputPath: outPath,
-      );
-      final publicLoc = await _scannerChannel.saveToDownloads(
-        sourcePath: merged.outputPath,
-        fileName: p.basename(merged.outputPath),
-        mimeType: 'application/pdf',
-      );
+      final (mergedPath, publicLoc) =
+          await runWithProgress(context, 'Menggabungkan PDF', () async {
+        final merged = await _pdfService.mergePdfs(
+          inputPdfPaths: inputPaths,
+          title: 'Gabungan_$stamp',
+        );
+        final saved = await _scannerChannel.saveToDownloads(
+          sourcePath: merged.outputPath,
+          fileName: p.basename(merged.outputPath),
+          mimeType: 'application/pdf',
+        );
+        return (merged.outputPath, saved);
+      });
       if (!mounted) return;
       setState(() {
         _activeDockTab = 1;
@@ -1176,12 +955,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppColors.sage,
+          persist: false,
           action: SnackBarAction(
             label: 'Bagikan',
             textColor: Colors.white,
             onPressed: () {
               SharePlus.instance.share(
-                ShareParams(files: [XFile(merged.outputPath)]),
+                ShareParams(files: [XFile(mergedPath)]),
               );
             },
           ),
@@ -1997,19 +1777,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: pal.systemOverlay,
-      child: Scaffold(
-        backgroundColor: pal.canvas,
-        body: SafeArea(
-          bottom: false,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: _activeDockTab == 0
-                    ? _buildLibraryTab(pal)
-                    : _buildToolsAndFilesTab(pal),
-              ),
-              _buildBottomFadeAndFloatingDock(pal),
-            ],
+      // Back from Alat & File goes to Beranda first instead of closing the app.
+      child: PopScope(
+        canPop: _activeDockTab == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) setState(() => _activeDockTab = 0);
+        },
+        child: Scaffold(
+          backgroundColor: pal.canvas,
+          body: SafeArea(
+            bottom: false,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: _activeDockTab == 0
+                      ? _buildLibraryTab(pal)
+                      : _buildToolsAndFilesTab(pal),
+                ),
+                _buildBottomFadeAndFloatingDock(pal),
+              ],
+            ),
           ),
         ),
       ),

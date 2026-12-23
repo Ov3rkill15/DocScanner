@@ -344,6 +344,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppColors.sage,
+          persist: false,
           action: SnackBarAction(
             label: 'Bagikan',
             textColor: Colors.white,
