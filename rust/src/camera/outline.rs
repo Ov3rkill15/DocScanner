@@ -18,6 +18,8 @@ const ANGLES: usize = 180;
 const DEGREES_PER_BIN: f32 = 360.0 / ANGLES as f32;
 const MAX_LINES: usize = 28;
 const SIDE_SAMPLES: usize = 40;
+/// A new outline must beat the current one by this much to replace it.
+const KNOWN_OUTLINE_GAIN: f32 = 0.25;
 
 struct Gradient {
     width: usize,
@@ -39,11 +41,20 @@ struct Line {
 type Corner = (f32, f32);
 
 /// Returns the four corners in input pixels, in outline order.
-pub fn find_outline(luma: &[u8], width: usize, height: usize, stride: usize) -> Option<[Corner; 4]> {
+/// `expected` is where the outline was a moment ago, also in input pixels.
+pub fn find_outline(
+    luma: &[u8],
+    width: usize,
+    height: usize,
+    stride: usize,
+    expected: Option<[Corner; 4]>,
+) -> Option<[Corner; 4]> {
     let factor = width.max(height).div_ceil(WORK_SIDE).max(1);
     let gradient = Gradient::new(&shrink(luma, width, height, stride, factor));
     let lines = find_lines(&gradient);
-    let sides = best_outline(&gradient, &lines)?;
+    let expected = expected
+        .map(|corners| corners.map(|(x, y)| (x / factor as f32 - 0.5, y / factor as f32 - 0.5)));
+    let sides = best_outline(&gradient, &lines, expected.as_ref())?;
     let sides = sides.map(|(line, from, to)| refit(&gradient, line, from, to));
     let corners = [
         intersect(&sides[3], &sides[0])?,
@@ -225,7 +236,11 @@ fn find_lines(g: &Gradient) -> Vec<Line> {
 
 type Side = (Line, Corner, Corner);
 
-fn best_outline(g: &Gradient, lines: &[Line]) -> Option<[Side; 4]> {
+fn best_outline(
+    g: &Gradient,
+    lines: &[Line],
+    expected: Option<&[Corner; 4]>,
+) -> Option<[Side; 4]> {
     let (w, h) = (g.width as f32, g.height as f32);
     let distance = |l: &Line| l.offset - w / 2.0 * l.cos - h / 2.0 * l.sin;
     // Opposite sides: nearly parallel and clearly apart.
@@ -247,13 +262,24 @@ fn best_outline(g: &Gradient, lines: &[Line]) -> Option<[Side; 4]> {
                 continue;
             }
             let Some(sides) = frame([a, b, c, d], w, h) else { continue };
-            let score = score(g, &sides);
+            let score = score(g, &sides) * expected.map_or(1.0, |e| familiarity(&sides, e, w.max(h)));
             if score > best.as_ref().map_or(0.0, |(s, _)| *s) {
                 best = Some((score, sides));
             }
         }
     }
     best.map(|(_, sides)| sides)
+}
+
+/// How much an outline gains for lying where the last one was: full within 3% of the frame,
+/// nothing beyond 8%, so a page that really moved is still followed.
+fn familiarity(sides: &[Side; 4], expected: &[Corner; 4], frame_side: f32) -> f32 {
+    let shift = sides
+        .iter()
+        .map(|side| expected.iter().map(|&e| length(side.1, e)).fold(f32::MAX, f32::min))
+        .fold(0.0, f32::max)
+        / frame_side;
+    1.0 + KNOWN_OUTLINE_GAIN * ((0.08 - shift) / 0.05).clamp(0.0, 1.0)
 }
 
 /// Joins four lines into an outline, if their corners lie in the frame.

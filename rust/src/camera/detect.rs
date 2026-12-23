@@ -8,11 +8,25 @@ const MIN_AREA: f32 = 0.08;
 
 /// Finds the page outline in a grayscale frame. `stride` is the number of bytes per row.
 pub fn detect_quad(luma: &[u8], width: u32, height: u32, stride: u32) -> Option<Quad> {
+    detect_quad_near(luma, width, height, stride, None)
+}
+
+/// Like `detect_quad`, but prefers the outline that lies near `expected`, the one found in the
+/// frame before. Otherwise two almost equally good outlines take turns from frame to frame.
+pub fn detect_quad_near(
+    luma: &[u8],
+    width: u32,
+    height: u32,
+    stride: u32,
+    expected: Option<&Quad>,
+) -> Option<Quad> {
     let (w, h, stride) = (width as usize, height as usize, stride as usize);
     if w < 64 || h < 64 || stride < w || luma.len() < stride * (h - 1) + w {
         return None;
     }
-    let corners = super::outline::find_outline(luma, w, h, stride)?;
+    let expected =
+        expected.map(|q| [0, 1, 2, 3].map(|i| (q[i].x * w as f32, q[i].y * h as f32)));
+    let corners = super::outline::find_outline(luma, w, h, stride, expected)?;
     let quad = order_corners(corners.map(|(x, y)| Point2D {
         x: (x / w as f32).clamp(0.0, 1.0),
         y: (y / h as f32).clamp(0.0, 1.0),
@@ -124,6 +138,20 @@ mod tests {
         draw_polygon_mut(&mut img, &finger.map(|(x, y)| Point::new(x, y)), image::Luma([150]));
         let quad = detect_quad(img.as_raw(), 640, 480, 640).expect("page not found");
         assert_near(&quad, corners);
+    }
+
+    #[test]
+    fn the_known_outline_wins_over_a_close_rival() {
+        // A framed form: its printed border is almost as good an outline as the paper itself.
+        let outer = [(90, 50), (550, 50), (550, 430), (90, 430)];
+        let inner = [(120, 78), (520, 78), (520, 402), (120, 402)];
+        let mut img = page_on(120, 180, outer);
+        draw_polygon_mut(&mut img, &inner.map(|(x, y)| Point::new(x, y)), image::Luma([245]));
+        for known in [outer, inner] {
+            let expected = known.map(|(x, y)| Point2D { x: x as f32 / 640.0, y: y as f32 / 480.0 });
+            let quad = detect_quad_near(img.as_raw(), 640, 480, 640, Some(&expected));
+            assert_near(&quad.expect("page not found"), known);
+        }
     }
 
     #[test]

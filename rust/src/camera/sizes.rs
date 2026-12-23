@@ -42,9 +42,29 @@ pub fn choose_sizes(preview: &[Size], yuv: &[Size], jpeg: &[Size]) -> Option<(Si
     })
 }
 
+/// Picks the frame rate range that keeps the preview smooth: the fastest one up to 30 fps, and of
+/// those the one that may slow down least. Phones otherwise drop to 10 to 15 fps in dim light to
+/// expose longer, which stutters on screen and blurs handheld photos.
+/// `ranges` holds the lowest and highest rate of each range in turn.
+pub fn choose_frame_rate(ranges: &[i32]) -> Option<[i32; 2]> {
+    ranges
+        .chunks_exact(2)
+        .map(|r| [r[0], r[1]])
+        .filter(|&[_, high]| (24..=30).contains(&high))
+        .max_by_key(|&[low, high]| (high, low))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_rate_stays_steady_when_the_phone_allows_it() {
+        assert_eq!(choose_frame_rate(&[10, 30, 24, 24, 30, 30, 60, 60]), Some([30, 30]));
+        assert_eq!(choose_frame_rate(&[7, 30, 15, 30, 15, 15]), Some([15, 30]));
+        assert_eq!(choose_frame_rate(&[15, 15, 60, 60]), None);
+        assert_eq!(choose_frame_rate(&[]), None);
+    }
 
     fn sizes(list: &[(i32, i32)]) -> Vec<Size> {
         list.iter().map(|&(width, height)| Size { width, height }).collect()

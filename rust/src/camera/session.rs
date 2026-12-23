@@ -4,7 +4,7 @@
 //! Camera callbacks receive a session number, never a pointer. They look the session up in
 //! `ACTIVE`, so a callback that arrives after `stop` finds nothing and returns.
 
-use std::ffi::{c_int, c_void, CStr, CString};
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -14,9 +14,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ndk_sys::*;
 
-use super::detect::{detect_quad, rotate_point, rotate_quad, Quad};
+use super::detect::{detect_quad_near, rotate_point, rotate_quad, Quad};
 use super::jni::{take_window, Window};
-use super::sizes::{choose_sizes, Size};
+use super::perf::{log, CameraStats, Report};
+use super::sizes::{choose_frame_rate, choose_sizes, Size};
 use super::still::{process_still, save_photo};
 use super::tracker::{frame_signature, AutoShutter, QuadTracker};
 use crate::api::camera_api::{CameraEvent, CameraEventKind, CameraInfo};
@@ -26,6 +27,12 @@ use crate::pipeline::recipe::Point2D;
 
 #[link(name = "camera2ndk")]
 extern "C" {}
+
+extern "C" {
+    fn dlopen(name: *const c_char, flags: c_int) -> *mut c_void;
+    fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
+}
+const RTLD_NOW: c_int = 2;
 
 /// How long a tap waits for focus before the photo is taken anyway.
 const FOCUS_WAIT: Duration = Duration::from_millis(400);
@@ -96,6 +103,7 @@ struct Chosen {
     has_torch: bool,
     af_mode: u8,
     can_tap_focus: bool,
+    frame_rate: Option<[i32; 2]>,
     /// left, top, width, height
     active_array: [i32; 4],
     preview: Size,
@@ -220,6 +228,7 @@ fn describe_back_camera(manager: &Manager, id: CString) -> Result<Option<Chosen>
         can_tap_focus: af_modes.contains(&AF_AUTO)
             && max_regions.get(2).is_some_and(|&n| n > 0)
             && array.len() == 4,
+        frame_rate: choose_frame_rate(&i32s(Tag::ACAMERA_CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)),
         active_array: array.try_into().unwrap_or_default(),
         preview,
         analysis,
@@ -287,6 +296,7 @@ struct Shared {
     shot_signature: Mutex<Option<Vec<u8>>>,
     photos: Mutex<Option<Sender<Photo>>>,
     tap_focus_until: Mutex<Option<Instant>>,
+    stats: CameraStats,
 }
 
 impl Shared {
@@ -350,6 +360,11 @@ unsafe extern "C" fn on_preview_result(
     let Some(shared) = active_for(context) else { return };
     if let Some(state) = entry(result, Tag::ACAMERA_CONTROL_AF_STATE) {
         shared.af_state.store(*state.data.u8_, Ordering::Relaxed);
+    }
+    let stats = &shared.stats;
+    stats.frames.fetch_add(1, Ordering::Relaxed);
+    if let Some(exposure) = entry(result, Tag::ACAMERA_SENSOR_EXPOSURE_TIME) {
+        stats.exposure_ns.store(*exposure.data.i64_, Ordering::Relaxed);
     }
 }
 
@@ -448,12 +463,14 @@ fn analyze_frames(shared: &Shared) {
     let mut shutter = AutoShutter::default();
     let mut last_frame = started;
     let mut fps = 0.0f32;
+    let mut report = Report::new();
 
     loop {
         let frame = {
             let mut slot = lock(&shared.frames);
             loop {
                 if shared.closed.load(Ordering::Acquire) {
+                    report.finish();
                     return;
                 }
                 if let Some(frame) = slot.latest.take() {
@@ -468,11 +485,15 @@ fn analyze_frames(shared: &Shared) {
         };
 
         let begin = Instant::now();
-        let found = detect_quad(
+        let expected = lock(&shared.live_quad)
+            .as_ref()
+            .map(|quad| rotate_quad(quad, 360 - shared.orientation));
+        let found = detect_quad_near(
             &frame.luma,
             frame.width as u32,
             frame.height as u32,
             frame.stride as u32,
+            expected.as_ref(),
         )
         .map(|quad| rotate_quad(&quad, shared.orientation));
         let signature = frame_signature(&frame.luma, frame.width, frame.height, frame.stride);
@@ -493,11 +514,13 @@ fn analyze_frames(shared: &Shared) {
             let now = 1.0 / interval;
             fps = if fps == 0.0 { now } else { fps * 0.9 + now * 0.1 };
         }
+        let analysis_ms = begin.elapsed().as_secs_f32() * 1000.0;
+        report.add(analysis_ms, &shared.stats);
         shared.emit(CameraEvent {
             quad: tracked.quad.map(Vec::from).unwrap_or_default(),
             steadiness: tracked.steadiness,
             frames_per_second: fps,
-            analysis_ms: begin.elapsed().as_secs_f32() * 1000.0,
+            analysis_ms,
             ..CameraEvent::new(CameraEventKind::Frame)
         });
 
@@ -662,22 +685,6 @@ impl Hardware {
             let frames = hw.add_output(reader_window(hw.frame_reader)?)?;
             let photo = hw.add_output(reader_window(hw.photo_reader)?)?;
 
-            let session_callbacks = ACameraCaptureSession_stateCallbacks {
-                context: hw.context(),
-                onClosed: Some(on_session_state),
-                onReady: Some(on_session_state),
-                onActive: Some(on_session_state),
-            };
-            check(
-                ACameraDevice_createCaptureSession(
-                    hw.device,
-                    hw.outputs,
-                    &session_callbacks,
-                    &mut hw.session,
-                ),
-                "Memulai kamera",
-            )?;
-
             hw.preview_request = hw.new_request(
                 ACameraDevice_request_template::TEMPLATE_PREVIEW,
                 &[preview, frames],
@@ -699,12 +706,62 @@ impl Hardware {
                 ),
                 "Mengatur arah foto",
             )?;
+            if let Some(range) = hw.chosen.frame_rate {
+                // The same range in both, because on many phones a change restarts the streams.
+                for request in [hw.preview_request, hw.photo_request] {
+                    check(
+                        ACaptureRequest_setEntry_i32(
+                            request,
+                            Tag::ACAMERA_CONTROL_AE_TARGET_FPS_RANGE.0,
+                            2,
+                            range.as_ptr(),
+                        ),
+                        "Mengatur kamera",
+                    )?;
+                }
+            }
+
+            hw.create_session()?;
         }
         Ok(hw)
     }
 
     fn context(&self) -> *mut c_void {
         self.session_number as usize as *mut c_void
+    }
+
+    /// Tells the camera the preview settings up front where Android allows it (Android 9 and
+    /// later), so it need not set up its streams again when the first preview request arrives.
+    unsafe fn create_session(&mut self) -> Result<(), DocError> {
+        let callbacks = ACameraCaptureSession_stateCallbacks {
+            context: self.context(),
+            onClosed: Some(on_session_state),
+            onReady: Some(on_session_state),
+            onActive: Some(on_session_state),
+        };
+        if let Some(create) = create_with_parameters() {
+            let status = create(
+                self.device,
+                self.outputs,
+                self.preview_request,
+                &callbacks,
+                &mut self.session,
+            );
+            if status == camera_status_t::ACAMERA_OK {
+                return Ok(());
+            }
+            log(&format!("session parameters refused (code {})", status.0));
+            self.session = null_mut();
+        }
+        check(
+            ACameraDevice_createCaptureSession(
+                self.device,
+                self.outputs,
+                &callbacks,
+                &mut self.session,
+            ),
+            "Memulai kamera",
+        )
     }
 
     unsafe fn new_reader(
@@ -867,6 +924,24 @@ impl Hardware {
     }
 }
 
+type CreateWithParameters = unsafe extern "C" fn(
+    *mut ACameraDevice,
+    *const ACaptureSessionOutputContainer,
+    *const ACaptureRequest,
+    *const ACameraCaptureSession_stateCallbacks,
+    *mut *mut ACameraCaptureSession,
+) -> camera_status_t;
+
+/// Looked up while running: linking to it would stop the app from loading before Android 9.
+unsafe fn create_with_parameters() -> Option<CreateWithParameters> {
+    let library = dlopen(c"libcamera2ndk.so".as_ptr(), RTLD_NOW);
+    if library.is_null() {
+        return None;
+    }
+    let found = dlsym(library, c"ACameraDevice_createCaptureSessionWithSessionParameters".as_ptr());
+    (!found.is_null()).then(|| std::mem::transmute::<*mut c_void, CreateWithParameters>(found))
+}
+
 unsafe fn reader_window(reader: *mut AImageReader) -> Result<*mut ANativeWindow, DocError> {
     let mut window = null_mut();
     check_media(AImageReader_getWindow(reader, &mut window), "Menyiapkan penerima gambar")?;
@@ -925,11 +1000,19 @@ pub fn start(
         shot_signature: Mutex::default(),
         photos: Mutex::new(Some(sender)),
         tap_focus_until: Mutex::default(),
+        stats: CameraStats::default(),
     });
     *lock(&ACTIVE) = Some(shared.clone());
 
+    let begin = Instant::now();
+    let frame_rate = chosen.frame_rate;
     let opened = Hardware::open(manager, chosen, window, number).and_then(|mut hardware| {
+        let session_ready = begin.elapsed().as_millis();
         hardware.start_preview()?;
+        log(&format!(
+            "session ready after {session_ready} ms, preview requested after {} ms, frame rate {frame_rate:?}",
+            begin.elapsed().as_millis()
+        ));
         Ok(hardware)
     });
     match opened {
