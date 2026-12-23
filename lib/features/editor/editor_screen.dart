@@ -16,7 +16,7 @@ import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../export/export_sheet.dart';
 import '../inspector/inspector_screen.dart';
-import '../../widgets/scan_progress.dart';
+import '../camera/scan_pages.dart';
 import 'editor_controller.dart';
 
 /// Screen 03: Editor Pro — consistent Light/Dark theme, 120Hz transition-safe preview loading,
@@ -982,7 +982,7 @@ class _EditorScreenState extends State<EditorScreen> {
     if (action == 'scan') {
       try {
         final paths =
-            await runWithScanProgress(context, _scannerChannel.scanDocument);
+            await scanPages(context, _scannerChannel);
         if (paths.isNotEmpty && mounted) {
           _controller.appendImagePaths(paths);
         }

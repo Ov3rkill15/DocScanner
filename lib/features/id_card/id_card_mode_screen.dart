@@ -19,7 +19,7 @@ import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../editor/editor_screen.dart';
 import '../export/export_sheet.dart';
-import '../../widgets/scan_progress.dart';
+import '../camera/scan_pages.dart';
 
 /// Dedicated workflow for scanning/importing Front & Back sides of an ID card (KTP/SIM/KTM),
 /// cropping/adjusting each side, composing onto one 200 DPI A4 sheet in Rust,
@@ -99,7 +99,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
     try {
       if (fromCamera) {
         final paths =
-            await runWithScanProgress(context, _scannerChannel.scanDocument);
+            await scanPages(context, _scannerChannel);
         if (paths.isNotEmpty) {
           pickedPath = paths.first;
         }
@@ -121,12 +121,14 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
     if (pickedPath == null || !mounted) return;
 
     var recipe = PageEditRecipeExt.defaultsForSource(pickedPath);
-    try {
-      final detected = await _imagingService.detectDocumentQuad(pickedPath);
-      if (detected.length == 4) {
-        recipe = recipe.copyWith(cropQuad: makeQuadFromList(detected));
-      }
-    } catch (_) {}
+    if (recipe.cropQuad == null) {
+      try {
+        final detected = await _imagingService.detectDocumentQuad(pickedPath);
+        if (detected.length == 4) {
+          recipe = recipe.copyWith(cropQuad: makeQuadFromList(detected));
+        }
+      } catch (_) {}
+    }
 
     await _applyAndRenderSide(isFront: isFront, recipe: recipe);
   }

@@ -20,7 +20,7 @@ import '../../services/pdf_service.dart';
 import '../../services/rust_imaging_service.dart';
 import '../../widgets/app_logo.dart';
 import '../../widgets/doc_card.dart';
-import '../../widgets/scan_progress.dart';
+import '../camera/scan_pages.dart';
 import '../export/export_sheet.dart';
 import '../image_gallery/image_gallery_screen.dart';
 import '../inspector/inspector_screen.dart';
@@ -215,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }) async {
     try {
       final scannedPaths =
-          await runWithScanProgress(context, _scannerChannel.scanDocument);
+          await scanPages(context, _scannerChannel);
       if (scannedPaths.isEmpty || !mounted) return;
       await _openEditorWithImages(
         scannedPaths,

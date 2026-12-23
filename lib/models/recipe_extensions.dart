@@ -1,4 +1,5 @@
 import '../src/rust/lib.dart';
+import '../services/scan_outlines.dart';
 import '../src/rust/pipeline/recipe.dart';
 
 extension DocumentFilterExt on DocumentFilter {
@@ -132,7 +133,7 @@ extension PageEditRecipeExt on PageEditRecipe {
   }) {
     return PageEditRecipe(
       sourcePath: sourcePath,
-      cropQuad: null,
+      cropQuad: ScanOutlines.of(sourcePath),
       rotationQuarters: 0,
       fineAngleDeg: 0.0,
       filter: filter,

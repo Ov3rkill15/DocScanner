@@ -240,6 +240,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       Divider(color: borderColor, height: 1),
+                      SwitchListTile(
+                        title: Text(
+                          'Kamera Baru (Uji Coba)',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: inkColor,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Memindai di dalam aplikasi tanpa pemindai Google',
+                          style: TextStyle(fontSize: 12, color: muteColor),
+                        ),
+                        value: _settings.useInAppCamera,
+                        activeThumbColor: const Color(0xFF4E7A5B),
+                        onChanged: (v) =>
+                            _update((s) => s.copyWith(useInAppCamera: v)),
+                      ),
+                      Divider(color: borderColor, height: 1),
                       ListTile(
                         title: Text(
                           'Filter Otomatis Setelah Scan',
