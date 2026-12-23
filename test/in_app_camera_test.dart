@@ -4,8 +4,11 @@ import 'dart:io';
 
 import 'package:coba_aplikasi_flutter/features/camera/scan_pages.dart';
 import 'package:coba_aplikasi_flutter/features/editor/editor_controller.dart';
+import 'package:coba_aplikasi_flutter/features/id_card/id_card_mode_screen.dart';
 import 'package:coba_aplikasi_flutter/models/app_settings.dart';
 import 'package:coba_aplikasi_flutter/models/recipe_extensions.dart';
+import 'package:coba_aplikasi_flutter/models/scan_document.dart';
+import 'package:coba_aplikasi_flutter/services/file_service.dart';
 import 'package:coba_aplikasi_flutter/services/native_scanner_channel.dart';
 import 'package:coba_aplikasi_flutter/services/scan_session.dart';
 import 'package:coba_aplikasi_flutter/services/settings_service.dart';
@@ -118,7 +121,36 @@ class _FakeRust implements RustLibApi {
   final List<PageEditRecipe> previews = [];
 
   @override
+  Future<String> crateApiImagingApiComposeIdCardA4({
+    required PageEditRecipe frontRecipe,
+    PageEditRecipe? backRecipe,
+    required String outputPath,
+  }) async {
+    sheets.add((frontRecipe.sourcePath, backRecipe?.sourcePath));
+    return outputPath;
+  }
+
+  final List<(String, String?)> sheets = [];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeLibrary extends FileService {
+  List<ScanDocument> documents = [];
+
+  @override
+  Future<String> createDocumentFolder(String documentId) async => '/none';
+
+  @override
+  Future<List<ScanDocument>> loadDocuments() async => List.of(documents);
+
+  @override
+  Future<void> saveDocuments(List<ScanDocument> documents) async =>
+      this.documents = documents;
+
+  @override
+  Future<bool> deleteFile(String filePath) async => true;
 }
 
 /// A 1x1 PNG.
@@ -343,6 +375,75 @@ void main() {
     editor.rotateClockwise();
     expect(editor.quickPictureFor(editor.currentPage), isNull);
     editor.dispose();
+  });
+
+  testWidgets('both sides of a card come from one scan and are saved on request',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    addTearDown(tester.view.reset);
+    SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
+    final library = _FakeLibrary();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Builder(
+          builder: (context) => TextButton(
+            child: const Text('Mulai'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => IdCardModeScreen(
+                  fileService: library,
+                  scannerChannel: _FakeChannel()..permission = true,
+                ),
+              ),
+            ),
+          ),
+        )),
+      ),
+    );
+    await tester.tap(find.text('Mulai'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Scan').first);
+    await tester.pumpAndSettle();
+    for (final path in ['front.jpg', 'back.jpg']) {
+      rust
+        ..send(CameraEventKind.shotStarted)
+        ..send(
+          CameraEventKind.pageReady,
+          path: path,
+          quad: _corners,
+          blurry: path == 'back.jpg',
+        );
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+
+    // The camera closed by itself after two photos.
+    expect(find.text('2. Buram'), findsOneWidget);
+    expect(find.text('Tambah halaman'), findsNothing);
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+    expect(find.text('Buang hasil pindaian?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Kembali'));
+    await tester.pumpAndSettle();
+    expect(library.documents, isEmpty);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Simpan'));
+    // Real file writes only move on outside the test's own clock.
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(rust.sheets.single, ('front.jpg', 'back.jpg'));
+    expect(library.documents, hasLength(1));
+    expect(find.text('KTP tersimpan di Beranda'), findsOneWidget);
+    expect(find.byType(IdCardModeScreen), findsNothing);
   });
 
   testWidgets('leaving the review asks before discarding', (tester) async {

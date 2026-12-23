@@ -59,6 +59,10 @@ class RustImagingService {
     );
   }
 
+  /// Makes the small copies that let photos open fast, for those that have none.
+  Future<void> storeMissingViews(List<String> photoPaths) =>
+      rust_api.storeMissingViews(paths: photoPaths);
+
   /// Composes 1 or 2 cropped/filtered ID card sides vertically on one crisp 200 DPI A4 sheet.
   Future<String> composeIdCardA4({
     required PageEditRecipe frontRecipe,

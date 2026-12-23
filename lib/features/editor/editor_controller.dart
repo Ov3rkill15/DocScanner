@@ -71,6 +71,7 @@ class EditorController extends ChangeNotifier {
   int _previewSeq = 0;
   Timer? _debounceTimer;
   bool _disposed = false;
+  bool _viewsStored = false;
 
   EditorController._({
     required List<ScanPage> pages,
@@ -250,6 +251,20 @@ class EditorController extends ChangeNotifier {
     if (_initialPreviewStarted || !autoRenderPreviews || _disposed) return;
     _initialPreviewStarted = true;
     schedulePreviewRefresh(immediate: true);
+  }
+
+  /// Gallery photos and older documents have no small copy yet, so their pages open slowly.
+  Future<void> _storeMissingViews() async {
+    if (_viewsStored) return;
+    _viewsStored = true;
+    try {
+      await _imagingService.storeMissingViews(
+        [for (final page in _pages) page.recipe.sourcePath],
+      );
+    } catch (e) {
+      // Pages only stay slower to open.
+      debugPrint('EditorController: $e');
+    }
   }
 
   void setCompareMode(bool enabled) {
@@ -733,6 +748,7 @@ class EditorController extends ChangeNotifier {
 
       // 3. Refresh missing filmstrip thumbnails (skips pages that already have on-disk thumbnails).
       await _warmMissingFilmstripThumbnails(seq);
+      if (!_disposed) await _storeMissingViews();
     } catch (e) {
       if (_disposed || seq != _previewSeq) return;
       _isRenderingPreview = false;

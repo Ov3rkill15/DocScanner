@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1447525732;
+  int get rustContentHash => -1912654559;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -156,6 +156,10 @@ abstract class RustLibApi extends BaseApi {
     required String inputPdfPath,
     required List<int> pageIndices,
     required String outputPath,
+  });
+
+  Future<void> crateApiImagingApiStoreMissingViews({
+    required List<String> paths,
   });
 }
 
@@ -763,6 +767,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "reorder_pdf_pages",
         argNames: ["inputPdfPath", "pageIndices", "outputPath"],
+      );
+
+  @override
+  Future<void> crateApiImagingApiStoreMissingViews({
+    required List<String> paths,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_String(paths, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 19,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiImagingApiStoreMissingViewsConstMeta,
+        argValues: [paths],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiImagingApiStoreMissingViewsConstMeta =>
+      const TaskConstMeta(
+        debugName: "store_missing_views",
+        argNames: ["paths"],
       );
 
   @protected

@@ -54,7 +54,8 @@ class DocCard extends StatelessWidget {
 
   Size _previewSheetSize({required bool compact}) {
     final scale = compact ? 0.44 : 1.0;
-    if (document.category == DocumentCategories.idCard) {
+    final isSheet = document.hasTag(DocumentCategories.idCardSheetTag);
+    if (document.category == DocumentCategories.idCard && !isSheet) {
       return Size(116 * scale, 74 * scale);
     }
     if (document.category == DocumentCategories.receipt) {

@@ -13,32 +13,41 @@ import 'review_screen.dart';
 /// Returns an empty list when the user cancels. If the in-app camera cannot run on this phone,
 /// Google's scanner opens instead, so scanning always works.
 ///
-/// [review] shows all pages afterwards so their outlines can be corrected. Turn it off where the
-/// next screen already offers that.
+/// With [pageLimit] at most that many pages are returned, and the in-app camera closes by itself
+/// once it has them.
 ///
 /// The caller must pass the paths to [ScanSession.release] when it is done with them.
 Future<List<String>> scanPages(
   BuildContext context,
   NativeScannerChannel channel, {
-  bool review = true,
+  int? pageLimit,
 }) async {
   if (SettingsService.notifier.value.useInAppCamera) {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final result = await navigator.push<CameraResult>(
-      MaterialPageRoute(builder: (_) => CameraScreen(channel: channel)),
+      MaterialPageRoute(
+        builder: (_) => CameraScreen(channel: channel, pageLimit: pageLimit),
+      ),
     );
     switch (result) {
       case null:
         return const [];
       case CameraPages(:final pages):
-        final kept = review
-            ? await navigator.push<List<CapturedPage>>(
-                MaterialPageRoute(
-                  builder: (_) => ReviewScreen(pages: pages, channel: channel),
-                ),
-              )
-            : pages;
+        // The camera may have caught one more before it closed.
+        final wanted = pages.take(pageLimit ?? pages.length).toList();
+        ScanSession.release([
+          for (final page in pages.skip(wanted.length)) page.path,
+        ]);
+        final kept = await navigator.push<List<CapturedPage>>(
+          MaterialPageRoute(
+            builder: (_) => ReviewScreen(
+              pages: wanted,
+              channel: channel,
+              pageLimit: pageLimit,
+            ),
+          ),
+        );
         return [for (final page in kept ?? const <CapturedPage>[]) page.path];
       case CameraUnavailable(:final reason):
         messenger.showSnackBar(
@@ -47,7 +56,8 @@ Future<List<String>> scanPages(
     }
     if (!context.mounted) return const [];
   }
-  return runWithScanProgress(context, channel.scanDocument);
+  final paths = await runWithScanProgress(context, channel.scanDocument);
+  return paths.take(pageLimit ?? paths.length).toList();
 }
 
 /// Offers pages that an earlier run of the app left unsaved. Returns the pages to continue with.

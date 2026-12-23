@@ -268,3 +268,19 @@ fn compose_id_card_a4_produces_200dpi_a4_with_front_and_back() {
     let dims = image::image_dimensions(&result).expect("read a4 dimensions");
     assert_eq!(dims, (1654, 2339));
 }
+
+#[test]
+fn missing_views_are_stored_for_large_photos_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_string_lossy().to_string();
+    let photo = |w, h| image::RgbImage::from_pixel(w, h, image::Rgb([200; 3]));
+    photo(3000, 2200).save(path("large.jpg")).unwrap();
+    photo(1200, 900).save(path("small.jpg")).unwrap();
+    docscanner_core::api::imaging_api::store_missing_views(vec![
+        path("large.jpg"),
+        path("small.jpg"),
+        path("gone.jpg"),
+    ]);
+    assert_eq!(image::image_dimensions(path("large.jpg.view.jpg")).unwrap().0, 2048);
+    assert!(!dir.path().join("small.jpg.view.jpg").exists());
+}

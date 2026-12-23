@@ -20,11 +20,15 @@ class ReviewScreen extends StatefulWidget {
   final NativeScannerChannel channel;
   final RustImagingService? imaging;
 
+  /// No more pages than this can be kept; null for no limit.
+  final int? pageLimit;
+
   const ReviewScreen({
     super.key,
     required this.pages,
     required this.channel,
     this.imaging,
+    this.pageLimit,
   });
 
   @override
@@ -114,8 +118,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
     }
   }
 
+  bool get _canAdd =>
+      widget.pageLimit == null || _pages.length < widget.pageLimit!;
+
   Future<void> _addPages() async {
-    final pages = await _scan();
+    final limit = widget.pageLimit;
+    final pages = await _scan(
+      limit: limit == null ? null : limit - _pages.length,
+    );
     if (mounted && pages.isNotEmpty) setState(() => _pages.addAll(pages));
   }
 
@@ -144,10 +154,12 @@ class _ReviewScreenState extends State<ReviewScreen> {
       ..showSnackBar(
         SnackBar(
           content: Text('Halaman ${index + 1} dihapus'),
+          persist: false,
           action: SnackBarAction(
             label: 'Urungkan',
             onPressed: () {
-              if (!mounted || _leaving || !_dropped.remove(page)) return;
+              if (!mounted || _leaving || !_canAdd) return;
+              if (!_dropped.remove(page)) return;
               setState(
                 () => _pages.insert(index.clamp(0, _pages.length), page),
               );
@@ -291,20 +303,22 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                 child: Row(
                   children: [
-                    SizedBox(
-                      height: 52,
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          backgroundColor: pal.track,
-                          foregroundColor: pal.ink,
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                    if (_canAdd) ...[
+                      SizedBox(
+                        height: 52,
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            backgroundColor: pal.track,
+                            foregroundColor: pal.ink,
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                          ),
+                          onPressed: _addPages,
+                          child: const Text('Tambah halaman'),
                         ),
-                        onPressed: _addPages,
-                        child: const Text('Tambah halaman'),
                       ),
-                    ),
-                    const SizedBox(width: 12),
+                      const SizedBox(width: 12),
+                    ],
                     Expanded(
                       child: SizedBox(
                         height: 52,
