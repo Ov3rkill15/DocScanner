@@ -235,28 +235,24 @@ class _SignatureActionsSheetState extends State<_SignatureActionsSheet> {
             const SizedBox(height: 16),
             SizedBox(
               height: 52,
-              child: FilledButton.icon(
+              child: FilledButton(
                 onPressed: _busy ? null : _share,
                 style: FilledButton.styleFrom(
                   backgroundColor: pal.accent,
                   foregroundColor: Colors.white,
                 ),
-                icon: const Icon(LucideIcons.share2, size: 18),
-                label: const Text('Bagikan PNG'),
+                child: const Text('Bagikan PNG'),
               ),
             ),
             const SizedBox(height: 10),
             SizedBox(
               height: 52,
-              child: OutlinedButton.icon(
+              child: OutlinedButton(
                 onPressed: _busy ? null : _saveToDevice,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: pal.ink,
-                  backgroundColor: pal.surface,
-                  side: BorderSide(color: pal.border, width: 1.5),
                 ),
-                icon: Icon(LucideIcons.download, size: 18, color: pal.ink),
-                label: const Text('Simpan ke Perangkat'),
+                child: const Text('Simpan ke Perangkat'),
               ),
             ),
           ],
@@ -276,16 +272,10 @@ class _SignatureActionsSheetState extends State<_SignatureActionsSheet> {
         button: true,
         selected: selected,
         child: Material(
-          color: selected ? pal.sage.withValues(alpha: 0.14) : pal.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(
-              color: selected ? pal.sage : pal.border,
-              width: selected ? 2 : 1,
-            ),
-          ),
+          color: selected ? pal.ink : pal.track,
+          shape: const StadiumBorder(),
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            customBorder: const StadiumBorder(),
             onTap: _busy ? null : () => setState(() => _background = value),
             child: SizedBox(
               height: 48,
@@ -295,7 +285,7 @@ class _SignatureActionsSheetState extends State<_SignatureActionsSheet> {
                   style: AppTheme.jakarta(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: pal.ink,
+                    color: selected ? pal.canvas : pal.ink,
                   ),
                 ),
               ),

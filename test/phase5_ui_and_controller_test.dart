@@ -283,7 +283,7 @@ void main() {
       _assertZeroEmojisInTree(tester);
     });
 
-    testWidgets('ExportSheet uses LucideIcons.sparkles for Saran, suggests OCR filename, and disables OCR on JPG', (tester) async {
+    testWidgets('ExportSheet shows Saran without a sparkle icon, suggests OCR filename, and disables OCR on JPG', (tester) async {
       await tester.binding.setSurfaceSize(const Size(430, 932));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -322,10 +322,10 @@ void main() {
 
       expect(find.text('Ekspor Dokumen'), findsOneWidget);
       expect(find.text('Saran'), findsOneWidget);
-      expect(find.byIcon(LucideIcons.sparkles), findsOneWidget);
-      expect(find.text('Ringan (0.8 MB)'), findsOneWidget);
-      expect(find.text('Seimbang (2.0 MB)'), findsOneWidget);
-      expect(find.text('HD (6.0 MB)'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.sparkles), findsNothing);
+      expect(find.text('Ringan'), findsOneWidget);
+      expect(find.text('Seimbang'), findsOneWidget);
+      expect(find.text('HD'), findsOneWidget);
       expect(find.text('Bagikan'), findsOneWidget);
       expect(find.text('Simpan ke Perangkat'), findsOneWidget);
       _assertZeroEmojisInTree(tester);

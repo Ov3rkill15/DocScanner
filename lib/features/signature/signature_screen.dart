@@ -304,8 +304,6 @@ class _SignatureScreenState extends State<SignatureScreen> {
                       onPressed: () => _signatureController.clear(),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: pal.ink,
-                        backgroundColor: pal.surface,
-                        side: BorderSide(color: pal.border, width: 1.5),
                       ),
                       icon: Icon(LucideIcons.eraser, size: 17, color: pal.ink),
                       label: Text(
@@ -337,7 +335,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Icon(LucideIcons.check, size: 18),
+                            : null,
                         label: Text(
                           'Simpan Tanda Tangan',
                           style: AppTheme.jakarta(

@@ -390,25 +390,15 @@ class _EditorScreenState extends State<EditorScreen> {
                             Expanded(
                               child: SizedBox(
                                 height: 50,
-                                child: OutlinedButton.icon(
+                                child: OutlinedButton(
                                   onPressed: () => Navigator.pop(ctx, {
                                     'mode': 'save_only',
                                     'name': nameCtrl.text.trim(),
                                   }),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: pal.ink,
-                                    backgroundColor: pal.surface,
-                                    side: BorderSide(
-                                      color: pal.border,
-                                      width: 1.5,
-                                    ),
                                   ),
-                                  icon: Icon(
-                                    LucideIcons.check,
-                                    size: 17,
-                                    color: pal.sage,
-                                  ),
-                                  label: Text(
+                                  child: Text(
                                     'Simpan Saja',
                                     style: AppTheme.jakarta(
                                       fontSize: 13.5,
@@ -423,7 +413,7 @@ class _EditorScreenState extends State<EditorScreen> {
                             Expanded(
                               child: SizedBox(
                                 height: 50,
-                                child: FilledButton.icon(
+                                child: FilledButton(
                                   onPressed: () => Navigator.pop(ctx, {
                                     'mode': 'save_and_export',
                                     'name': nameCtrl.text.trim(),
@@ -432,11 +422,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                     backgroundColor: pal.accent,
                                     foregroundColor: Colors.white,
                                   ),
-                                  icon: const Icon(
-                                    LucideIcons.download,
-                                    size: 17,
-                                  ),
-                                  label: Text(
+                                  child: Text(
                                     'Simpan & Ekspor',
                                     style: AppTheme.jakarta(
                                       fontSize: 13.5,
@@ -461,13 +447,11 @@ class _EditorScreenState extends State<EditorScreen> {
                               }),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: pal.ink,
-                                backgroundColor: pal.surface,
-                                side: BorderSide(color: pal.border),
                               ),
                               icon: Icon(
                                 LucideIcons.folderOutput,
                                 size: 17,
-                                color: pal.accent,
+                                color: pal.ink,
                               ),
                               label: Text(
                                 'Keluarkan Hal ${_controller.currentIndex + 1} Jadi Kelompok Baru',
@@ -525,14 +509,13 @@ class _EditorScreenState extends State<EditorScreen> {
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       color: !moveOnlyCurrentPage
-                                          ? Colors.white
+                                          ? pal.canvas
                                           : pal.ink,
                                       tabular: true,
                                     ),
                                   ),
                                   selected: !moveOnlyCurrentPage,
-                                  selectedColor: pal.sage,
-                                  backgroundColor: pal.surface,
+                                  selectedColor: pal.ink,
                                   onSelected: (_) => setSheetState(
                                     () => moveOnlyCurrentPage = false,
                                   ),
@@ -545,14 +528,13 @@ class _EditorScreenState extends State<EditorScreen> {
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       color: moveOnlyCurrentPage
-                                          ? Colors.white
+                                          ? pal.canvas
                                           : pal.ink,
                                       tabular: true,
                                     ),
                                   ),
                                   selected: moveOnlyCurrentPage,
-                                  selectedColor: pal.sage,
-                                  backgroundColor: pal.surface,
+                                  selectedColor: pal.ink,
                                   onSelected: (_) => setSheetState(
                                     () => moveOnlyCurrentPage = true,
                                   ),
@@ -796,11 +778,10 @@ class _EditorScreenState extends State<EditorScreen> {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Batal'),
           ),
-          FilledButton.icon(
+          FilledButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
             style: FilledButton.styleFrom(backgroundColor: pal.accent),
-            icon: const Icon(LucideIcons.folderOutput, size: 16),
-            label: const Text('Keluarkan'),
+            child: const Text('Keluarkan'),
           ),
         ],
       ),
@@ -1294,9 +1275,8 @@ class _EditorScreenState extends State<EditorScreen> {
                             vertical: 7,
                           ),
                           decoration: BoxDecoration(
-                            color: pal.surface,
+                            color: pal.track,
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: pal.border),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1372,8 +1352,8 @@ class _EditorScreenState extends State<EditorScreen> {
                   constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   child: Center(
                     child: Container(
-                      height: 40,
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
                       decoration: BoxDecoration(
                         color: pal.accent,
                         borderRadius: BorderRadius.circular(999),
@@ -1792,10 +1772,10 @@ class _EditorScreenState extends State<EditorScreen> {
                   width: 48,
                   height: 60,
                   child: Center(
-                    child: CustomPaint(
-                      painter: _DashedRRectPainter(
-                        color: pal.mute,
-                        radius: 8,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: pal.track,
+                        borderRadius: BorderRadius.circular(9),
                       ),
                       child: SizedBox(
                         width: 40,
@@ -1871,7 +1851,6 @@ class _EditorScreenState extends State<EditorScreen> {
       decoration: BoxDecoration(
         color: pal.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: pal.border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1899,9 +1878,6 @@ class _EditorScreenState extends State<EditorScreen> {
                         ? pal.accent.withValues(alpha: 0.14)
                         : pal.tray,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: _showFineAdjustments ? pal.accent : pal.border,
-                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1945,8 +1921,6 @@ class _EditorScreenState extends State<EditorScreen> {
                   value: _controller.applyFilterToAll,
                   activeThumbColor: Colors.white,
                   activeTrackColor: pal.sage,
-                  inactiveThumbColor: pal.mute,
-                  inactiveTrackColor: pal.track,
                   onChanged: _controller.setApplyFilterToAll,
                 ),
               ),
@@ -1979,8 +1953,8 @@ class _EditorScreenState extends State<EditorScreen> {
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: isSelected ? pal.accent : pal.border,
-                              width: isSelected ? 2.2 : 1,
+                              color: isSelected ? pal.ink : Colors.transparent,
+                              width: 2,
                             ),
                           ),
                           child: ClipRRect(
@@ -1997,7 +1971,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                     child: Icon(
                                       _iconForFilter(filter),
                                       size: 18,
-                                      color: isSelected ? pal.accent : pal.body,
+                                      color: isSelected ? pal.ink : pal.body,
                                     ),
                                   ),
                           ),
@@ -2150,12 +2124,11 @@ class _EditorScreenState extends State<EditorScreen> {
         _controller.currentPage.cachedOcr!.fullText.trim().isNotEmpty;
 
     return Container(
-      height: 64,
+      height: 72,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
         color: pal.surface,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: pal.border),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -2298,7 +2271,7 @@ class _DockToolItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final Color fg = isDestructive
         ? pal.danger
-        : (isActive ? pal.accent : pal.ink);
+        : (isActive ? pal.ink : pal.body);
 
     return Expanded(
       child: Semantics(
@@ -2314,14 +2287,14 @@ class _DockToolItem extends StatelessWidget {
               children: [
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
                   decoration: BoxDecoration(
                     color: isActive
-                        ? pal.accent.withValues(alpha: 0.14)
+                        ? pal.track
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: Icon(icon, size: 18, color: fg),
+                  child: Icon(icon, size: 21, color: fg),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -2329,8 +2302,8 @@ class _DockToolItem extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.jakarta(
-                    fontSize: 10,
-                    fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                    fontSize: 11,
+                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
                     color: fg,
                   ),
                 ),
@@ -2368,23 +2341,11 @@ class _EditorSheetTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        child: Container(
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: pal.border),
-          ),
           child: Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: iconColor, size: 20),
-              ),
+              Icon(icon, color: iconColor, size: 24),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -2423,39 +2384,3 @@ class _EditorSheetTile extends StatelessWidget {
   }
 }
 
-class _DashedRRectPainter extends CustomPainter {
-  final Color color;
-  final double radius;
-
-  const _DashedRRectPainter({
-    required this.color,
-    required this.radius,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3;
-
-    final rrect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(radius),
-    );
-    final path = Path()..addRRect(rrect);
-    for (final metric in path.computeMetrics()) {
-      double dist = 0;
-      while (dist < metric.length) {
-        final end = (dist + 4.5).clamp(0.0, metric.length);
-        canvas.drawPath(metric.extractPath(dist, end), paint);
-        dist += 8.0;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedRRectPainter oldDelegate) {
-    return oldDelegate.color != color || oldDelegate.radius != radius;
-  }
-}

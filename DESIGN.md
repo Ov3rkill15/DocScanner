@@ -25,18 +25,27 @@ Strategi: **restrained** — permukaan netral, aksen hanya untuk aksi & status. 
 
 ## Typography
 
-Satu keluarga: **Nunito** (google_fonts), w400–w800. Skala tetap (bukan fluid): display 32/28, headline 24/20, title 18/16, body 16/14, label 14/12. Letter-spacing display -1.0/-0.5.
+Satu keluarga: **Plus Jakarta Sans** (google_fonts), w400–w800. Skala tetap (bukan fluid): display 32/28, headline 24/20, title 18/16, body 16/14, label 14/12. Letter-spacing display -1.0/-0.5.
 
 ## Shape & Spacing
 
-- Radius: xs 8, sm 12, md 16, lg 20 (card), xl 24 (button), xxl 30 (sheet), full pill.
+- Radius: xs 8, sm 12, md 16, lg 20 (card), xl 24, xxl 30 (sheet), full pill (button).
 - Spacing: 4/8/16/24/32/48.
 - Kartu: elevation rendah + shadow lembut (alpha ≤ 0.08 light).
+
+## Tombol
+
+- Tombol utama: pil aksen (terracotta), teks saja. Satu per layar.
+- Tombol sekunder: pil dengan isi `track`, tanpa garis tepi.
+- Ikon berdiri sendiri, tanpa lingkaran di belakangnya. Jangan menaruh ikon di tombol utama jika teksnya sudah jelas.
+- Pilihan aktif (kategori, ukuran, tag): isi `ink`, teks `canvas`. Aksen hanya untuk aksi.
+- Switch: jalur sage saat aktif, `handle` saat mati, thumb putih, tanpa garis tepi.
+- Tanpa glow, busur dekoratif, atau tombol yang menonjol keluar dari dock.
 
 ## Logo
 
 `lib/widgets/app_logo.dart` — mark geometris flat (CustomPainter, tanpa asset gambar):
-tile ink rounded-square, empat bracket sudut scan putih, lembar dokumen putih dengan lipatan sudut ochre, bar scan sage. Tanpa gradasi/glow. Wordmark: "DocScanner" Nunito w800.
+tile ink rounded-square, empat bracket sudut scan putih, lembar dokumen putih dengan lipatan sudut ochre, bar scan sage. Tanpa gradasi/glow. Wordmark: "DocScanner" Plus Jakarta Sans w800.
 Icon launcher digenerate dari painter yang sama via `test/tools/render_app_icon_test.dart` → `assets/icon/*.png` → `flutter_launcher_icons`.
 
 ## Motion
