@@ -13,7 +13,13 @@ class CapturedPage {
   final String path;
   final Uint8List? thumbnail;
 
-  const CapturedPage(this.path, this.thumbnail);
+  /// The outline is missing or unsure, so the user should look at it.
+  final bool doubtful;
+
+  const CapturedPage(this.path, this.thumbnail, {this.doubtful = false});
+
+  /// The same page after the user set its outline by hand.
+  CapturedPage checked(Uint8List? thumbnail) => CapturedPage(path, thumbnail);
 }
 
 /// One preview frame's outline, as Rust reports it.
@@ -67,10 +73,10 @@ class CameraController extends ChangeNotifier {
   Future<void> close() => _inOrder(_close);
 
   /// Waits for the photos still on their way, closes the camera and returns every page.
-  Future<List<String>> finish() async {
+  Future<List<CapturedPage>> finish() async {
     await _waitForPhotos();
     await close();
-    return [for (final page in pages) page.path];
+    return List.of(pages);
   }
 
   /// Opening and closing overlap when the app is switched quickly, so they run one at a time.
@@ -147,7 +153,9 @@ class CameraController extends ChangeNotifier {
         if (saving > 0) saving--;
         final path = event.path!;
         ScanOutlines.remember(path, event.quad);
-        pages.add(CapturedPage(path, event.thumbnail));
+        pages.add(
+          CapturedPage(path, event.thumbnail, doubtful: event.doubtful),
+        );
         _changed();
       case rust.CameraEventKind.shotFailed:
         if (saving > 0) saving--;

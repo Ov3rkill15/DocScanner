@@ -131,10 +131,11 @@ extension PageEditRecipeExt on PageEditRecipe {
     String sourcePath, {
     DocumentFilter filter = DocumentFilter.original,
   }) {
+    final scanned = ScanOutlines.of(sourcePath);
     return PageEditRecipe(
       sourcePath: sourcePath,
-      cropQuad: ScanOutlines.of(sourcePath),
-      rotationQuarters: 0,
+      cropQuad: scanned?.corners,
+      rotationQuarters: scanned?.quarterTurns ?? 0,
       fineAngleDeg: 0.0,
       filter: filter,
       brightness: 0.0,

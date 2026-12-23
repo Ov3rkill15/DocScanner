@@ -37,6 +37,8 @@ pub struct CameraEvent {
     pub frames_per_second: f32,
     pub analysis_ms: f32,
     pub path: Option<String>,
+    /// On `PageReady`: the outline is missing or unsure, so the user should check it.
+    pub doubtful: bool,
     pub thumbnail: Option<Vec<u8>>,
     pub message: Option<String>,
 }
@@ -51,6 +53,7 @@ impl CameraEvent {
             frames_per_second: 0.0,
             analysis_ms: 0.0,
             path: None,
+            doubtful: false,
             thumbnail: None,
             message: None,
         }

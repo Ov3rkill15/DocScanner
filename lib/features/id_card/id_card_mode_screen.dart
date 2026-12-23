@@ -99,7 +99,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
     try {
       if (fromCamera) {
         final paths =
-            await scanPages(context, _scannerChannel);
+            await scanPages(context, _scannerChannel, review: false);
         if (paths.isNotEmpty) {
           pickedPath = paths.first;
         }

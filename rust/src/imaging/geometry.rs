@@ -1,3 +1,4 @@
+use crate::camera::detect::detect_quad;
 use crate::error::DocError;
 use crate::imaging::codec::decode_rgb_entry_cached;
 use crate::pipeline::recipe::Point2D;
@@ -380,6 +381,12 @@ pub fn detect_document_quad_impl(source_path: &str) -> Result<Vec<Point2D>, DocE
 
     let gray_img =
         GrayImage::from_raw(w as u32, h as u32, gray_vec).unwrap_or_else(|| GrayImage::new(1, 1));
+    let (gray_w, gray_h) = gray_img.dimensions();
+    if let Some(quad) = detect_quad(gray_img.as_raw(), gray_w, gray_h, gray_w) {
+        return Ok(quad.into());
+    }
+
+    // The camera's detector found nothing, so try rougher guesses.
     let blurred_img = imageproc::filter::gaussian_blur_f32(&gray_img, 1.4);
     let blurred = blurred_img.as_raw();
 

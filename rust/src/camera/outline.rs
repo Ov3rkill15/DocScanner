@@ -40,7 +40,14 @@ struct Line {
 
 type Corner = (f32, f32);
 
-/// Returns the four corners in input pixels, in outline order.
+pub struct Outline {
+    /// In input pixels, in outline order.
+    pub corners: [Corner; 4],
+    /// Share of the least visible side that has an edge under it, 0.0..=1.0.
+    pub weakest_side: f32,
+}
+
+/// Finds the page outline.
 /// `expected` is where the outline was a moment ago, also in input pixels.
 pub fn find_outline(
     luma: &[u8],
@@ -48,7 +55,7 @@ pub fn find_outline(
     height: usize,
     stride: usize,
     expected: Option<[Corner; 4]>,
-) -> Option<[Corner; 4]> {
+) -> Option<Outline> {
     let factor = width.max(height).div_ceil(WORK_SIDE).max(1);
     let gradient = Gradient::new(&shrink(luma, width, height, stride, factor));
     let lines = find_lines(&gradient);
@@ -62,7 +69,13 @@ pub fn find_outline(
         intersect(&sides[1], &sides[2])?,
         intersect(&sides[2], &sides[3])?,
     ];
-    Some(corners.map(|(x, y)| ((x + 0.5) * factor as f32, (y + 0.5) * factor as f32)))
+    let weakest_side = (0..4)
+        .map(|i| support(&gradient, &sides[i], corners[i], corners[(i + 1) % 4], 0.04, 0.96))
+        .fold(1.0, f32::min);
+    Some(Outline {
+        corners: corners.map(|(x, y)| ((x + 0.5) * factor as f32, (y + 0.5) * factor as f32)),
+        weakest_side,
+    })
 }
 
 struct Gray {

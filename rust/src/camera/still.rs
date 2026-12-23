@@ -1,17 +1,21 @@
 use std::path::Path;
 
-use super::detect::{detect_quad, max_corner_shift, Quad};
+use super::detect::{detect_page, max_corner_shift, Quad};
 use crate::error::DocError;
 use crate::imaging::codec::{decode_rgb_upright_uncached, encode_jpeg_bytes};
 use crate::imaging::geometry::{downscale_to_max_dim, warp_perspective_quad};
 
 const DETECT_SIDE: u32 = 640;
-const THUMB_SIDE: u32 = 320;
+const THUMB_SIDE: u32 = 480;
 /// Beyond this the outline in the photo is probably another object, so the live one is kept.
 const MAX_DISAGREEMENT: f32 = 0.15;
+/// With less of a side visible than this, the user is asked to check the crop.
+const CLEAR_SIDE: f32 = 0.75;
 
 pub struct ProcessedStill {
     pub quad: Option<Quad>,
+    /// The outline is missing or unsure, so the user should look at it.
+    pub doubtful: bool,
     pub thumbnail: Vec<u8>,
 }
 
@@ -28,20 +32,20 @@ pub fn process_still(path: &str, live_quad: Option<Quad>) -> Result<ProcessedSti
     let photo = downscale_to_max_dim(&decode_rgb_upright_uncached(path)?, DETECT_SIDE);
     let luma = image::imageops::grayscale(&photo);
     let (width, height) = luma.dimensions();
-    let found = detect_quad(luma.as_raw(), width, height, width);
+    let found = detect_page(luma.as_raw(), width, height, width, live_quad.as_ref());
 
-    let quad = match (found, live_quad) {
-        (Some(found), Some(live)) if max_corner_shift(&found, &live) > MAX_DISAGREEMENT => {
-            Some(live)
+    let (quad, doubtful) = match (found, live_quad) {
+        (Some(found), Some(live)) if max_corner_shift(&found.quad, &live) > MAX_DISAGREEMENT => {
+            (Some(live), true)
         }
-        (Some(found), _) => Some(found),
-        (None, live) => live,
+        (Some(found), _) => (Some(found.quad), found.weakest_side < CLEAR_SIDE),
+        (None, live) => (live, true),
     };
     let page = match &quad {
         Some(quad) => warp_perspective_quad(&photo, quad, Some(THUMB_SIDE))?,
         None => downscale_to_max_dim(&photo, THUMB_SIDE),
     };
-    Ok(ProcessedStill { quad, thumbnail: encode_jpeg_bytes(&page, 80)? })
+    Ok(ProcessedStill { quad, doubtful, thumbnail: encode_jpeg_bytes(&page, 80)? })
 }
 
 #[cfg(test)]
@@ -69,6 +73,7 @@ mod tests {
         let live = expected.clone().map(|p| Point2D { x: p.x + 0.05, y: p.y });
         let result = process_still(&path, Some(live)).unwrap();
         assert!(max_corner_shift(&result.quad.unwrap(), &expected) < 0.012);
+        assert!(!result.doubtful);
         assert!(!result.thumbnail.is_empty());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
@@ -79,6 +84,30 @@ mod tests {
         let path = photo_with_page(dir.path());
         let live = [(0.5, 0.5), (0.9, 0.5), (0.9, 0.9), (0.5, 0.9)].map(|(x, y)| Point2D { x, y });
         let result = process_still(&path, Some(live.clone())).unwrap();
+        assert!(result.doubtful);
         assert_eq!(result.quad.unwrap(), live);
+    }
+
+    #[test]
+    fn a_photo_without_a_page_is_doubtful() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("empty.jpg");
+        let table = image::RgbImage::from_pixel(1600, 1200, image::Rgb([120; 3]));
+        save_photo(&encode_jpeg_bytes(&table, 95).unwrap(), &path).unwrap();
+        let result = process_still(&path.to_string_lossy(), None).unwrap();
+        assert!(result.doubtful && result.quad.is_none());
+    }
+
+    #[test]
+    fn a_mostly_hidden_side_is_doubtful() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut img = image::RgbImage::from_pixel(1600, 1200, image::Rgb([70, 60, 50]));
+        let page = [(300, 150), (1300, 150), (1300, 1050), (300, 1050)];
+        draw_polygon_mut(&mut img, &page.map(|(x, y)| Point::new(x, y)), image::Rgb([240; 3]));
+        let hand = [(1100, 330), (1599, 330), (1599, 880), (1100, 880)];
+        draw_polygon_mut(&mut img, &hand.map(|(x, y)| Point::new(x, y)), image::Rgb([150; 3]));
+        let path = dir.path().join("hand.jpg");
+        save_photo(&encode_jpeg_bytes(&img, 95).unwrap(), &path).unwrap();
+        assert!(process_still(&path.to_string_lossy(), None).unwrap().doubtful);
     }
 }

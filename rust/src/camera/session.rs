@@ -576,7 +576,9 @@ fn process_photos(
         drop(photo.bytes);
         // The photo is safe on disk now, so a failure here only loses the automatic crop.
         let mut event = CameraEvent::new(CameraEventKind::PageReady);
+        event.doubtful = true;
         if let Ok(still) = process_still(&path_text, photo.live_quad) {
+            event.doubtful = still.doubtful;
             event.quad = still.quad.map(Vec::from).unwrap_or_default();
             event.thumbnail = Some(still.thumbnail);
         }

@@ -54,6 +54,9 @@ class CameraEvent {
   final double framesPerSecond;
   final double analysisMs;
   final String? path;
+
+  /// On `PageReady`: the outline is missing or unsure, so the user should check it.
+  final bool doubtful;
   final Uint8List? thumbnail;
   final String? message;
 
@@ -64,6 +67,7 @@ class CameraEvent {
     required this.framesPerSecond,
     required this.analysisMs,
     this.path,
+    required this.doubtful,
     this.thumbnail,
     this.message,
   });
@@ -76,6 +80,7 @@ class CameraEvent {
       framesPerSecond.hashCode ^
       analysisMs.hashCode ^
       path.hashCode ^
+      doubtful.hashCode ^
       thumbnail.hashCode ^
       message.hashCode;
 
@@ -90,6 +95,7 @@ class CameraEvent {
           framesPerSecond == other.framesPerSecond &&
           analysisMs == other.analysisMs &&
           path == other.path &&
+          doubtful == other.doubtful &&
           thumbnail == other.thumbnail &&
           message == other.message;
 }

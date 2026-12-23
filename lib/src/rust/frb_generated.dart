@@ -819,8 +819,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CameraEvent dco_decode_camera_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return CameraEvent(
       kind: dco_decode_camera_event_kind(arr[0]),
       quad: dco_decode_list_point_2_d(arr[1]),
@@ -828,8 +828,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       framesPerSecond: dco_decode_f_32(arr[3]),
       analysisMs: dco_decode_f_32(arr[4]),
       path: dco_decode_opt_String(arr[5]),
-      thumbnail: dco_decode_opt_list_prim_u_8_strict(arr[6]),
-      message: dco_decode_opt_String(arr[7]),
+      doubtful: dco_decode_bool(arr[6]),
+      thumbnail: dco_decode_opt_list_prim_u_8_strict(arr[7]),
+      message: dco_decode_opt_String(arr[8]),
     );
   }
 
@@ -1242,6 +1243,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_framesPerSecond = sse_decode_f_32(deserializer);
     var var_analysisMs = sse_decode_f_32(deserializer);
     var var_path = sse_decode_opt_String(deserializer);
+    var var_doubtful = sse_decode_bool(deserializer);
     var var_thumbnail = sse_decode_opt_list_prim_u_8_strict(deserializer);
     var var_message = sse_decode_opt_String(deserializer);
     return CameraEvent(
@@ -1251,6 +1253,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       framesPerSecond: var_framesPerSecond,
       analysisMs: var_analysisMs,
       path: var_path,
+      doubtful: var_doubtful,
       thumbnail: var_thumbnail,
       message: var_message,
     );
@@ -1801,6 +1804,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_32(self.framesPerSecond, serializer);
     sse_encode_f_32(self.analysisMs, serializer);
     sse_encode_opt_String(self.path, serializer);
+    sse_encode_bool(self.doubtful, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.thumbnail, serializer);
     sse_encode_opt_String(self.message, serializer);
   }

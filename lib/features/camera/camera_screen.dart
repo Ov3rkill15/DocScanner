@@ -8,6 +8,7 @@ import '../../config/app_theme.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../src/rust/pipeline/recipe.dart';
 import 'camera_controller.dart';
+import 'discard_dialog.dart';
 import 'outline_layer.dart';
 
 /// What the camera screen returns; null when the user leaves without pages.
@@ -16,9 +17,9 @@ sealed class CameraResult {
 }
 
 class CameraPages extends CameraResult {
-  final List<String> paths;
+  final List<CapturedPage> pages;
 
-  const CameraPages(this.paths);
+  const CameraPages(this.pages);
 }
 
 /// The camera cannot run on this phone right now.
@@ -118,8 +119,8 @@ class _CameraScreenState extends State<CameraScreen>
   Future<void> _finish() async {
     if (_finishing) return;
     setState(() => _finishing = true);
-    final paths = await _camera.finish();
-    _leave(paths.isEmpty ? null : CameraPages(paths));
+    final pages = await _camera.finish();
+    _leave(pages.isEmpty ? null : CameraPages(pages));
   }
 
   Future<void> _confirmLeave() async {
@@ -127,24 +128,12 @@ class _CameraScreenState extends State<CameraScreen>
       _leave(null);
       return;
     }
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Buang hasil pindaian?'),
-        content: Text('${_camera.pages.length} halaman belum disimpan.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Buang'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Lanjut memindai'),
-          ),
-        ],
-      ),
+    final discard = await confirmDiscardPages(
+      context,
+      count: _camera.pages.length,
+      stayLabel: 'Lanjut memindai',
     );
-    if (discard == true) _leave(null);
+    if (discard) _leave(null);
   }
 
   void _focus(TapUpDetails tap, Size area) {

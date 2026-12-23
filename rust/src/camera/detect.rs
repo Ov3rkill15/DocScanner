@@ -20,18 +20,35 @@ pub fn detect_quad_near(
     stride: u32,
     expected: Option<&Quad>,
 ) -> Option<Quad> {
+    detect_page(luma, width, height, stride, expected).map(|page| page.quad)
+}
+
+pub struct DetectedPage {
+    pub quad: Quad,
+    /// Share of the least visible side that has an edge under it, 0.0..=1.0.
+    pub weakest_side: f32,
+}
+
+pub fn detect_page(
+    luma: &[u8],
+    width: u32,
+    height: u32,
+    stride: u32,
+    expected: Option<&Quad>,
+) -> Option<DetectedPage> {
     let (w, h, stride) = (width as usize, height as usize, stride as usize);
     if w < 64 || h < 64 || stride < w || luma.len() < stride * (h - 1) + w {
         return None;
     }
     let expected =
         expected.map(|q| [0, 1, 2, 3].map(|i| (q[i].x * w as f32, q[i].y * h as f32)));
-    let corners = super::outline::find_outline(luma, w, h, stride, expected)?;
-    let quad = order_corners(corners.map(|(x, y)| Point2D {
+    let found = super::outline::find_outline(luma, w, h, stride, expected)?;
+    let quad = order_corners(found.corners.map(|(x, y)| Point2D {
         x: (x / w as f32).clamp(0.0, 1.0),
         y: (y / h as f32).clamp(0.0, 1.0),
     }));
-    (is_convex(&quad) && area(&quad) >= MIN_AREA).then_some(quad)
+    (is_convex(&quad) && area(&quad) >= MIN_AREA)
+        .then_some(DetectedPage { quad, weakest_side: found.weakest_side })
 }
 
 /// Turns a point from sensor space into upright space, `degrees` clockwise.

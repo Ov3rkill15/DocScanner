@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:coba_aplikasi_flutter/features/camera/scan_pages.dart';
 import 'package:coba_aplikasi_flutter/models/app_settings.dart';
@@ -73,7 +74,12 @@ class _FakeRust implements RustLibApi {
   @override
   Future<void> crateApiCameraApiCameraStop() async => stops++;
 
-  void send(CameraEventKind kind, {String? path, List<Point2D> quad = const []}) {
+  void send(
+    CameraEventKind kind, {
+    String? path,
+    List<Point2D> quad = const [],
+    bool doubtful = false,
+  }) {
     events.add(
       CameraEvent(
         kind: kind,
@@ -82,13 +88,37 @@ class _FakeRust implements RustLibApi {
         framesPerSecond: 30,
         analysisMs: 8,
         path: path,
+        doubtful: doubtful,
       ),
     );
   }
 
   @override
+  Future<(int, int)> crateApiImagingApiGetImageDimensions({
+    required String path,
+  }) async =>
+      (1200, 1600);
+
+  @override
+  Future<Uint8List> crateApiImagingApiRenderPagePreview({
+    required PageEditRecipe recipe,
+    required int maxDimension,
+    required int jpegQuality,
+  }) async {
+    previews.add(recipe);
+    return _pixel;
+  }
+
+  final List<PageEditRecipe> previews = [];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+/// A 1x1 PNG.
+final _pixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
 
 const _corners = [
   Point2D(x: 0.1, y: 0.1),
@@ -170,10 +200,13 @@ void main() {
     rust.send(CameraEventKind.pageReady, path: 'taken.jpg', quad: _corners);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
+    expect(find.text('Periksa halaman'), findsOneWidget);
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
     expect(pages(), ['taken.jpg']);
     expect(rust.stops, 1);
     expect(channel.previewClosed, isTrue);
-    expect(ScanOutlines.of('taken.jpg')!.toList(), _corners);
+    expect(ScanOutlines.of('taken.jpg')!.corners.toList(), _corners);
     expect(channel.googleScans, 0);
   });
 
@@ -189,6 +222,66 @@ void main() {
     await tester.tap(find.byTooltip('Tutup'));
     await tester.pumpAndSettle();
     expect(find.text('Buang hasil pindaian?'), findsOneWidget);
+    await tester.tap(find.text('Buang'));
+    await tester.pumpAndSettle();
+    expect(pages(), isEmpty);
+  });
+
+  testWidgets('a doubtful page is marked and its outline can be set by hand',
+      (tester) async {
+    SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
+    final channel = _FakeChannel()..permission = true;
+    final pages = await startScan(tester, channel);
+    rust
+      ..send(CameraEventKind.shotStarted)
+      ..send(CameraEventKind.pageReady, path: 'good.jpg', quad: _corners)
+      ..send(CameraEventKind.shotStarted)
+      ..send(CameraEventKind.pageReady, path: 'unsure.jpg', doubtful: true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Selesai'));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('1 halaman perlu dicek'), findsOneWidget);
+    await tester.tap(find.text('2. Cek tepinya'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Putar 90 derajat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Terapkan'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('perlu dicek'), findsNothing);
+    expect(find.text('2. Cek tepinya'), findsNothing);
+    expect(rust.previews.last.cropQuad, isNotNull);
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(pages(), ['good.jpg', 'unsure.jpg']);
+    final recipe = PageEditRecipeExt.defaultsForSource('unsure.jpg');
+    expect(recipe.cropQuad, isNotNull);
+    expect(recipe.rotationQuarters, 1);
+  });
+
+  testWidgets('leaving the review asks before discarding', (tester) async {
+    SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
+    final channel = _FakeChannel()..permission = true;
+    final pages = await startScan(tester, channel);
+    rust
+      ..send(CameraEventKind.shotStarted)
+      ..send(CameraEventKind.pageReady, path: 'page.jpg', quad: _corners);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Selesai'));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Tutup'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kembali'));
+    await tester.pumpAndSettle();
+    expect(find.text('Periksa halaman'), findsOneWidget);
+    expect(pages(), isNull);
+
+    await tester.tap(find.byTooltip('Tutup'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Buang'));
     await tester.pumpAndSettle();
     expect(pages(), isEmpty);
