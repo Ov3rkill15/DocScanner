@@ -5,87 +5,308 @@
 
 use super::detect::Quad;
 
+/// Cells along each side of the straightened page.
 const SIDE: usize = 112;
+/// Camera pixels taken for one cell, in each direction, so thin lines are not skipped.
+const SAMPLES: usize = 4;
 /// The rim of the page is left out: the outline is never exact, and fingers rest there.
 const RIM: f32 = 0.04;
-/// Paper brightness is taken from the brightest place this many cells around.
-const PAPER_REACH: usize = 8;
-/// How far the same print may lie from its old place, in cells. The outline is never exact.
-const PLACE_REACH: usize = 2;
-/// How much darker than anything near it on the other picture a cell must be, in percent of
-/// the paper's brightness.
-const CLEAR_DIFFERENCE: i16 = 7;
+/// Dark places up to twice this many cells wide are print. Wider ones are shadows, whose edges
+/// would otherwise look like new writing.
+const PRINT_REACH: usize = 4;
+/// Value of a cell for each percent it is darker than the paper.
+const STEP: u32 = 4;
 
-/// Coarse picture of a page: how dark each cell is compared with the paper around it.
+/// For [`PageLook::movement`]: how far print may lie from its old place, and how much a cell must
+/// differ from everything near it.
+const PLACE_REACH: usize = 2;
+const CLEAR_DIFFERENCE: u8 = 28;
+
+/// Blocks of print looked up on the other page to lay the pages on top of each other, and how
+/// far that looks. A folded corner or a finger on the edge moves the outline by several percent.
+const LARGE_BLOCK: usize = 22;
+const SEARCH: i32 = 8;
+/// Blocks compared once the pages lie on top of each other.
+const SMALL_BLOCK: usize = 12;
+const LEFTOVER: i32 = 1;
+/// Variance below which a block is blank paper.
+const BLANK: f32 = 6.0;
+/// Correlation from which two blocks hold the same print.
+const SAME_PRINT: f32 = 0.5;
+/// Large blocks both pages must share before one can be laid on the other.
+const MIN_SHARED: usize = 8;
+/// Pages with fewer blocks of print than this are judged as if they had this many, so a speck on
+/// an empty page is not a new page.
+const MIN_PRINT: usize = 40;
+
+/// Side of the squares, in cells, whose brightness shows a hand or a shadow coming in, and how
+/// much it must change, in percent of the whole page.
+const SQUARE: usize = 4;
+const CLEAR_SHADE: u8 = 12;
+
+/// Coarse picture of a page.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub struct PageLook(Vec<u8>);
+pub struct PageLook {
+    /// How much darker each cell is than the paper around it.
+    print: Vec<u8>,
+    /// Brightness of each square, in percent of the brightness of the page.
+    shade: Vec<u8>,
+}
 
 impl PageLook {
     /// `quad` is in the coordinates of this picture, 0.0..=1.0.
     pub fn new(luma: &[u8], width: usize, height: usize, stride: usize, quad: &Quad) -> Self {
         let map = Straightened::new(quad);
-        // Two samples per cell in each direction, so thin lines are not skipped.
-        let at = |i: usize| RIM + (1.0 - 2.0 * RIM) * (i as f32 + 0.5) / (2 * SIDE) as f32;
-        let mut sums = vec![0u16; SIDE * SIDE];
-        for sy in 0..2 * SIDE {
-            let row = &mut sums[sy / 2 * SIDE..][..SIDE];
-            for sx in 0..2 * SIDE {
-                let (x, y) = map.point(at(sx), at(sy));
-                let px = ((x * width as f32) as usize).min(width - 1);
-                let py = ((y * height as f32) as usize).min(height - 1);
-                row[sx / 2] += u16::from(luma[py * stride + px]);
+        // Where the corners of the cells lie in the picture, in pixels.
+        let at = |i: usize| RIM + (1.0 - 2.0 * RIM) * i as f32 / SIDE as f32;
+        let corners: Vec<(f32, f32)> = (0..=SIDE)
+            .flat_map(|y| (0..=SIDE).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let (x, y) = map.point(at(x), at(y));
+                (x * (width - 1) as f32, y * (height - 1) as f32)
+            })
+            .collect();
+        let part = |i: usize| (i as f32 + 0.5) / SAMPLES as f32;
+        let mut cells = Vec::with_capacity(SIDE * SIDE);
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let start = corners[y * (SIDE + 1) + x];
+                let right = corners[y * (SIDE + 1) + x + 1];
+                let below = corners[(y + 1) * (SIDE + 1) + x];
+                let (ax, ay) = (right.0 - start.0, right.1 - start.1);
+                let (bx, by) = (below.0 - start.0, below.1 - start.1);
+                let mut sum = 0u16;
+                for v in (0..SAMPLES).map(part) {
+                    for u in (0..SAMPLES).map(part) {
+                        let px = (start.0 + ax * u + bx * v).max(0.0) as usize;
+                        let py = (start.1 + ay * u + by * v).max(0.0) as usize;
+                        sum += u16::from(luma[py.min(height - 1) * stride + px.min(width - 1)]);
+                    }
+                }
+                cells.push(sum);
             }
         }
-        let cells: Vec<u8> = sums.iter().map(|&sum| (sum / 4) as u8).collect();
+        let shade = shade(&cells);
         // Twice, so a page seen from further away does not look different.
         let cells = soften(&soften(&cells));
-        let paper = spread(&cells, PAPER_REACH, u8::max);
-        Self(
-            cells
-                .iter()
-                .zip(paper)
-                .map(|(&v, p)| (u32::from(v) * 100 / u32::from(p.max(1))) as u8)
-                .collect(),
-        )
+        let paper = spread(&spread(&cells, PRINT_REACH, u16::max), PRINT_REACH, u16::min);
+        let darkness = |(&cell, &paper): (&u16, &u16)| {
+            let missing = u32::from(paper.saturating_sub(cell));
+            (missing * 100 * STEP / u32::from(paper.max(1))).min(255) as u8
+        };
+        Self { print: cells.iter().zip(&paper).map(darkness).collect(), shade }
     }
 
-    /// Share of the page that looks different, 0.0..=1.0. A cell counts only when nothing next
-    /// to it on the other picture looks the same, so a slightly different outline is no change.
-    pub fn change(&self, other: &Self) -> f32 {
-        let count = |a: &Self, b: &Self| {
-            let low = spread(&b.0, PLACE_REACH, u8::min);
-            let high = spread(&b.0, PLACE_REACH, u8::max);
-            a.0.iter()
+    /// Share of cells that changed place or brightness since a moment ago, 0.0..=1.0. Quick, but
+    /// it cannot tell a moved outline from other print.
+    pub fn movement(&self, other: &Self) -> f32 {
+        let count = |a: &[u8], b: &[u8]| {
+            let low = spread(b, PLACE_REACH, u8::min);
+            let high = spread(b, PLACE_REACH, u8::max);
+            a.iter()
                 .zip(low.iter().zip(&high))
                 .filter(|&(&v, (&low, &high))| {
-                    i16::from(low) - i16::from(v) > CLEAR_DIFFERENCE
-                        || i16::from(v) - i16::from(high) > CLEAR_DIFFERENCE
+                    low.saturating_sub(v).max(v.saturating_sub(high)) > CLEAR_DIFFERENCE
                 })
                 .count()
         };
-        (count(self, other) + count(other, self)) as f32 / self.0.len() as f32
+        let print = count(&self.print, &other.print) + count(&other.print, &self.print);
+        let shade = self.shade.iter().zip(&other.shade);
+        let shaded = shade.filter(|(a, b)| a.abs_diff(**b) > CLEAR_SHADE).count();
+        (print as f32 / self.print.len() as f32).max(shaded as f32 / self.shade.len() as f32)
+    }
+
+    /// Share of the print that is not found on the other page, 0.0..=1.0. Light, shadows and an
+    /// outline that is a little off do not count.
+    pub fn difference(&self, other: &Self) -> f32 {
+        let other = match Shift::between(self, other) {
+            Some(shift) => &other.moved_print(&shift),
+            // Hardly any print in common.
+            None => &other.print,
+        };
+        let (mut print, mut missing) = (0, 0);
+        for (a, b) in [(&self.print, other), (other, &self.print)] {
+            for (left, top) in blocks(SMALL_BLOCK) {
+                let Some((likeness, _)) = find_block::<SMALL_BLOCK>(a, b, left, top, LEFTOVER)
+                else {
+                    continue;
+                };
+                print += 1;
+                missing += usize::from(likeness < SAME_PRINT);
+            }
+        }
+        missing as f32 / print.max(MIN_PRINT) as f32
+    }
+
+    /// The print with every cell taken from where `shift` says it lies.
+    fn moved_print(&self, shift: &Shift) -> Vec<u8> {
+        let place = |v: f32| v.round().clamp(0.0, (SIDE - 1) as f32) as usize;
+        let mut cells = Vec::with_capacity(self.print.len());
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let (dx, dy) = shift.apply(&terms(x as f32, y as f32));
+                cells.push(self.print[place(y as f32 + dy) * SIDE + place(x as f32 + dx)]);
+            }
+        }
+        cells
     }
 }
 
+fn row<const N: usize>(print: &[u8], x: usize, y: usize) -> &[u8; N] {
+    print[y * SIDE + x..][..N].try_into().unwrap()
+}
+
+/// Brightness of every square compared with the whole page, so a change of exposure is none.
+fn shade(cells: &[u16]) -> Vec<u8> {
+    let total: u64 = cells.iter().map(|&v| u64::from(v)).sum();
+    let squares = SIDE / SQUARE;
+    let square = |i: usize| -> u64 {
+        let (left, top) = (i % squares * SQUARE, i / squares * SQUARE);
+        let rows = (top..top + SQUARE).map(|y| &cells[y * SIDE + left..][..SQUARE]);
+        rows.flatten().map(|&v| u64::from(v)).sum()
+    };
+    (0..squares * squares)
+        .map(|i| (square(i) * (squares * squares) as u64 * 100 / total.max(1)).min(255) as u8)
+        .collect()
+}
+
+/// Top left corners of half overlapping blocks that cover the page.
+fn blocks(size: usize) -> impl Iterator<Item = (usize, usize)> {
+    let starts = move || (0..=SIDE - size).step_by(size / 2);
+    starts().flat_map(move |top| starts().map(move |left| (left, top)))
+}
+
+/// The place within `reach` cells where the other page is most like this block, and how alike
+/// they are (-1.0..=1.0). None for blank paper.
+fn find_block<const N: usize>(
+    page: &[u8],
+    other: &[u8],
+    left: usize,
+    top: usize,
+    reach: i32,
+) -> Option<(f32, [f32; 2])> {
+    let block: [[u8; N]; N] = std::array::from_fn(|i| *row(page, left, top + i));
+    let count = (N * N) as f32;
+    let (sum, squares) = block.iter().flatten().fold((0u32, 0u32), |(sum, squares), &v| {
+        (sum + u32::from(v), squares + u32::from(v) * u32::from(v))
+    });
+    let mean = sum as f32 / count;
+    let variance = squares as f32 / count - mean * mean;
+    if variance < BLANK {
+        return None;
+    }
+    let places = |start: usize| {
+        let last = (SIDE - N) as i32;
+        (start as i32 - reach).max(0)..=(start as i32 + reach).min(last)
+    };
+    let mut best = (f32::MIN, [0.0; 2]);
+    for y in places(top) {
+        for x in places(left) {
+            let (mut sum, mut squares, mut both) = (0u32, 0u32, 0u32);
+            for (i, line) in block.iter().enumerate() {
+                for (&a, &b) in line.iter().zip(row::<N>(other, x as usize, y as usize + i)) {
+                    let (a, b) = (u16::from(a), u16::from(b));
+                    sum += u32::from(b);
+                    squares += u32::from(b * b);
+                    both += u32::from(a * b);
+                }
+            }
+            let other_mean = sum as f32 / count;
+            let other_variance = squares as f32 / count - other_mean * other_mean;
+            let shared = both as f32 / count - mean * other_mean;
+            // Almost blank paper is like nothing, however its noise happens to lie.
+            let likeness = shared / (variance * other_variance.max(BLANK / 4.0)).sqrt();
+            if likeness > best.0 {
+                best = (likeness, [(x - left as i32) as f32, (y - top as i32) as f32]);
+            }
+        }
+    }
+    Some(best)
+}
+
+/// How far the print of one page lies from the same print on another, at every place. It varies
+/// evenly between the corners, as it does when one corner of the outline is off.
+struct Shift([[f32; 2]; 4]);
+
+impl Shift {
+    /// None when the pages have too little in common to tell.
+    fn between(page: &PageLook, other: &PageLook) -> Option<Self> {
+        let mut found: Vec<([f32; 4], [f32; 2])> = blocks(LARGE_BLOCK)
+            .filter_map(|(left, top)| {
+                let (likeness, moved) =
+                    find_block::<LARGE_BLOCK>(&page.print, &other.print, left, top, SEARCH)?;
+                let middle = |start: usize| start as f32 + LARGE_BLOCK as f32 / 2.0;
+                (likeness > SAME_PRINT).then(|| (terms(middle(left), middle(top)), moved))
+            })
+            .collect();
+        // Blocks with other writing match just anywhere, so the odd ones out are dropped.
+        for allowed in [4.0, 2.0] {
+            let shift = Self::fit(&found)?;
+            found.retain(|(terms, moved)| {
+                let (dx, dy) = shift.apply(terms);
+                (dx - moved[0]).abs().max((dy - moved[1]).abs()) <= allowed
+            });
+        }
+        Self::fit(&found)
+    }
+
+    /// Least squares over all blocks.
+    fn fit(found: &[([f32; 4], [f32; 2])]) -> Option<Self> {
+        if found.len() < MIN_SHARED {
+            return None;
+        }
+        let mut m = [[0f32; 6]; 4];
+        for (terms, moved) in found {
+            for (row, a) in m.iter_mut().zip(terms) {
+                for (cell, b) in row.iter_mut().zip(terms.iter().chain(moved)) {
+                    *cell += a * b;
+                }
+            }
+        }
+        for i in 0..4 {
+            // Keeps the answer calm when all print lies on one part of the page.
+            m[i][i] += 0.1;
+            let pivot = m[i];
+            for (j, row) in m.iter_mut().enumerate() {
+                if j != i {
+                    let share = row[i] / pivot[i];
+                    row.iter_mut().zip(pivot).for_each(|(cell, p)| *cell -= share * p);
+                }
+            }
+        }
+        Some(Self(std::array::from_fn(|i| [m[i][4] / m[i][i], m[i][5] / m[i][i]])))
+    }
+
+    fn apply(&self, terms: &[f32; 4]) -> (f32, f32) {
+        let sum = |axis: usize| terms.iter().zip(&self.0).map(|(t, c)| t * c[axis]).sum();
+        (sum(0), sum(1))
+    }
+}
+
+fn terms(x: f32, y: f32) -> [f32; 4] {
+    let (x, y) = (2.0 * x / SIDE as f32 - 1.0, 2.0 * y / SIDE as f32 - 1.0);
+    [1.0, x, y, x * y]
+}
+
 /// Averages 3 x 3 cells, which hides camera noise and where exactly a line meets the grid.
-fn soften(cells: &[u8]) -> Vec<u8> {
+fn soften(cells: &[u16]) -> Vec<u16> {
     let near = |i: usize| [i.saturating_sub(1), i, (i + 1).min(SIDE - 1)];
-    let mut across = vec![0u16; cells.len()];
+    let mut across = vec![0u32; cells.len()];
     for (out, row) in across.chunks_exact_mut(SIDE).zip(cells.chunks_exact(SIDE)) {
         for (x, o) in out.iter_mut().enumerate() {
-            *o = near(x).iter().map(|&i| u16::from(row[i])).sum();
+            *o = near(x).iter().map(|&i| u32::from(row[i])).sum();
         }
     }
     let mut out = Vec::with_capacity(cells.len());
     for y in 0..SIDE {
         let [a, b, c] = near(y).map(|i| &across[i * SIDE..][..SIDE]);
-        out.extend(a.iter().zip(b).zip(c).map(|((a, b), c)| ((a + b + c) / 9) as u8));
+        out.extend(a.iter().zip(b).zip(c).map(|((a, b), c)| ((a + b + c) / 9) as u16));
     }
     out
 }
 
 /// The lowest or highest value within `reach` cells of every cell.
-fn spread(cells: &[u8], reach: usize, pick: impl Fn(u8, u8) -> u8) -> Vec<u8> {
+fn spread<T: Copy>(cells: &[T], reach: usize, pick: impl Fn(T, T) -> T) -> Vec<T> {
     let mut across = cells.to_vec();
     for (out, row) in across.chunks_exact_mut(SIDE).zip(cells.chunks_exact(SIDE)) {
         for d in 1..=reach {
@@ -209,7 +430,7 @@ pub(crate) mod sample {
 #[cfg(test)]
 mod tests {
     use super::sample::*;
-    use crate::camera::tracker::SAME_PAGE;
+    use crate::camera::tracker::{SAME_PAGE, SAME_VIEW};
     use crate::pipeline::recipe::Point2D;
 
     #[test]
@@ -217,7 +438,7 @@ mod tests {
         let sheet = form(1);
         let first = look(&sheet, &corners(45.0, 40.0, 380.0));
         for (x, y, width) in [(50.0, 43.0, 380.0), (20.0, 60.0, 360.0), (90.0, 90.0, 330.0)] {
-            let change = first.change(&look(&sheet, &corners(x, y, width)));
+            let change = first.difference(&look(&sheet, &corners(x, y, width)));
             assert!(change <= SAME_PAGE, "{change} at {x}, {y}");
         }
     }
@@ -229,7 +450,46 @@ mod tests {
         let picture = view(&sheet, 60, &quad);
         let off = quad.clone().map(|p| Point2D { x: p.x + 0.004, y: p.y - 0.004 });
         let seen = |quad| super::PageLook::new(picture.as_raw(), 480, 640, 480, quad);
-        assert!(seen(&quad).change(&seen(&off)) <= SAME_PAGE);
+        assert!(seen(&quad).difference(&seen(&off)) <= SAME_PAGE);
+    }
+
+    #[test]
+    fn an_outline_pulled_off_by_a_folded_corner_is_no_change() {
+        let quad = corners(45.0, 40.0, 380.0);
+        let picture = view(&form(1), 60, &quad);
+        let seen =
+            |quad: &super::Quad| super::PageLook::new(picture.as_raw(), 480, 640, 480, quad);
+        for corner in 0..4 {
+            let mut off = quad.clone();
+            off[corner].x += if corner == 0 || corner == 3 { 0.04 } else { -0.04 };
+            off[corner].y += if corner < 2 { 0.04 } else { -0.04 };
+            let difference = seen(&quad).difference(&seen(&off));
+            assert!(difference <= SAME_PAGE, "{difference} at corner {corner}");
+        }
+    }
+
+    #[test]
+    fn a_shadow_moves_but_is_no_other_page() {
+        let quad = corners(45.0, 40.0, 380.0);
+        let mut picture = view(&form(1), 60, &quad);
+        let bare = super::PageLook::new(picture.as_raw(), 480, 640, 480, &quad);
+        for (x, y, p) in picture.enumerate_pixels_mut() {
+            if x < 200 && y < 330 {
+                p.0[0] = (f32::from(p.0[0]) * 0.7) as u8;
+            }
+        }
+        let shaded = super::PageLook::new(picture.as_raw(), 480, 640, 480, &quad);
+        assert!(bare.movement(&shaded) > SAME_VIEW);
+        assert!(bare.difference(&shaded) <= SAME_PAGE);
+    }
+
+    #[test]
+    fn an_empty_page_differs_from_a_written_one_only() {
+        let quad = corners(45.0, 40.0, 380.0);
+        let blank = image::GrayImage::from_pixel(600, 848, image::Luma([238]));
+        let empty = look(&blank, &quad);
+        assert_eq!(empty.difference(&look(&blank, &corners(60.0, 50.0, 360.0))), 0.0);
+        assert!(empty.difference(&look(&form(1), &quad)) > 0.9);
     }
 
     #[test]
@@ -241,13 +501,13 @@ mod tests {
             p.0[0] = (f32::from(p.0[0]) * (0.6 + 0.3 * x as f32 / 480.0)) as u8;
         }
         let dim = super::PageLook::new(picture.as_raw(), 480, 640, 480, &quad);
-        assert!(bright.change(&dim) <= SAME_PAGE);
+        assert!(bright.difference(&dim) <= SAME_PAGE);
     }
 
     #[test]
     fn the_same_form_filled_in_by_someone_else_is_another_page() {
         let quad = corners(45.0, 40.0, 380.0);
-        let change = look(&form(1), &quad).change(&look(&form(2), &quad));
+        let change = look(&form(1), &quad).difference(&look(&form(2), &quad));
         assert!(change > SAME_PAGE, "{change}");
     }
 }

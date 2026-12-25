@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../config/app_theme.dart';
 
 /// A 2-column reorderable grid of images with drag-and-drop + selection support.
@@ -73,6 +74,7 @@ class _ReorderableImageGridState extends State<ReorderableImageGrid> {
     return DragTarget<int>(
       onWillAcceptWithDetails: (details) {
         if (details.data != index) {
+          HapticFeedback.selectionClick();
           setState(() => _hoverIndex = index);
           return true;
         }
@@ -84,6 +86,7 @@ class _ReorderableImageGridState extends State<ReorderableImageGrid> {
         });
       },
       onAcceptWithDetails: (details) {
+        HapticFeedback.lightImpact();
         setState(() => _hoverIndex = null);
         widget.onReorder(details.data, index);
       },
@@ -120,7 +123,8 @@ class _ReorderableImageGridState extends State<ReorderableImageGrid> {
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     child: SizedBox(
                       width: (MediaQuery.of(context).size.width - 34) / 2,
-                      height: (MediaQuery.of(context).size.width - 34) / 2 / 0.75,
+                      height:
+                          (MediaQuery.of(context).size.width - 34) / 2 / 0.75,
                       child: _GridImageTile(
                         imagePath: imagePath,
                         pageNumber: index + 1,
@@ -131,7 +135,10 @@ class _ReorderableImageGridState extends State<ReorderableImageGrid> {
                       ),
                     ),
                   ),
-                  onDragStarted: () => setState(() => _dragIndex = index),
+                  onDragStarted: () {
+                    HapticFeedback.mediumImpact();
+                    setState(() => _dragIndex = index);
+                  },
                   onDragEnd: (_) => setState(() {
                     _dragIndex = null;
                     _hoverIndex = null;
@@ -180,7 +187,11 @@ class _GridImageTile extends StatelessWidget {
               : isSelected
                   ? AppColors.secondary
                   : AppColors.dividerDark,
-          width: isChecked ? 3 : isSelected ? 2.5 : 1,
+          width: isChecked
+              ? 3
+              : isSelected
+                  ? 2.5
+                  : 1,
         ),
         boxShadow: isDragging
             ? [
@@ -238,8 +249,7 @@ class _GridImageTile extends StatelessWidget {
               bottom: 6,
               left: 8,
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.8),
                   borderRadius: BorderRadius.circular(AppRadius.xs),

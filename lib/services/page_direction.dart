@@ -26,7 +26,7 @@ class PageDirection {
   static final List<(String, ScanCrop)> _waiting = [];
   static Future<void>? _reading;
 
-  /// Paths of pages that were just turned; [ScanSession] has their new direction and picture.
+  /// Paths of pages whose direction or picture just changed; [ScanSession] has the new ones.
   static Stream<String> get turned => _turned.stream;
 
   /// Done once every page checked so far has its direction.
@@ -38,6 +38,33 @@ class PageDirection {
     _waiting.add((path, scanned));
     _reading ??= _readWaiting();
   }
+
+  /// Turns a page a quarter to the right because the user asked for it.
+  static Future<void> turn(String path) async {
+    final known = ScanSession.cropOf(path);
+    ScanSession.remember(
+      path,
+      corners: known?.corners ?? const [],
+      quarterTurns: (known?.quarterTurns ?? 0) + 1,
+      thumbnail: ScanSession.thumbnailOf(path),
+    );
+    final turned = ScanSession.cropOf(path);
+    _turned.add(path);
+    try {
+      final thumbnail =
+          await _render(PageEditRecipeExt.defaultsForSource(path));
+      // Turned again or dropped while the picture was made.
+      if (ScanSession.cropOf(path) != turned) return;
+      ScanSession.setThumbnail(path, thumbnail);
+      _turned.add(path);
+    } catch (e) {
+      // The page itself is turned; only its small picture is old.
+      debugPrint('PageDirection: $e');
+    }
+  }
+
+  static Future<Uint8List> _render(PageEditRecipe page) =>
+      _imaging.renderPagePreview(page, maxDimension: 480, jpegQuality: 80);
 
   static Future<void> _readWaiting() async {
     while (_waiting.isNotEmpty) {
@@ -57,11 +84,7 @@ class PageDirection {
       final upright = PageEditRecipeExt.defaultsForSource(
         path,
       ).copyWith(rotationQuarters: (before.quarterTurns + turns) % 4);
-      final thumbnail = await _imaging.renderPagePreview(
-        upright,
-        maxDimension: 480,
-        jpegQuality: 80,
-      );
+      final thumbnail = await _render(upright);
       if (ScanSession.cropOf(path) != before) return;
       ScanSession.remember(
         path,

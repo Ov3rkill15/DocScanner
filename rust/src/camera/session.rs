@@ -608,7 +608,7 @@ fn process_photos(
             event.doubtful = still.doubtful;
             event.blurry = still.blurry;
             event.repeated = match (&previous, &still.look) {
-                (Some(before), Some(now)) => before.change(now) <= SAME_PAGE,
+                (Some(before), Some(now)) => before.difference(now) <= SAME_PAGE,
                 _ => false,
             };
             previous = still.look;

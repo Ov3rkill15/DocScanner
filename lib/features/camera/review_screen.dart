@@ -14,6 +14,7 @@ import 'camera_screen.dart';
 import 'captured_page.dart';
 import 'discard_dialog.dart';
 import 'page_viewer_screen.dart';
+import 'sortable_grid.dart';
 
 enum _PageAction { outline, turn, retake, remove }
 
@@ -82,8 +83,12 @@ class _ReviewScreenState extends State<ReviewScreen> {
   void _showSavedThumbnail(String path) {
     final thumbnail = ScanSession.thumbnailOf(path);
     final index = _pages.indexWhere((page) => page.path == path);
-    if (index < 0 || thumbnail == null) return;
-    _update(() => _pages[index] = _pages[index].withThumbnail(thumbnail));
+    if (index < 0) return;
+    _update(() {
+      if (thumbnail != null) {
+        _pages[index] = _pages[index].withThumbnail(thumbnail);
+      }
+    });
   }
 
   Future<void> _addMissingThumbnails() async {
@@ -133,17 +138,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     await _refreshThumbnail(page.path);
   }
 
-  Future<void> _turn(CapturedPage page) async {
-    final known = ScanSession.cropOf(page.path);
-    ScanSession.remember(
-      page.path,
-      corners: known?.corners ?? const [],
-      quarterTurns: (known?.quarterTurns ?? 0) + 1,
-      thumbnail: page.thumbnail,
-    );
-    _update(() {});
-    await _refreshThumbnail(page.path);
-  }
+  Future<void> _turn(CapturedPage page) => PageDirection.turn(page.path);
 
   Future<void> _turnAll() async {
     for (final page in List.of(_pages)) {
@@ -151,6 +146,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
       if (!mounted) return;
     }
   }
+
+  void _move(int from, int to) =>
+      _update(() => _pages.insert(to, _pages.removeAt(from)));
 
   Future<void> _open(CapturedPage page) {
     return Navigator.of(context).push<void>(
@@ -374,7 +372,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                     const SizedBox(height: 4),
                     Text(
                       marked == 0
-                          ? 'Ketuk halaman untuk melihatnya lebih besar.'
+                          ? 'Ketuk untuk melihat, tahan untuk memindahkan.'
                           : '$marked halaman perlu dicek lagi.',
                       style: AppTheme.jakarta(fontSize: 14, color: pal.body),
                     ),
@@ -382,15 +380,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 ),
               ),
               Expanded(
-                child: GridView.builder(
+                child: SortableGrid(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 220,
-                    mainAxisSpacing: 16,
-                    crossAxisSpacing: 16,
-                    childAspectRatio: 0.7,
-                  ),
+                  maxItemWidth: 220,
+                  spacing: 16,
+                  childAspectRatio: 0.7,
                   itemCount: _pages.length,
+                  keyOf: (index) => _pages[index].path,
+                  onMove: _move,
                   itemBuilder: (_, index) => _PageTile(
                     number: index + 1,
                     page: _pages[index],

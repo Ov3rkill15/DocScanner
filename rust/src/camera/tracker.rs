@@ -26,14 +26,19 @@ const REST_MS: u64 = 250;
 /// ...and stays exactly where it is until the page is this far away.
 const WAKE_SHIFT: f32 = 0.007;
 
-/// Share of the page that may look different while it is still the same page (`PageLook`).
-pub const SAME_PAGE: f32 = 0.0045;
+/// Share of the print that may be missing while it is still the same page (`PageLook`). On a photo
+/// of one exam sheet taken twice, with a hand's shadow on it, this was 0.07; other handwriting on
+/// that sheet gave 0.19 and more.
+pub const SAME_PAGE: f32 = 0.09;
+/// The same when no page was seen leaving, so another one is less likely.
+const SAME_UNTOUCHED: f32 = 0.15;
+/// This many frames in a row must show another page.
+const OTHER_FRAMES: u32 = 3;
+/// A page found to be the same is looked at again after this time.
+const RECHECK_MS: u64 = 1000;
 /// A view that differs by less than this has not moved.
-const SAME_VIEW: f32 = 0.01;
+pub const SAME_VIEW: f32 = 0.01;
 const SETTLE_MS: u64 = 300;
-/// This much of the page changes when a page is put down or taken off a pile, or a hand reaches
-/// over it.
-const PAGE_SWAPPED: f32 = 0.10;
 /// An outline that appears within this time after a photo belongs to the photographed page.
 const OUTLINE_LATE_MS: u64 = 1500;
 
@@ -165,11 +170,20 @@ enum LastShot {
 #[derive(Default)]
 pub struct AutoShutter {
     last_shot: Option<LastShot>,
-    /// Something happened since the last photo that can mean another page was put down.
-    swapped: bool,
+    /// No page was in view for a while since the last photo.
+    removed: bool,
     missing: u32,
-    /// The view that has not changed since the given time: no hand and no page is moving.
-    settled: Option<(PageLook, u64)>,
+    settled: Option<Settled>,
+}
+
+/// A view that has not changed since the given time: no hand and no page is moving.
+struct Settled {
+    view: PageLook,
+    since: u64,
+    /// Frames in a row that showed another page than the last photo.
+    other_frames: u32,
+    /// The page was found to be the same, so it is left alone until then.
+    same_until: u64,
 }
 
 impl AutoShutter {
@@ -177,33 +191,41 @@ impl AutoShutter {
     pub fn should_fire(&mut self, look: Option<&PageLook>, steadiness: f32, now_ms: u64) -> bool {
         let Some(look) = look else {
             self.missing += 1;
-            self.swapped |= self.missing >= REMOVED_AFTER;
+            self.removed |= self.missing >= REMOVED_AFTER;
             self.settled = None;
             return false;
         };
         self.missing = 0;
 
-        let since = match &self.settled {
-            Some((view, since)) if view.change(look) <= SAME_VIEW => *since,
-            _ => {
-                self.settled = Some((look.clone(), now_ms));
-                now_ms
-            }
-        };
-        let quiet = steadiness >= 1.0 && now_ms.saturating_sub(since) >= SETTLE_MS;
+        if !matches!(&self.settled, Some(s) if s.view.movement(look) <= SAME_VIEW) {
+            let (view, since) = (look.clone(), now_ms);
+            self.settled = Some(Settled { view, since, other_frames: 0, same_until: 0 });
+        }
+        let Some(settled) = &mut self.settled else { return false };
+        let quiet = steadiness >= 1.0 && now_ms.saturating_sub(settled.since) >= SETTLE_MS;
 
         match &self.last_shot {
             None => quiet,
             Some(LastShot::Page(last)) => {
-                let change = last.change(look);
-                self.swapped |= change > PAGE_SWAPPED;
-                quiet && self.swapped && change > SAME_PAGE
+                if !quiet || now_ms < settled.same_until {
+                    return false;
+                }
+                if settled.other_frames < OTHER_FRAMES {
+                    let allowed = if self.removed { SAME_PAGE } else { SAME_UNTOUCHED };
+                    if last.difference(look) > allowed {
+                        settled.other_frames += 1;
+                    } else {
+                        settled.other_frames = 0;
+                        settled.same_until = now_ms + RECHECK_MS;
+                    }
+                }
+                settled.other_frames >= OTHER_FRAMES
             }
             Some(LastShot::Unseen { at_ms }) => {
                 if now_ms.saturating_sub(*at_ms) < OUTLINE_LATE_MS {
                     // The outline came just after the photo, so this is the page on it.
                     self.last_shot = Some(LastShot::Page(look.clone()));
-                    self.swapped = false;
+                    self.removed = false;
                     return false;
                 }
                 quiet
@@ -216,8 +238,9 @@ impl AutoShutter {
             Some(look) => LastShot::Page(look),
             None => LastShot::Unseen { at_ms: now_ms },
         });
-        self.swapped = false;
+        self.removed = false;
         self.missing = 0;
+        self.settled = None;
     }
 }
 

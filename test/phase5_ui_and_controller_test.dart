@@ -16,6 +16,7 @@ import 'package:coba_aplikasi_flutter/services/ocr_service.dart';
 import 'package:coba_aplikasi_flutter/src/rust/pipeline/recipe.dart';
 import 'package:coba_aplikasi_flutter/widgets/app_logo.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
@@ -281,6 +282,51 @@ void main() {
       expect(find.text('Hapus'), findsOneWidget);
 
       _assertZeroEmojisInTree(tester);
+    });
+
+    testWidgets('a page held in the filmstrip is felt at every place', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final ctrl = EditorController.fromImagePaths(
+        ['none/1.jpg', 'none/2.jpg', 'none/3.jpg'],
+        autoRenderPreviews: false,
+      );
+      addTearDown(ctrl.dispose);
+      final moved = ctrl.pages.first.id;
+      await tester.pumpWidget(
+        MaterialApp(home: EditorScreen(controllerOverride: ctrl)),
+      );
+      await tester.pump();
+
+      final felt = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') felt.add(call.arguments);
+          return null;
+        },
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byKey(ValueKey('filmstrip_$moved'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 12; i++) {
+        await finger.moveBy(const Offset(10, 0));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await finger.up();
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(ctrl.pages.last.id, moved);
+      expect(felt, [
+        'HapticFeedbackType.mediumImpact',
+        'HapticFeedbackType.selectionClick',
+        'HapticFeedbackType.selectionClick',
+        'HapticFeedbackType.lightImpact',
+      ]);
     });
 
     testWidgets('ExportSheet shows Saran without a sparkle icon, suggests OCR filename, and disables OCR on JPG', (tester) async {

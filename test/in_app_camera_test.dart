@@ -78,6 +78,14 @@ class _FakeRust implements RustLibApi {
     return true;
   }
 
+  final List<bool> autoCaptures = [];
+
+  @override
+  Future<void> crateApiCameraApiCameraSetAutoCapture({
+    required bool enabled,
+  }) async =>
+      autoCaptures.add(enabled);
+
   @override
   Future<void> crateApiCameraApiCameraStop() async => stops++;
 
@@ -438,6 +446,87 @@ void main() {
     rust.send(CameraEventKind.frame, quad: _corners);
     await tester.pumpAndSettle();
     expect(find.textContaining('mundurkan sedikit'), findsNothing);
+  });
+
+  testWidgets('a photo opens in full while scanning, and none is taken then',
+      (tester) async {
+    SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
+    final channel = _FakeChannel()..permission = true;
+    await startScan(tester, channel);
+    for (final path in ['one.jpg', 'two.jpg']) {
+      rust
+        ..send(CameraEventKind.shotStarted)
+        ..send(CameraEventKind.pageReady, path: path, quad: _corners);
+    }
+    await tester.pumpAndSettle();
+    rust.autoCaptures.clear();
+    await tester.tap(find.bySemanticsLabel(RegExp('^2 halaman, lihat')));
+    await tester.pumpAndSettle();
+    expect(rust.autoCaptures, [false]);
+
+    await tester.tap(find.bySemanticsLabel('Lihat halaman 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Halaman 2 dari 2'), findsOneWidget);
+    expect(find.text('Atur tepi'), findsNothing);
+    await tester.tap(find.text('Putar'));
+    await tester.pumpAndSettle();
+    expect(ScanSession.cropOf('two.jpg')!.quarterTurns, 1);
+
+    await tester.tap(find.text('Hapus'));
+    await tester.pumpAndSettle();
+    expect(find.text('Halaman 1 dari 1'), findsOneWidget);
+    await tester.tap(find.text('Hapus'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Ambil foto'), findsOneWidget);
+    expect(find.text('Hapus 1'), findsNothing);
+    expect(rust.autoCaptures, [false, true]);
+  });
+
+  testWidgets('pages are dragged into another order, and every place is felt',
+      (tester) async {
+    SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
+    final channel = _FakeChannel()..permission = true;
+    final pages = await startScan(tester, channel);
+    for (final path in ['one.jpg', 'two.jpg', 'three.jpg']) {
+      rust
+        ..send(CameraEventKind.shotStarted)
+        ..send(CameraEventKind.pageReady, path: path, quad: _corners);
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Selesai'));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+
+    final felt = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') felt.add(call.arguments);
+        return null;
+      },
+    );
+    final first = tester.getCenter(find.text('1'));
+    final third = tester.getCenter(find.text('3'));
+    final finger = await tester.startGesture(first);
+    await tester.pump(const Duration(milliseconds: 400));
+    await finger.moveTo((first + third) / 2);
+    await tester.pump(const Duration(milliseconds: 50));
+    await finger.moveTo(third);
+    await tester.pump(const Duration(milliseconds: 50));
+    await finger.up();
+    await tester.pumpAndSettle();
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null);
+    expect(felt, [
+      'HapticFeedbackType.mediumImpact',
+      'HapticFeedbackType.selectionClick',
+      'HapticFeedbackType.selectionClick',
+      'HapticFeedbackType.lightImpact',
+    ]);
+
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(pages(), ['two.jpg', 'three.jpg', 'one.jpg']);
   });
 
   testWidgets('a page can be removed, brought back, taken again and added', (

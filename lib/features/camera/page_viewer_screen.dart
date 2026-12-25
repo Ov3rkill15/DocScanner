@@ -20,9 +20,11 @@ class PageViewerScreen extends StatefulWidget {
   final List<CapturedPage> Function() pages;
   final Listenable changes;
   final RustImagingService imaging;
-  final PageAction onAdjust;
+
+  /// Left out while scanning, when edges are not set yet and the camera is already open.
+  final PageAction? onAdjust;
   final PageAction onTurn;
-  final PageAction onRetake;
+  final PageAction? onRetake;
   final PageAction onRemove;
 
   const PageViewerScreen({
@@ -31,9 +33,9 @@ class PageViewerScreen extends StatefulWidget {
     required this.pages,
     required this.changes,
     required this.imaging,
-    required this.onAdjust,
+    this.onAdjust,
     required this.onTurn,
-    required this.onRetake,
+    this.onRetake,
     required this.onRemove,
   });
 
@@ -79,24 +81,26 @@ class _PageViewerScreenState extends State<PageViewerScreen> {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Row(
                 children: [
-                  _action(
-                    pal.ink,
-                    LucideIcons.crop,
-                    'Atur tepi',
-                    () => widget.onAdjust(page),
-                  ),
+                  if (widget.onAdjust case final act?)
+                    _action(
+                      pal.ink,
+                      LucideIcons.crop,
+                      'Atur tepi',
+                      () => act(page),
+                    ),
                   _action(
                     pal.ink,
                     LucideIcons.rotateCw,
                     'Putar',
                     () => widget.onTurn(page),
                   ),
-                  _action(
-                    pal.ink,
-                    LucideIcons.camera,
-                    'Foto ulang',
-                    () => widget.onRetake(page),
-                  ),
+                  if (widget.onRetake case final act?)
+                    _action(
+                      pal.ink,
+                      LucideIcons.camera,
+                      'Foto ulang',
+                      () => act(page),
+                    ),
                   _action(
                     pal.danger,
                     LucideIcons.trash2,

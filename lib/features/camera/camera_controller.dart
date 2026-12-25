@@ -92,8 +92,10 @@ class CameraController extends ChangeNotifier {
   void _onTurned(String path) {
     final index = pages.indexWhere((page) => page.path == path);
     final thumbnail = ScanSession.thumbnailOf(path);
-    if (index < 0 || thumbnail == null) return;
-    pages[index] = pages[index].withThumbnail(thumbnail);
+    if (index < 0) return;
+    if (thumbnail != null) {
+      pages[index] = pages[index].withThumbnail(thumbnail);
+    }
     _changed();
   }
 
@@ -113,7 +115,7 @@ class CameraController extends ChangeNotifier {
       final wide = info.previewWidth / info.previewHeight;
       final folder = await ScanSession.folder();
       _events = rust
-          .cameraStart(outputDir: folder.path, autoCapture: autoCapture)
+          .cameraStart(outputDir: folder.path, autoCapture: _takesPages)
           .listen(_onEvent, onError: (Object e) => _fail(_reason(e)));
       hasTorch = info.hasTorch;
       torchOn = false;
@@ -215,7 +217,17 @@ class CameraController extends ChangeNotifier {
   Future<void> toggleAutoCapture() async {
     autoCapture = !autoCapture;
     _changed();
-    await rust.cameraSetAutoCapture(enabled: autoCapture);
+    await rust.cameraSetAutoCapture(enabled: _takesPages);
+  }
+
+  bool _paused = false;
+  bool get _takesPages => autoCapture && !_paused;
+
+  /// No page is taken by itself while the user looks at the ones already there.
+  Future<void> setPaused(bool paused) async {
+    _paused = paused;
+    if (preview == null) return;
+    await rust.cameraSetAutoCapture(enabled: _takesPages);
   }
 
   /// Throws every page away, also one that is still being saved.
