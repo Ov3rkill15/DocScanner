@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../config/app_routes.dart';
 import '../../config/app_theme.dart';
+import '../../models/doc_group.dart';
 import '../../models/recipe_extensions.dart';
 import '../../models/scan_document.dart';
 import '../../services/file_service.dart';
@@ -21,8 +22,12 @@ import '../../services/scan_session.dart';
 import '../../widgets/app_logo.dart';
 import '../../widgets/doc_card.dart';
 import '../../widgets/scan_progress.dart';
+import '../../widgets/unlock_document.dart';
 import '../camera/scan_pages.dart';
 import '../export/export_sheet.dart';
+import '../groups/group_dialogs.dart';
+import '../groups/group_screen.dart';
+import '../groups/group_tile.dart';
 import '../image_gallery/image_gallery_screen.dart';
 import '../inspector/inspector_screen.dart';
 import '../pdf_gallery/merge_pdf_sheet.dart';
@@ -79,6 +84,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
 
   List<ScanDocument> _allDocuments = [];
+  GroupTree _groups = GroupTree(const [], const []);
   bool _isLoading = true;
   bool _isGridView = true;
 
@@ -144,7 +150,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _loadDocuments() async {
     final List<ScanDocument> docs;
+    final List<DocGroup> groups;
     try {
+      groups = await _fileService.loadGroups();
       docs = await _fileService.loadDocuments();
     } catch (e) {
       if (!mounted) return;
@@ -157,6 +165,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (notice != null) _showLibraryNotice(notice);
     setState(() {
       _allDocuments = docs;
+      _groups = GroupTree(groups, docs);
       _isLoading = false;
       _selectedDocIds.removeWhere(
         (id) => !_allDocuments.any((d) => d.id == id),
@@ -317,29 +326,50 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> _unlockIfLocked(ScanDocument doc) async {
-    if (!doc.isLocked) return true;
-    final ok = await _scannerChannel.authenticateBiometric(
-      title: 'Buka "${doc.name}"',
-      subtitle: 'Gunakan sidik jari atau kunci layar perangkat',
-    );
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: AppColors.crimson,
-          content: Text(
-            'Verifikasi biometrik gagal atau dibatalkan',
-            style: TextStyle(color: Colors.white),
-          ),
+  Future<bool> _unlockIfLocked(ScanDocument doc) =>
+      unlockDocument(context, _scannerChannel, doc);
+
+  Future<void> _openGroup(String id) async {
+    await Navigator.push<dynamic>(
+      context,
+      AppRoutes.page(
+        GroupScreen(
+          groupId: id,
+          fileService: _fileService,
+          scannerChannel: _scannerChannel,
         ),
-      );
-    }
-    return ok;
+      ),
+    );
+    await _loadDocuments();
+  }
+
+  Future<void> _createGroup() async {
+    final name = await askName(
+      context,
+      title: 'Grup baru',
+      hint: 'Misalnya Asdos',
+      action: 'Buat',
+    );
+    if (name == null) return;
+    final group = await _fileService.createGroup(name);
+    if (mounted) await _openGroup(group.id);
+  }
+
+  Future<void> _moveToGroup(Set<String> documentIds) async {
+    final target = await pickGroup(context, _fileService, _groups);
+    if (target == null) return;
+    await _fileService.moveToGroup(documentIds, target.id);
+    if (!mounted) return;
+    setState(() {
+      _isSelectMode = false;
+      _selectedDocIds.clear();
+    });
+    await _loadDocuments();
   }
 
   Future<void> _openDocumentInEditor(ScanDocument doc) async {
     if (!await _unlockIfLocked(doc) || !mounted) return;
-    await Navigator.push<dynamic>(
+    final saved = await Navigator.push<dynamic>(
       context,
       AppRoutes.generateRoute(
         RouteSettings(
@@ -348,6 +378,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       ),
     );
+    // A person's name is also on the list of their class.
+    if (saved is ScanDocument && saved.name != doc.name) {
+      await _fileService.renamePerson(saved, from: doc.name, to: saved.name);
+    }
     await _loadDocuments();
   }
 
@@ -1120,6 +1154,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   _openDocumentInEditor(doc);
                 },
               ),
+              ListTile(
+                leading: Icon(LucideIcons.folder, size: 20, color: pal.sage),
+                title: Text(
+                  'Pindahkan ke Grup',
+                  style: AppTheme.jakarta(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: pal.ink,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _moveToGroup({doc.id});
+                },
+              ),
               if (hasOtherGroups)
                 ListTile(
                   leading: Icon(
@@ -1361,7 +1410,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
 
     if (newName != null && newName.isNotEmpty) {
-      await _fileService.renameDocument(_allDocuments, doc.id, newName);
+      await _fileService.renamePerson(doc, from: doc.name, to: newName);
       await _loadDocuments();
     }
   }
@@ -1739,9 +1788,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return searchedDocs.where((d) => _matchesCategory(d, category)).length;
   }
 
+  /// Whether the library is narrowed down. That looks inside the groups too; otherwise only the
+  /// documents outside them are listed.
+  bool get _isFiltered =>
+      _searchQuery.trim().isNotEmpty ||
+      _selectedCategory != DocumentCategories.all ||
+      _selectedTag != null;
+
   List<ScanDocument> _computeVisibleDocuments() {
     final searched = _fileService.searchDocuments(_allDocuments, _searchQuery);
     final filtered = searched.where((d) {
+      if (!_isFiltered && _groups.holds(d)) return false;
       if (!_matchesCategory(d, _selectedCategory)) return false;
       if (_selectedTag != null && !d.hasTag(_selectedTag!)) return false;
       return true;
@@ -1808,6 +1865,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _fileService.searchDocuments(_allDocuments, _searchQuery);
     final allCustomTags = _fileService.collectAllTags(_allDocuments);
     final visibleDocs = _computeVisibleDocuments();
+    final groups = _groups.inside(null);
+    // With everything in groups there is nothing to say about the documents outside them.
+    final onlyGroups = !_isFiltered && visibleDocs.isEmpty && groups.isNotEmpty;
 
     return RefreshIndicator(
       color: pal.accent,
@@ -1847,13 +1907,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: _buildDynamicTagFilterStrip(allCustomTags, pal),
               ),
             ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
-              child: _buildSortBar(pal, visibleDocs.length),
+          if (!_isFiltered && !_isSelectMode && !_isLoading)
+            ..._buildGroupSection(pal, groups),
+          if (!onlyGroups)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                child: _buildSortBar(pal, visibleDocs.length),
+              ),
             ),
-          ),
-          if (_isLoading)
+          if (onlyGroups)
+            const SliverToBoxAdapter(child: SizedBox(height: 140))
+          else if (_isLoading)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
@@ -1898,6 +1963,53 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  List<Widget> _buildGroupSection(AppPalette pal, List<DocGroup> groups) => [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Grup',
+                    style: AppTheme.jakarta(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: pal.ink,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _createGroup,
+                  child: Text(
+                    'Grup baru',
+                    style: AppTheme.jakarta(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: pal.accent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          sliver: SliverList.builder(
+            itemCount: groups.length,
+            itemBuilder: (_, i) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: LibraryTile.group(
+                groups[i],
+                _groups,
+                onTap: () => _openGroup(groups[i].id),
+              ),
+            ),
+          ),
+        ),
+      ];
 
   /// Wraps each DocCard in DragTarget + LongPressDraggable (when >= 2 docs & not in batch select mode)
   /// so users can drag any photo/scan card directly onto another document card to merge pages!
@@ -2056,6 +2168,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            IconButton(
+              tooltip: 'Pindahkan ke grup',
+              onPressed: _selectedDocIds.isNotEmpty
+                  ? () => _moveToGroup({..._selectedDocIds})
+                  : null,
+              icon: Icon(LucideIcons.folder, color: pal.sage),
+            ),
             if (canMoveIntoAnother)
               IconButton(
                 tooltip: 'Tambahkan ke kelompok lain',
@@ -2137,15 +2256,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           const BrandMark(size: 30),
           const SizedBox(width: 10),
-          Text(
-            'DocScanner',
-            style: AppTheme.jakarta(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              color: pal.ink,
+          Expanded(
+            child: Text(
+              'DocScanner',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.jakarta(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                color: pal.ink,
+              ),
             ),
           ),
-          const Spacer(),
           Semantics(
             button: true,
             label: 'Pengaturan',
@@ -2607,9 +2729,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildEmptyState(AppPalette pal) {
-    final hasActiveFilter = _searchQuery.trim().isNotEmpty ||
-        _selectedCategory != DocumentCategories.all ||
-        _selectedTag != null;
+    final hasActiveFilter = _isFiltered;
 
     return Container(
       width: double.infinity,

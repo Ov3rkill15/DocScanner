@@ -29,6 +29,9 @@ class EditorScreen extends StatefulWidget {
   final List<String>? pageIds;
   final String? initialDocumentName;
   final String initialCategory;
+
+  /// The group a new document is saved in.
+  final String? groupId;
   final bool fromScan;
   final int initialPageIndex;
   final InspectorTab? autoOpenInspectorTab;
@@ -42,6 +45,7 @@ class EditorScreen extends StatefulWidget {
     this.pageIds,
     this.initialDocumentName,
     this.initialCategory = DocumentCategories.document,
+    this.groupId,
     this.fromScan = false,
     this.initialPageIndex = 0,
     this.autoOpenInspectorTab,
@@ -113,6 +117,7 @@ class _EditorScreenState extends State<EditorScreen> {
         pageIds: widget.pageIds,
         documentName: widget.initialDocumentName,
         category: widget.initialCategory,
+        groupId: widget.groupId,
         initialFilter: defaultFilter,
         isNewScanSession: widget.documentId == null,
         deferInitialRender: true,
@@ -305,9 +310,12 @@ class _EditorScreenState extends State<EditorScreen> {
     final allDocs = await _fileService.loadDocuments();
     if (!mounted) return;
 
-    final otherGroups = allDocs
-        .where((d) => d.id != _controller.documentId)
-        .toList(growable: false);
+    // The same person can be in several groups, so those from this group come first.
+    final others = allDocs.where((d) => d.id != _controller.documentId);
+    final otherGroups = [
+      ...others.where((d) => d.groupId == _controller.groupId),
+      ...others.where((d) => d.groupId != _controller.groupId),
+    ];
     final nameCtrl = TextEditingController(text: _controller.documentName);
     bool moveOnlyCurrentPage = false;
 
@@ -517,7 +525,8 @@ class _EditorScreenState extends State<EditorScreen> {
                           ),
                           if (_controller.pageCount > 1) ...[
                             const SizedBox(height: 10),
-                            Row(
+                            Wrap(
+                              spacing: 8,
                               children: [
                                 ChoiceChip(
                                   label: Text(
@@ -537,7 +546,6 @@ class _EditorScreenState extends State<EditorScreen> {
                                     () => moveOnlyCurrentPage = false,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
                                 ChoiceChip(
                                   label: Text(
                                     'Hanya Hal ${_controller.currentIndex + 1}',

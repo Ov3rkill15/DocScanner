@@ -34,6 +34,9 @@ class ScanDocument {
   String name;
   final String folderPath;
   String category;
+
+  /// The [DocGroup] this lies in; null on the home screen.
+  String? groupId;
   final List<String> tags;
   bool isLocked;
   bool hasOcr;
@@ -54,6 +57,7 @@ class ScanDocument {
     required this.name,
     required this.folderPath,
     this.category = DocumentCategories.document,
+    this.groupId,
     List<String>? tags,
     String? smartTag,
     this.isLocked = false,
@@ -235,6 +239,7 @@ class ScanDocument {
       'name': name,
       'folderPath': folderPath,
       'category': category,
+      if (groupId != null) 'groupId': groupId,
       'tags': List<String>.from(tags),
       'smartTag': smartTag,
       'isLocked': isLocked,
@@ -280,6 +285,7 @@ class ScanDocument {
       name: json['name'] as String? ?? 'Dokumen',
       folderPath: json['folderPath'] as String? ?? '',
       category: migratedCategory,
+      groupId: json['groupId'] as String?,
       tags: rawTags,
       smartTag: rawTags == null ? json['smartTag'] as String? : null,
       isLocked: (json['isLocked'] as bool?) ?? false,
