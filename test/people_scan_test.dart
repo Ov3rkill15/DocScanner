@@ -90,7 +90,8 @@ void main() {
       (_) async => dir.path,
     );
     PageDirection.readTurns = (_) async => null;
-    files = FileService(baseDirOverride: () async => dir);
+    // The editor uses the default place, so the test must look there too.
+    files = FileService();
     final group = await files.createGroup('Kelas A');
     paper = await files.createGroup('Dokumen 1', parentId: group.id);
     await files.saveNames(group.id, ['Aditya', 'Bella', 'Citra', 'Dimas']);
@@ -306,6 +307,20 @@ void main() {
     await tester.tap(find.text('Simpan'));
     await settle(tester);
     expect(find.byType(EditorScreen), findsNothing);
+    expect(find.text('Alwan'), findsOneWidget);
+
+    // Without its last page the document is gone too.
+    await tester.tap(find.text('Alwan'));
+    await settle(tester);
+    await tester.tap(find.text('Hapus'));
+    await settle(tester);
+    expect(await saved(tester), contains('Alwan'));
+    await tester.tap(find.text('Hapus'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Hapus'));
+    await settle(tester);
+    expect(find.byType(EditorScreen), findsNothing);
+    expect(await saved(tester), isNot(contains('Alwan')));
     expect(find.text('Alwan'), findsOneWidget);
   });
 

@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1912654559;
+  int get rustContentHash => -1585658763;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -160,6 +160,11 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<String>> crateApiImagingApiStoreMissingViews({
     required List<String> paths,
+  });
+
+  Future<BigInt> crateApiPdfApiZipFolder({
+    required String sourceDir,
+    required String outputPath,
   });
 }
 
@@ -801,6 +806,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "store_missing_views",
         argNames: ["paths"],
       );
+
+  @override
+  Future<BigInt> crateApiPdfApiZipFolder({
+    required String sourceDir,
+    required String outputPath,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sourceDir, serializer);
+          sse_encode_String(outputPath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: sse_decode_doc_error,
+        ),
+        constMeta: kCrateApiPdfApiZipFolderConstMeta,
+        argValues: [sourceDir, outputPath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfApiZipFolderConstMeta => const TaskConstMeta(
+    debugName: "zip_folder",
+    argNames: ["sourceDir", "outputPath"],
+  );
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {

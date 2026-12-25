@@ -76,3 +76,8 @@ pub fn reorder_pdf_pages(
 ) -> Result<PdfBuildResult, DocError> {
     crate::pdf::writer::reorder_pdf_pages_impl(&input_pdf_path, &page_indices, &output_path)
 }
+
+/// Puts everything inside `source_dir`, folders included, in one ZIP. Returns its size in bytes.
+pub fn zip_folder(source_dir: String, output_path: String) -> Result<u64, DocError> {
+    crate::pdf::archive::zip_folder_impl(source_dir.as_ref(), output_path.as_ref())
+}

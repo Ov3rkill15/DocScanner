@@ -13,6 +13,7 @@ import '../export/export_sheet.dart';
 import 'group_dialogs.dart';
 import 'group_tile.dart';
 import 'names_screen.dart';
+import 'people_export_screen.dart';
 import 'people_scan.dart';
 
 /// What is in one group: its groups, and the people scanned or still to be scanned in it.
@@ -97,6 +98,21 @@ class _GroupScreenState extends State<GroupScreen> {
     }
   }
 
+  Future<void> _exportPeople(DocGroup group) async {
+    await Navigator.push<dynamic>(
+      context,
+      AppRoutes.page(
+        PeopleExportScreen(
+          groupId: group.id,
+          fileService: _files,
+          channel: widget.scannerChannel,
+          onOpen: _open,
+        ),
+      ),
+    );
+    await _reload();
+  }
+
   /// Scans one person after another, beginning with [start] or else with whoever is next.
   Future<void> _scan([Person? start]) async {
     final people = PeopleScan(_files, _tree!, _id, start: start);
@@ -162,6 +178,12 @@ class _GroupScreenState extends State<GroupScreen> {
         'Daftar nama',
         () => _editNames(tree.listOwner(group.id) ?? group),
       ),
+      if (tree.countDocuments(group.id) > 0)
+        (
+          LucideIcons.download,
+          'Buat PDF per orang',
+          () => _exportPeople(group),
+        ),
       (
         LucideIcons.pencil,
         'Ganti nama grup',
@@ -213,13 +235,20 @@ class _GroupScreenState extends State<GroupScreen> {
 
   Future<void> _showMissingActions(Person person) => _showActions(person.name, [
         (LucideIcons.scanLine, 'Scan', () => _scan(person)),
-        (
-          LucideIcons.userX,
-          person.isAbsent ? 'Batalkan tidak hadir' : 'Tandai tidak hadir',
-          () => _change(
-                () => _files.setAbsent(_id, person.name, !person.isAbsent),
-              ),
-        ),
+        if (person.isListed)
+          (
+            LucideIcons.userX,
+            person.isAbsent ? 'Batalkan tidak hadir' : 'Tandai tidak hadir',
+            () => _change(
+                  () => _files.setAbsent(_id, person.name, !person.isAbsent),
+                ),
+          )
+        else
+          (
+            LucideIcons.trash2,
+            'Hapus nama dari grup',
+            () => _change(() => _files.forgetPerson(_id, person.name)),
+          ),
       ]);
 
   Future<void> _showPersonActions(Person person, ScanDocument document) =>
@@ -277,7 +306,7 @@ class _GroupScreenState extends State<GroupScreen> {
               context,
               title: 'Hapus scan "${document.name}"?',
               message: '${document.pageCount} lembar hasil scan akan terhapus. '
-                  'Namanya tetap ada di daftar.',
+                  'Namanya tetap ada di grup.',
             );
             if (!confirmed) return;
             await _change(() => _files.removeDocument(document.id));
@@ -348,6 +377,7 @@ class _GroupScreenState extends State<GroupScreen> {
     final groups = tree.inside(_id);
     final people = tree.peopleIn(_id);
     final scanned = people.where((person) => person.document != null).length;
+    final toExport = tree.countDocuments(_id);
     final owner = tree.listOwner(_id);
     final showsNames = groups.isNotEmpty || owner == null || owner == group;
     final usualPages = tree.usualPages(_id);
@@ -415,6 +445,18 @@ class _GroupScreenState extends State<GroupScreen> {
                           ? '${owner.names.length} nama'
                           : '${owner.names.length} nama dari ${owner.name}',
                   onTap: () => _editNames(owner ?? group),
+                ),
+              ),
+            ),
+          if (toExport > 0)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              sliver: SliverToBoxAdapter(
+                child: LibraryTile(
+                  icon: LucideIcons.download,
+                  title: 'Buat PDF per orang',
+                  subtitle: '$toExport PDF, satu untuk tiap orang',
+                  onTap: () => _exportPeople(group),
                 ),
               ),
             ),
