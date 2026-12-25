@@ -1,3 +1,4 @@
+use super::outline::{find_outline, Search};
 use crate::pipeline::recipe::Point2D;
 
 /// Page corners in TL, TR, BR, BL order, normalized to 0.0..=1.0.
@@ -20,7 +21,7 @@ pub fn detect_quad_near(
     stride: u32,
     expected: Option<&Quad>,
 ) -> Option<Quad> {
-    detect_page(luma, width, height, stride, expected).map(|page| page.quad)
+    detect_page(luma, width, height, stride, expected).page.map(|page| page.quad)
 }
 
 pub struct DetectedPage {
@@ -29,26 +30,38 @@ pub struct DetectedPage {
     pub weakest_side: f32,
 }
 
+#[derive(Default)]
+pub struct Detection {
+    pub page: Option<DetectedPage>,
+    /// A table or printed border is in view, but not the edges of the page around it.
+    pub only_print: bool,
+}
+
 pub fn detect_page(
     luma: &[u8],
     width: u32,
     height: u32,
     stride: u32,
     expected: Option<&Quad>,
-) -> Option<DetectedPage> {
+) -> Detection {
     let (w, h, stride) = (width as usize, height as usize, stride as usize);
     if w < 64 || h < 64 || stride < w || luma.len() < stride * (h - 1) + w {
-        return None;
+        return Detection::default();
     }
     let expected =
         expected.map(|q| [0, 1, 2, 3].map(|i| (q[i].x * w as f32, q[i].y * h as f32)));
-    let found = super::outline::find_outline(luma, w, h, stride, expected)?;
+    let found = match find_outline(luma, w, h, stride, expected) {
+        Search::Page(found) => found,
+        Search::PrintedFrame => return Detection { page: None, only_print: true },
+        Search::Nothing => return Detection::default(),
+    };
     let quad = order_corners(found.corners.map(|(x, y)| Point2D {
         x: (x / w as f32).clamp(0.0, 1.0),
         y: (y / h as f32).clamp(0.0, 1.0),
     }));
-    (is_convex(&quad) && area(&quad) >= MIN_AREA)
-        .then_some(DetectedPage { quad, weakest_side: found.weakest_side })
+    let page = (is_convex(&quad) && area(&quad) >= MIN_AREA)
+        .then_some(DetectedPage { quad, weakest_side: found.weakest_side });
+    Detection { page, only_print: false }
 }
 
 /// Turns a point from sensor space into upright space, `degrees` clockwise.
@@ -108,6 +121,7 @@ fn is_convex(quad: &Quad) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::page_change::sample::{corners, form, view};
     use imageproc::drawing::draw_polygon_mut;
     use imageproc::point::Point;
 
@@ -189,5 +203,26 @@ mod tests {
         }
         let corner = rotate_point(&Point2D { x: 0.0, y: 0.0 }, 90);
         assert_eq!((corner.x, corner.y), (1.0, 0.0));
+    }
+
+    fn form_on(table: u8, x: f32, y: f32, width: f32) -> (Detection, Quad) {
+        let quad = corners(x, y, width);
+        let picture = view(&form(1), table, &quad);
+        (detect_page(picture.as_raw(), 480, 640, 480, None), quad)
+    }
+
+    #[test]
+    fn a_table_does_not_hide_the_edges_of_its_page() {
+        for table in [60, 200, 225] {
+            let (found, quad) = form_on(table, 45.0, 40.0, 380.0);
+            let page = found.page.unwrap_or_else(|| panic!("no page on {table}"));
+            assert!(max_corner_shift(&page.quad, &quad) < 0.02, "table taken on {table}");
+        }
+    }
+
+    #[test]
+    fn a_table_alone_is_not_a_page() {
+        let (found, _) = form_on(60, -20.0, -20.0, 520.0);
+        assert!(found.page.is_none() && found.only_print);
     }
 }

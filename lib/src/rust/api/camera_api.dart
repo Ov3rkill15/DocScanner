@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import '../pipeline/recipe.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`
 
 /// Reads the back camera's sizes without opening it.
 Future<CameraInfo> cameraInfo() =>
@@ -51,6 +51,9 @@ class CameraEvent {
 
   /// How close the page is to being held still long enough, 0.0..=1.0.
   final double steadiness;
+
+  /// On `Frame`: a table or printed border is in view, but not the edges of the page.
+  final bool onlyPrint;
   final double framesPerSecond;
   final double analysisMs;
   final String? path;
@@ -61,6 +64,9 @@ class CameraEvent {
   /// On `PageReady`: the print is clearly out of focus or shaken.
   final bool blurry;
 
+  /// On `PageReady`: it shows the same page as the photo before it.
+  final bool repeated;
+
   /// On `PageReady`: quarter turns clockwise that make the photo upright.
   final int quarterTurns;
   final Uint8List? thumbnail;
@@ -70,11 +76,13 @@ class CameraEvent {
     required this.kind,
     required this.quad,
     required this.steadiness,
+    required this.onlyPrint,
     required this.framesPerSecond,
     required this.analysisMs,
     this.path,
     required this.doubtful,
     required this.blurry,
+    required this.repeated,
     required this.quarterTurns,
     this.thumbnail,
     this.message,
@@ -85,11 +93,13 @@ class CameraEvent {
       kind.hashCode ^
       quad.hashCode ^
       steadiness.hashCode ^
+      onlyPrint.hashCode ^
       framesPerSecond.hashCode ^
       analysisMs.hashCode ^
       path.hashCode ^
       doubtful.hashCode ^
       blurry.hashCode ^
+      repeated.hashCode ^
       quarterTurns.hashCode ^
       thumbnail.hashCode ^
       message.hashCode;
@@ -102,11 +112,13 @@ class CameraEvent {
           kind == other.kind &&
           quad == other.quad &&
           steadiness == other.steadiness &&
+          onlyPrint == other.onlyPrint &&
           framesPerSecond == other.framesPerSecond &&
           analysisMs == other.analysisMs &&
           path == other.path &&
           doubtful == other.doubtful &&
           blurry == other.blurry &&
+          repeated == other.repeated &&
           quarterTurns == other.quarterTurns &&
           thumbnail == other.thumbnail &&
           message == other.message;

@@ -856,20 +856,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CameraEvent dco_decode_camera_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return CameraEvent(
       kind: dco_decode_camera_event_kind(arr[0]),
       quad: dco_decode_list_point_2_d(arr[1]),
       steadiness: dco_decode_f_32(arr[2]),
-      framesPerSecond: dco_decode_f_32(arr[3]),
-      analysisMs: dco_decode_f_32(arr[4]),
-      path: dco_decode_opt_String(arr[5]),
-      doubtful: dco_decode_bool(arr[6]),
-      blurry: dco_decode_bool(arr[7]),
-      quarterTurns: dco_decode_i_32(arr[8]),
-      thumbnail: dco_decode_opt_list_prim_u_8_strict(arr[9]),
-      message: dco_decode_opt_String(arr[10]),
+      onlyPrint: dco_decode_bool(arr[3]),
+      framesPerSecond: dco_decode_f_32(arr[4]),
+      analysisMs: dco_decode_f_32(arr[5]),
+      path: dco_decode_opt_String(arr[6]),
+      doubtful: dco_decode_bool(arr[7]),
+      blurry: dco_decode_bool(arr[8]),
+      repeated: dco_decode_bool(arr[9]),
+      quarterTurns: dco_decode_i_32(arr[10]),
+      thumbnail: dco_decode_opt_list_prim_u_8_strict(arr[11]),
+      message: dco_decode_opt_String(arr[12]),
     );
   }
 
@@ -1279,11 +1281,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_kind = sse_decode_camera_event_kind(deserializer);
     var var_quad = sse_decode_list_point_2_d(deserializer);
     var var_steadiness = sse_decode_f_32(deserializer);
+    var var_onlyPrint = sse_decode_bool(deserializer);
     var var_framesPerSecond = sse_decode_f_32(deserializer);
     var var_analysisMs = sse_decode_f_32(deserializer);
     var var_path = sse_decode_opt_String(deserializer);
     var var_doubtful = sse_decode_bool(deserializer);
     var var_blurry = sse_decode_bool(deserializer);
+    var var_repeated = sse_decode_bool(deserializer);
     var var_quarterTurns = sse_decode_i_32(deserializer);
     var var_thumbnail = sse_decode_opt_list_prim_u_8_strict(deserializer);
     var var_message = sse_decode_opt_String(deserializer);
@@ -1291,11 +1295,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: var_kind,
       quad: var_quad,
       steadiness: var_steadiness,
+      onlyPrint: var_onlyPrint,
       framesPerSecond: var_framesPerSecond,
       analysisMs: var_analysisMs,
       path: var_path,
       doubtful: var_doubtful,
       blurry: var_blurry,
+      repeated: var_repeated,
       quarterTurns: var_quarterTurns,
       thumbnail: var_thumbnail,
       message: var_message,
@@ -1844,11 +1850,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_camera_event_kind(self.kind, serializer);
     sse_encode_list_point_2_d(self.quad, serializer);
     sse_encode_f_32(self.steadiness, serializer);
+    sse_encode_bool(self.onlyPrint, serializer);
     sse_encode_f_32(self.framesPerSecond, serializer);
     sse_encode_f_32(self.analysisMs, serializer);
     sse_encode_opt_String(self.path, serializer);
     sse_encode_bool(self.doubtful, serializer);
     sse_encode_bool(self.blurry, serializer);
+    sse_encode_bool(self.repeated, serializer);
     sse_encode_i_32(self.quarterTurns, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.thumbnail, serializer);
     sse_encode_opt_String(self.message, serializer);

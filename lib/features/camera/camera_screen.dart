@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,11 +7,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../config/app_theme.dart';
 import '../../services/native_scanner_channel.dart';
+import '../../services/page_direction.dart';
+import '../../services/rust_imaging_service.dart';
 import '../../src/rust/pipeline/recipe.dart';
 import 'camera_controller.dart';
 import 'captured_page.dart';
 import 'discard_dialog.dart';
 import 'outline_layer.dart';
+import 'page_viewer_screen.dart';
 
 /// What the camera screen returns; null when the user leaves without pages.
 sealed class CameraResult {
@@ -156,13 +160,15 @@ class _CameraScreenState extends State<CameraScreen>
     });
   }
 
-  Future<void> _showPages() {
-    return showModalBottomSheet<void>(
+  Future<void> _showPages() async {
+    unawaited(_camera.setPaused(true));
+    await showModalBottomSheet<void>(
       context: context,
       backgroundColor: _pal.sheet,
       isScrollControlled: true,
       builder: (_) => _PagesSheet(camera: _camera),
     );
+    if (mounted) unawaited(_camera.setPaused(false));
   }
 
   @override
@@ -257,6 +263,12 @@ class _CameraScreenState extends State<CameraScreen>
                     ),
                   ),
                 ),
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: Center(child: _buildNotice()),
+              ),
               IgnorePointer(
                 child: FadeTransition(
                   opacity: _flash,
@@ -267,6 +279,29 @@ class _CameraScreenState extends State<CameraScreen>
           ),
         ),
       ),
+    );
+  }
+
+  /// Sits on the preview, because the shutter must stay reachable.
+  Widget _buildNotice() {
+    if (_camera.repeated case final page?) {
+      return _Pill(
+        label: 'Mirip halaman sebelumnya. Hapus',
+        background: _pal.ink,
+        foreground: _pal.canvas,
+        onTap: () => _camera.removePage(page),
+      );
+    }
+    return ValueListenableBuilder(
+      valueListenable: _camera.tooClose,
+      builder: (_, tooClose, _) => tooClose
+          ? _Pill(
+              label: 'Tepi kertas belum terlihat, mundurkan sedikit',
+              background: _pal.canvas,
+              foreground: _pal.ink,
+              onTap: null,
+            )
+          : const SizedBox.shrink(),
     );
   }
 
@@ -441,11 +476,33 @@ class _PageImage extends StatelessWidget {
   }
 }
 
-/// Every page of this scan, with a way to drop the bad ones.
+/// Every page of this scan, to look at in full and to drop the bad ones.
 class _PagesSheet extends StatelessWidget {
   final CameraController camera;
 
   const _PagesSheet({required this.camera});
+
+  void _remove(BuildContext context, CapturedPage page) {
+    camera.removePage(page);
+    if (camera.pages.isEmpty) Navigator.pop(context);
+  }
+
+  Future<void> _open(BuildContext context, int index) {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PageViewerScreen(
+          initialIndex: index,
+          pages: () => camera.pages,
+          changes: camera,
+          imaging: RustImagingService(),
+          onTurn: (page) => PageDirection.turn(page.path),
+          onRemove: (page) async {
+            if (context.mounted) _remove(context, page);
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -465,13 +522,17 @@ class _PagesSheet extends StatelessWidget {
               return Column(
                 children: [
                   Expanded(
-                    child: _PageImage(page: page, width: 116, height: 150),
+                    child: Semantics(
+                      button: true,
+                      label: 'Lihat halaman ${index + 1}',
+                      child: GestureDetector(
+                        onTap: () => _open(context, index),
+                        child: _PageImage(page: page, width: 116, height: 150),
+                      ),
+                    ),
                   ),
                   TextButton(
-                    onPressed: () {
-                      camera.removePage(page);
-                      if (camera.pages.isEmpty) Navigator.pop(context);
-                    },
+                    onPressed: () => _remove(context, page),
                     child: Text(
                       'Hapus ${index + 1}',
                       style: AppTheme.jakarta(fontSize: 13, color: pal.danger),

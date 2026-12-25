@@ -17,7 +17,18 @@ const MAX_EDGE: f32 = 3.0;
 const ANGLES: usize = 180;
 const DEGREES_PER_BIN: f32 = 360.0 / ANGLES as f32;
 const MAX_LINES: usize = 28;
+/// Ink is kept only to tell a table from an empty view, which its strongest lines can do.
+const MAX_INK_LINES: usize = 14;
 const SIDE_SAMPLES: usize = 40;
+/// Largest thickness of a printed line or a row of text, in pixels.
+const INK_WIDTH: f32 = 6.0;
+/// A printed line lies within this many pixels of the outline, and bare paper within the second.
+const INK_REACH: i32 = 3;
+const PAPER_REACH: i32 = 7;
+/// How much darker than the paper a printed line is at least, in gray levels.
+const MIN_INK: f32 = 10.0;
+/// Paper on both sides of a printed line differs by less than this.
+const SAME_PAPER: f32 = 5.0;
 /// A new outline must beat the current one by this much to replace it.
 const KNOWN_OUTLINE_GAIN: f32 = 0.25;
 
@@ -47,6 +58,13 @@ pub struct Outline {
     pub weakest_side: f32,
 }
 
+pub enum Search {
+    Page(Outline),
+    /// Only a printed frame, such as a table: the page's own edges are out of view or too faint.
+    PrintedFrame,
+    Nothing,
+}
+
 /// Finds the page outline.
 /// `expected` is where the outline was a moment ago, also in input pixels.
 pub fn find_outline(
@@ -55,14 +73,23 @@ pub fn find_outline(
     height: usize,
     stride: usize,
     expected: Option<[Corner; 4]>,
-) -> Option<Outline> {
+) -> Search {
     let factor = width.max(height).div_ceil(WORK_SIDE).max(1);
-    let gradient = Gradient::new(&shrink(luma, width, height, stride, factor));
+    let image = shrink(luma, width, height, stride, factor);
+    let gradient = Gradient::new(&image);
     let lines = find_lines(&gradient);
     let expected = expected
         .map(|corners| corners.map(|(x, y)| (x / factor as f32 - 0.5, y / factor as f32 - 0.5)));
-    let sides = best_outline(&gradient, &lines, expected.as_ref())?;
-    let sides = sides.map(|(line, from, to)| refit(&gradient, line, from, to));
+    let (sides, printed) = best_outline(&gradient, &image, &lines, expected.as_ref());
+    match sides.and_then(|sides| outline(&gradient, sides, factor)) {
+        Some(outline) => Search::Page(outline),
+        None if printed => Search::PrintedFrame,
+        None => Search::Nothing,
+    }
+}
+
+fn outline(gradient: &Gradient, sides: [Side; 4], factor: usize) -> Option<Outline> {
+    let sides = sides.map(|(line, from, to)| refit(gradient, line, from, to));
     let corners = [
         intersect(&sides[3], &sides[0])?,
         intersect(&sides[0], &sides[1])?,
@@ -70,7 +97,7 @@ pub fn find_outline(
         intersect(&sides[2], &sides[3])?,
     ];
     let weakest_side = (0..4)
-        .map(|i| support(&gradient, &sides[i], corners[i], corners[(i + 1) % 4], 0.04, 0.96))
+        .map(|i| support(gradient, &sides[i], corners[i], corners[(i + 1) % 4], 0.04, 0.96))
         .fold(1.0, f32::min);
     Some(Outline {
         corners: corners.map(|(x, y)| ((x + 0.5) * factor as f32, (y + 0.5) * factor as f32)),
@@ -233,12 +260,25 @@ fn find_lines(g: &Gradient) -> Vec<Line> {
         });
         if !is_repeat {
             kept.push((a, o));
-            if kept.len() == MAX_LINES {
+            if kept.len() == 3 * MAX_LINES {
                 break;
             }
         }
     }
-    kept.into_iter()
+    // Ink has an edge on both sides, close together and facing away from each other. A table or
+    // a page of text has so many of those that they would crowd out a pale page edge.
+    let is_ink = |&(a, o): &(usize, usize)| {
+        kept.iter().any(|&(ka, ko)| {
+            let turn = (a + ANGLES / 2).abs_diff(ka) % ANGLES;
+            let apart = (o + ko + 1) as f32 * 2.0 - 2.0 * reach;
+            turn.min(ANGLES - turn) <= 2 && apart.abs() <= INK_WIDTH
+        })
+    };
+    let (ink, edges): (Vec<_>, Vec<_>) = kept.iter().copied().partition(is_ink);
+    edges
+        .into_iter()
+        .chain(ink.into_iter().take(MAX_INK_LINES))
+        .take(MAX_LINES)
         .map(|(a, o)| {
             let (cos, sin) = directions[a];
             let from_center = o as f32 * 2.0 + 1.0 - reach;
@@ -249,11 +289,13 @@ fn find_lines(g: &Gradient) -> Vec<Line> {
 
 type Side = (Line, Corner, Corner);
 
+/// The best page outline, and whether a printed frame was left out on the way.
 fn best_outline(
     g: &Gradient,
+    image: &Gray,
     lines: &[Line],
     expected: Option<&[Corner; 4]>,
-) -> Option<[Side; 4]> {
+) -> (Option<[Side; 4]>, bool) {
     let (w, h) = (g.width as f32, g.height as f32);
     let distance = |l: &Line| l.offset - w / 2.0 * l.cos - h / 2.0 * l.sin;
     // Opposite sides: nearly parallel and clearly apart.
@@ -268,7 +310,7 @@ fn best_outline(
         }
     }
 
-    let mut best: Option<(f32, [Side; 4])> = None;
+    let mut candidates: Vec<(f32, [Side; 4])> = Vec::new();
     for (i, (a, c)) in pairs.iter().enumerate() {
         for (b, d) in &pairs[i + 1..] {
             if (a.cos * b.cos + a.sin * b.sin).abs() > 0.57 {
@@ -276,12 +318,64 @@ fn best_outline(
             }
             let Some(sides) = frame([a, b, c, d], w, h) else { continue };
             let score = score(g, &sides) * expected.map_or(1.0, |e| familiarity(&sides, e, w.max(h)));
-            if score > best.as_ref().map_or(0.0, |(s, _)| *s) {
-                best = Some((score, sides));
+            if score > 0.0 {
+                candidates.push((score, sides));
             }
         }
     }
-    best.map(|(_, sides)| sides)
+    // Looking at the paper beside a side costs more than its score, so the best go first.
+    candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut printed = false;
+    for (_, sides) in candidates {
+        if is_printed_frame(g, image, &sides) {
+            printed = true;
+        } else {
+            return (Some(sides), printed);
+        }
+    }
+    (None, printed)
+}
+
+/// A table or a border printed on the page: its lines are ink with the same paper on both sides,
+/// while past the edge of a page lies the table top. A page edge can look like that on one side,
+/// where the page throws a shadow on a white table, so two sides are needed.
+fn is_printed_frame(g: &Gradient, image: &Gray, sides: &[Side; 4]) -> bool {
+    sides.iter().filter(|side| is_printed_line(g, image, side)).count() >= 2
+}
+
+/// Whether most of the edge along a side is ink. Stretches without any edge do not count.
+fn is_printed_line(g: &Gradient, image: &Gray, (line, from, to): &Side) -> bool {
+    let at = |x: f32, y: f32| {
+        (x >= 0.0 && y >= 0.0 && (x as usize) < image.width && (y as usize) < image.height)
+            .then(|| image.data[y as usize * image.width + x as usize])
+    };
+    let (mut ink, mut plain) = (0, 0);
+    for i in 0..SIDE_SAMPLES {
+        let t = 0.04 + 0.92 * i as f32 / (SIDE_SAMPLES - 1) as f32;
+        let (x, y) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+        let point = |d: i32| (x + line.cos * d as f32, y + line.sin * d as f32);
+        if !(-INK_REACH..=INK_REACH).any(|d| g.along(line, point(d).0, point(d).1).is_some()) {
+            continue;
+        }
+        let shades = |range: std::ops::RangeInclusive<i32>| {
+            range.map(point).filter_map(|(x, y)| at(x + 0.5, y + 0.5))
+        };
+        let darkest = shades(-INK_REACH..=INK_REACH).reduce(f32::min);
+        let one = shades(-PAPER_REACH..=-INK_REACH).reduce(f32::max);
+        let other = shades(INK_REACH..=PAPER_REACH).reduce(f32::max);
+        let is_ink = match (darkest, one, other) {
+            (Some(darkest), Some(one), Some(other)) => {
+                one.min(other) - darkest > MIN_INK && (one - other).abs() < SAME_PAPER
+            }
+            _ => false,
+        };
+        if is_ink {
+            ink += 1;
+        } else {
+            plain += 1;
+        }
+    }
+    ink > plain
 }
 
 /// How much an outline gains for lying where the last one was: full within 3% of the frame,

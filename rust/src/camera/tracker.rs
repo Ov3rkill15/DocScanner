@@ -1,4 +1,5 @@
 use super::detect::{max_corner_shift, Quad};
+use super::page_change::PageLook;
 
 /// A corner this far from the outline is a new page or a false hit, so later frames must agree.
 const JUMP: f32 = 0.04;
@@ -25,10 +26,21 @@ const REST_MS: u64 = 250;
 /// ...and stays exactly where it is until the page is this far away.
 const WAKE_SHIFT: f32 = 0.007;
 
-const SIGNATURE_SIDE: usize = 16;
-const DIFFERENT_PAGE: f32 = 6.0;
-const SLIGHTLY_DIFFERENT: f32 = 2.0;
-const DISTURBED: f32 = 18.0;
+/// Share of the print that may be missing while it is still the same page (`PageLook`). On a photo
+/// of one exam sheet taken twice, with a hand's shadow on it, this was 0.07; other handwriting on
+/// that sheet gave 0.19 and more.
+pub const SAME_PAGE: f32 = 0.09;
+/// The same when no page was seen leaving, so another one is less likely.
+const SAME_UNTOUCHED: f32 = 0.15;
+/// This many frames in a row must show another page.
+const OTHER_FRAMES: u32 = 3;
+/// A page found to be the same is looked at again after this time.
+const RECHECK_MS: u64 = 1000;
+/// A view that differs by less than this has not moved.
+pub const SAME_VIEW: f32 = 0.01;
+const SETTLE_MS: u64 = 300;
+/// An outline that appears within this time after a photo belongs to the photographed page.
+const OUTLINE_LATE_MS: u64 = 1500;
 
 pub struct Tracked {
     pub quad: Option<Quad>,
@@ -147,72 +159,95 @@ impl Smooth {
     }
 }
 
+/// What the last photo showed.
+enum LastShot {
+    Page(PageLook),
+    /// Taken by hand while no outline was visible.
+    Unseen { at_ms: u64 },
+}
+
 /// Decides when to take the next page without a tap, and never takes the same page twice.
 #[derive(Default)]
 pub struct AutoShutter {
-    last_shot: Option<Vec<u8>>,
-    disturbed: bool,
+    last_shot: Option<LastShot>,
+    /// No page was in view for a while since the last photo.
+    removed: bool,
     missing: u32,
+    settled: Option<Settled>,
+}
+
+/// A view that has not changed since the given time: no hand and no page is moving.
+struct Settled {
+    view: PageLook,
+    since: u64,
+    /// Frames in a row that showed another page than the last photo.
+    other_frames: u32,
+    /// The page was found to be the same, so it is left alone until then.
+    same_until: u64,
 }
 
 impl AutoShutter {
-    pub fn should_fire(&mut self, page_visible: bool, steadiness: f32, signature: &[u8]) -> bool {
-        self.missing = if page_visible { 0 } else { self.missing + 1 };
-        let Some(last) = &self.last_shot else {
-            return page_visible && steadiness >= 1.0;
+    /// `look` is None while no page is visible.
+    pub fn should_fire(&mut self, look: Option<&PageLook>, steadiness: f32, now_ms: u64) -> bool {
+        let Some(look) = look else {
+            self.missing += 1;
+            self.removed |= self.missing >= REMOVED_AFTER;
+            self.settled = None;
+            return false;
         };
-        let change = signature_difference(last, signature);
-        if self.missing >= REMOVED_AFTER || change > DISTURBED {
-            self.disturbed = true;
-        }
-        let needed = if self.disturbed { SLIGHTLY_DIFFERENT } else { DIFFERENT_PAGE };
-        page_visible && steadiness >= 1.0 && change > needed
-    }
-
-    pub fn shot_taken(&mut self, signature: Vec<u8>) {
-        self.last_shot = Some(signature);
-        self.disturbed = false;
         self.missing = 0;
-    }
-}
 
-/// Coarse picture of a frame, enough to tell whether the page changed.
-pub fn frame_signature(luma: &[u8], width: usize, height: usize, stride: usize) -> Vec<u8> {
-    let (cell_w, cell_h) = (width / SIGNATURE_SIDE, height / SIGNATURE_SIDE);
-    let mut out = Vec::with_capacity(SIGNATURE_SIDE * SIGNATURE_SIDE);
-    for cy in 0..SIGNATURE_SIDE {
-        for cx in 0..SIGNATURE_SIDE {
-            let (mut sum, mut count) = (0u32, 0u32);
-            for y in (cy * cell_h..(cy + 1) * cell_h).step_by(3) {
-                let row = y * stride + cx * cell_w;
-                for value in luma[row..row + cell_w].iter().step_by(3) {
-                    sum += *value as u32;
-                    count += 1;
+        if !matches!(&self.settled, Some(s) if s.view.movement(look) <= SAME_VIEW) {
+            let (view, since) = (look.clone(), now_ms);
+            self.settled = Some(Settled { view, since, other_frames: 0, same_until: 0 });
+        }
+        let Some(settled) = &mut self.settled else { return false };
+        let quiet = steadiness >= 1.0 && now_ms.saturating_sub(settled.since) >= SETTLE_MS;
+
+        match &self.last_shot {
+            None => quiet,
+            Some(LastShot::Page(last)) => {
+                if !quiet || now_ms < settled.same_until {
+                    return false;
                 }
+                if settled.other_frames < OTHER_FRAMES {
+                    let allowed = if self.removed { SAME_PAGE } else { SAME_UNTOUCHED };
+                    if last.difference(look) > allowed {
+                        settled.other_frames += 1;
+                    } else {
+                        settled.other_frames = 0;
+                        settled.same_until = now_ms + RECHECK_MS;
+                    }
+                }
+                settled.other_frames >= OTHER_FRAMES
             }
-            out.push((sum / count.max(1)) as u8);
+            Some(LastShot::Unseen { at_ms }) => {
+                if now_ms.saturating_sub(*at_ms) < OUTLINE_LATE_MS {
+                    // The outline came just after the photo, so this is the page on it.
+                    self.last_shot = Some(LastShot::Page(look.clone()));
+                    self.removed = false;
+                    return false;
+                }
+                quiet
+            }
         }
     }
-    out
-}
 
-/// Mean difference after removing overall brightness, so exposure drift is not a new page.
-fn signature_difference(a: &[u8], b: &[u8]) -> f32 {
-    if a.len() != b.len() || a.is_empty() {
-        return f32::MAX;
+    pub fn shot_taken(&mut self, look: Option<PageLook>, now_ms: u64) {
+        self.last_shot = Some(match look {
+            Some(look) => LastShot::Page(look),
+            None => LastShot::Unseen { at_ms: now_ms },
+        });
+        self.removed = false;
+        self.missing = 0;
+        self.settled = None;
     }
-    let mean = |s: &[u8]| s.iter().map(|&v| v as f32).sum::<f32>() / s.len() as f32;
-    let (mean_a, mean_b) = (mean(a), mean(b));
-    a.iter()
-        .zip(b)
-        .map(|(&x, &y)| ((x as f32 - mean_a) - (y as f32 - mean_b)).abs())
-        .sum::<f32>()
-        / a.len() as f32
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::page_change::sample::{corners, form, look};
     use crate::pipeline::recipe::Point2D;
 
     fn quad(offset: f32) -> Quad {
@@ -306,28 +341,55 @@ mod tests {
         assert!(tracker.update(None, 400).quad.is_none());
     }
 
-    #[test]
-    fn auto_shutter_takes_each_page_once() {
-        let page_a = vec![100u8; 256];
-        let brighter_a = vec![130u8; 256];
-        let page_b: Vec<u8> = (0..256).map(|i| if i % 2 == 0 { 90 } else { 110 }).collect();
-        let mut shutter = AutoShutter::default();
-        assert!(!shutter.should_fire(true, 0.5, &page_a));
-        assert!(shutter.should_fire(true, 1.0, &page_a));
-        shutter.shot_taken(page_a.clone());
-        assert!(!shutter.should_fire(true, 1.0, &page_a));
-        assert!(!shutter.should_fire(true, 1.0, &brighter_a));
-        assert!(shutter.should_fire(true, 1.0, &page_b));
+    /// Shows a page for a second, 30 frames a second; true if a photo would be taken.
+    fn hold(shutter: &mut AutoShutter, look: &PageLook, now_ms: &mut u64) -> bool {
+        (0..30).any(|_| {
+            *now_ms += 33;
+            shutter.should_fire(Some(look), 1.0, *now_ms)
+        })
+    }
+
+    fn remove(shutter: &mut AutoShutter, now_ms: &mut u64) {
+        for _ in 0..REMOVED_AFTER {
+            *now_ms += 33;
+            assert!(!shutter.should_fire(None, 0.0, *now_ms));
+        }
     }
 
     #[test]
-    fn putting_the_same_page_back_does_not_fire_again() {
-        let page = vec![100u8; 256];
-        let mut shutter = AutoShutter::default();
-        shutter.shot_taken(page.clone());
-        for _ in 0..REMOVED_AFTER {
-            assert!(!shutter.should_fire(false, 0.0, &page));
+    fn a_page_is_taken_once_wherever_it_moves() {
+        let (mut shutter, mut now) = (AutoShutter::default(), 0);
+        let sheet = form(1);
+        let first = look(&sheet, &corners(45.0, 40.0, 380.0));
+        assert!(!shutter.should_fire(Some(&first), 0.5, 0));
+        assert!(hold(&mut shutter, &first, &mut now));
+        shutter.shot_taken(Some(first), now);
+        for (x, y) in [(45.0, 40.0), (52.0, 44.0), (75.0, 70.0)] {
+            assert!(!hold(&mut shutter, &look(&sheet, &corners(x, y, 380.0)), &mut now));
         }
-        assert!(!shutter.should_fire(true, 1.0, &page));
+        remove(&mut shutter, &mut now);
+        assert!(!hold(&mut shutter, &look(&sheet, &corners(60.0, 50.0, 370.0)), &mut now));
+    }
+
+    #[test]
+    fn the_next_form_is_taken_once_it_lies_still() {
+        let (mut shutter, mut now) = (AutoShutter::default(), 0);
+        let quad = corners(45.0, 40.0, 380.0);
+        shutter.shot_taken(Some(look(&form(1), &quad)), now);
+        remove(&mut shutter, &mut now);
+        let next = look(&form(2), &corners(50.0, 45.0, 375.0));
+        assert!(!shutter.should_fire(Some(&next), 1.0, now + 33), "still settling");
+        assert!(hold(&mut shutter, &next, &mut now));
+    }
+
+    #[test]
+    fn a_tap_before_the_outline_shows_counts_for_that_page() {
+        let (mut shutter, mut now) = (AutoShutter::default(), 0);
+        let quad = corners(45.0, 40.0, 380.0);
+        shutter.shot_taken(None, now);
+        remove(&mut shutter, &mut now);
+        assert!(!hold(&mut shutter, &look(&form(1), &quad), &mut now));
+        remove(&mut shutter, &mut now);
+        assert!(hold(&mut shutter, &look(&form(2), &quad), &mut now));
     }
 }

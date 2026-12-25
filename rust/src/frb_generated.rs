@@ -787,11 +787,13 @@ impl SseDecode for crate::api::camera_api::CameraEvent {
         let mut var_kind = <crate::api::camera_api::CameraEventKind>::sse_decode(deserializer);
         let mut var_quad = <Vec<crate::pipeline::recipe::Point2D>>::sse_decode(deserializer);
         let mut var_steadiness = <f32>::sse_decode(deserializer);
+        let mut var_onlyPrint = <bool>::sse_decode(deserializer);
         let mut var_framesPerSecond = <f32>::sse_decode(deserializer);
         let mut var_analysisMs = <f32>::sse_decode(deserializer);
         let mut var_path = <Option<String>>::sse_decode(deserializer);
         let mut var_doubtful = <bool>::sse_decode(deserializer);
         let mut var_blurry = <bool>::sse_decode(deserializer);
+        let mut var_repeated = <bool>::sse_decode(deserializer);
         let mut var_quarterTurns = <i32>::sse_decode(deserializer);
         let mut var_thumbnail = <Option<Vec<u8>>>::sse_decode(deserializer);
         let mut var_message = <Option<String>>::sse_decode(deserializer);
@@ -799,11 +801,13 @@ impl SseDecode for crate::api::camera_api::CameraEvent {
             kind: var_kind,
             quad: var_quad,
             steadiness: var_steadiness,
+            only_print: var_onlyPrint,
             frames_per_second: var_framesPerSecond,
             analysis_ms: var_analysisMs,
             path: var_path,
             doubtful: var_doubtful,
             blurry: var_blurry,
+            repeated: var_repeated,
             quarter_turns: var_quarterTurns,
             thumbnail: var_thumbnail,
             message: var_message,
@@ -1417,11 +1421,13 @@ impl flutter_rust_bridge::IntoDart for crate::api::camera_api::CameraEvent {
             self.kind.into_into_dart().into_dart(),
             self.quad.into_into_dart().into_dart(),
             self.steadiness.into_into_dart().into_dart(),
+            self.only_print.into_into_dart().into_dart(),
             self.frames_per_second.into_into_dart().into_dart(),
             self.analysis_ms.into_into_dart().into_dart(),
             self.path.into_into_dart().into_dart(),
             self.doubtful.into_into_dart().into_dart(),
             self.blurry.into_into_dart().into_dart(),
+            self.repeated.into_into_dart().into_dart(),
             self.quarter_turns.into_into_dart().into_dart(),
             self.thumbnail.into_into_dart().into_dart(),
             self.message.into_into_dart().into_dart(),
@@ -1819,11 +1825,13 @@ impl SseEncode for crate::api::camera_api::CameraEvent {
         <crate::api::camera_api::CameraEventKind>::sse_encode(self.kind, serializer);
         <Vec<crate::pipeline::recipe::Point2D>>::sse_encode(self.quad, serializer);
         <f32>::sse_encode(self.steadiness, serializer);
+        <bool>::sse_encode(self.only_print, serializer);
         <f32>::sse_encode(self.frames_per_second, serializer);
         <f32>::sse_encode(self.analysis_ms, serializer);
         <Option<String>>::sse_encode(self.path, serializer);
         <bool>::sse_encode(self.doubtful, serializer);
         <bool>::sse_encode(self.blurry, serializer);
+        <bool>::sse_encode(self.repeated, serializer);
         <i32>::sse_encode(self.quarter_turns, serializer);
         <Option<Vec<u8>>>::sse_encode(self.thumbnail, serializer);
         <Option<String>>::sse_encode(self.message, serializer);

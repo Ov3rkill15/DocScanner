@@ -47,9 +47,7 @@ class EditorScreen extends StatefulWidget {
     this.autoOpenInspectorTab,
     this.controllerOverride,
   }) : assert(
-          document != null ||
-              imagePaths != null ||
-              controllerOverride != null,
+          document != null || imagePaths != null || controllerOverride != null,
           'EditorScreen requires document, imagePaths, or controllerOverride',
         );
 
@@ -154,8 +152,17 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  final ScrollController _stripScroll = ScrollController();
+  double _stripFinger = 0;
+  double _stripStart = 0;
+
+  /// Where the held page came from; null while none is held.
+  int? _stripFrom;
+  int _stripPlace = 0;
+
   @override
   void dispose() {
+    _stripScroll.dispose();
     _zoomController.dispose();
     if (_ownsController) {
       _controller.dispose();
@@ -376,7 +383,8 @@ class _EditorScreenState extends State<EditorScreen> {
                             ),
                             IconButton(
                               onPressed: () => Navigator.pop(ctx),
-                              icon: Icon(LucideIcons.x, color: pal.ink, size: 19),
+                              icon:
+                                  Icon(LucideIcons.x, color: pal.ink, size: 19),
                             ),
                           ],
                         ),
@@ -970,8 +978,7 @@ class _EditorScreenState extends State<EditorScreen> {
     if (!mounted || action == null) return;
     if (action == 'scan') {
       try {
-        final paths =
-            await scanPages(context, _scannerChannel);
+        final paths = await scanPages(context, _scannerChannel);
         _scannedPaths.addAll(paths);
         if (paths.isNotEmpty && mounted) {
           _controller.appendImagePaths(paths);
@@ -1136,7 +1143,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.72),
+                                      color:
+                                          Colors.black.withValues(alpha: 0.72),
                                       borderRadius: BorderRadius.circular(99),
                                     ),
                                     child: Text(
@@ -1360,7 +1368,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 behavior: HitTestBehavior.opaque,
                 onTap: _isSaving ? null : _handleSaveTap,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
                   child: Center(
                     child: Container(
                       height: 44,
@@ -1568,7 +1577,6 @@ class _EditorScreenState extends State<EditorScreen> {
                       ),
                     ),
                   ),
-
                 if (showSplit)
                   ClipRect(
                     clipper: _LeftSplitClipper(splitFraction: _splitRatio),
@@ -1581,7 +1589,6 @@ class _EditorScreenState extends State<EditorScreen> {
                       ),
                     ),
                   ),
-
                 if (showSplit)
                   Positioned(
                     top: 12,
@@ -1602,7 +1609,6 @@ class _EditorScreenState extends State<EditorScreen> {
                       ),
                     ),
                   ),
-
                 if (hasFilterDelta)
                   Positioned(
                     top: 10,
@@ -1620,7 +1626,6 @@ class _EditorScreenState extends State<EditorScreen> {
                       ),
                     ),
                   ),
-
                 if (showSplit) ...[
                   Positioned(
                     top: 0,
@@ -1685,7 +1690,6 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                   ),
                 ],
-
                 if (_controller.isRenderingPreview)
                   Positioned(
                     bottom: 12,
@@ -1707,6 +1711,34 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  /// Width of a page in the filmstrip with the gap after it.
+  static const _stripStep = 54.0;
+
+  void _pickUpStripPage(int index) {
+    HapticFeedback.mediumImpact();
+    _stripFrom = index;
+    _stripPlace = index;
+    _stripStart = _stripFinger + _stripScroll.offset;
+  }
+
+  /// One tick for every place the held page passes.
+  void _feelStripPlaces(double finger) {
+    _stripFinger = finger;
+    final from = _stripFrom;
+    if (from == null) return;
+    final moved = finger + _stripScroll.offset - _stripStart;
+    final place = (from + (moved / _stripStep).round())
+        .clamp(0, _controller.pages.length - 1);
+    if (place == _stripPlace) return;
+    _stripPlace = place;
+    HapticFeedback.selectionClick();
+  }
+
+  void _dropStripPage() {
+    _stripFrom = null;
+    HapticFeedback.lightImpact();
+  }
+
   Widget _buildPageFilmstrip(AppPalette pal) {
     final pages = _controller.pages;
     return SizedBox(
@@ -1716,82 +1748,91 @@ class _EditorScreenState extends State<EditorScreen> {
         child: Row(
           children: [
             Expanded(
-              child: ReorderableListView.builder(
-                scrollDirection: Axis.horizontal,
-                buildDefaultDragHandles: true,
-                proxyDecorator: (child, _, _) => Material(
-                  color: Colors.transparent,
-                  child: child,
-                ),
-                onReorderItem: _controller.reorderPagesTarget,
-                itemCount: pages.length,
-                itemBuilder: (context, idx) {
-                  final page = pages[idx];
-                  final isActive = idx == _controller.currentIndex;
-                  final memThumb = _controller.filmstripBytesFor(page);
-                  return Padding(
-                    key: ValueKey('filmstrip_${page.id}'),
-                    padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
-                    child: GestureDetector(
-                      onTap: () {
-                        _resetZoom();
-                        _controller.selectPage(idx);
-                      },
-                      child: AnimatedOpacity(
-                        duration: _animDuration(context, 140),
-                        opacity: isActive ? 1.0 : 0.62,
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: pal.canvas,
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(
-                              color: isActive ? pal.accent : pal.border,
-                              width: isActive ? 2 : 1,
+              child: Listener(
+                onPointerDown: (event) => _stripFinger = event.position.dx,
+                onPointerMove: (event) => _feelStripPlaces(event.position.dx),
+                child: ReorderableListView.builder(
+                  scrollController: _stripScroll,
+                  scrollDirection: Axis.horizontal,
+                  buildDefaultDragHandles: true,
+                  proxyDecorator: (child, _, _) => Material(
+                    color: Colors.transparent,
+                    child: child,
+                  ),
+                  onReorderStart: _pickUpStripPage,
+                  onReorderEnd: (_) => _dropStripPage(),
+                  onReorderItem: _controller.reorderPagesTarget,
+                  itemCount: pages.length,
+                  itemBuilder: (context, idx) {
+                    final page = pages[idx];
+                    final isActive = idx == _controller.currentIndex;
+                    final memThumb = _controller.filmstripBytesFor(page);
+                    return Padding(
+                      key: ValueKey('filmstrip_${page.id}'),
+                      padding:
+                          const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                      child: GestureDetector(
+                        onTap: () {
+                          _resetZoom();
+                          _controller.selectPage(idx);
+                        },
+                        child: AnimatedOpacity(
+                          duration: _animDuration(context, 140),
+                          opacity: isActive ? 1.0 : 0.62,
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              color: pal.canvas,
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(
+                                color: isActive ? pal.accent : pal.border,
+                                width: isActive ? 2 : 1,
+                              ),
                             ),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: SizedBox(
-                              width: 40,
-                              height: 52,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  _buildThumbWidget(page, memThumb, pal),
-                                  Positioned(
-                                    right: 2,
-                                    bottom: 2,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                        vertical: 1,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            Colors.black.withValues(alpha: 0.75),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        '${idx + 1}',
-                                        style: AppTheme.jakarta(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: Colors.white,
-                                          tabular: true,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: SizedBox(
+                                width: 40,
+                                height: 52,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    _buildThumbWidget(page, memThumb, pal),
+                                    Positioned(
+                                      right: 2,
+                                      bottom: 2,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                          vertical: 1,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.75),
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                        ),
+                                        child: Text(
+                                          '${idx + 1}',
+                                          style: AppTheme.jakarta(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white,
+                                            tabular: true,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
             const SizedBox(width: 6),
@@ -2304,9 +2345,8 @@ class _DockToolItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color fg = isDestructive
-        ? pal.danger
-        : (isActive ? pal.ink : pal.body);
+    final Color fg =
+        isDestructive ? pal.danger : (isActive ? pal.ink : pal.body);
 
     return Expanded(
       child: Semantics(
@@ -2324,9 +2364,7 @@ class _DockToolItem extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
                   decoration: BoxDecoration(
-                    color: isActive
-                        ? pal.track
-                        : Colors.transparent,
+                    color: isActive ? pal.track : Colors.transparent,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Icon(icon, size: 21, color: fg),
@@ -2418,4 +2456,3 @@ class _EditorSheetTile extends StatelessWidget {
     );
   }
 }
-
