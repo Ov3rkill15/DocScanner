@@ -257,6 +257,12 @@ class _CameraScreenState extends State<CameraScreen>
                     ),
                   ),
                 ),
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: Center(child: _buildNotice()),
+              ),
               IgnorePointer(
                 child: FadeTransition(
                   opacity: _flash,
@@ -267,6 +273,29 @@ class _CameraScreenState extends State<CameraScreen>
           ),
         ),
       ),
+    );
+  }
+
+  /// Sits on the preview, because the shutter must stay reachable.
+  Widget _buildNotice() {
+    if (_camera.repeated case final page?) {
+      return _Pill(
+        label: 'Mirip halaman sebelumnya. Hapus',
+        background: _pal.ink,
+        foreground: _pal.canvas,
+        onTap: () => _camera.removePage(page),
+      );
+    }
+    return ValueListenableBuilder(
+      valueListenable: _camera.tooClose,
+      builder: (_, tooClose, _) => tooClose
+          ? _Pill(
+              label: 'Tepi kertas belum terlihat, mundurkan sedikit',
+              background: _pal.canvas,
+              foreground: _pal.ink,
+              onTap: null,
+            )
+          : const SizedBox.shrink(),
     );
   }
 

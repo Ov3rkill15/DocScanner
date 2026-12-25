@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 /// Why the user should look at a page again.
 enum PageIssue {
   blurry('Buram'),
+  repeated('Mirip'),
   outline('Cek tepi');
 
   final String label;

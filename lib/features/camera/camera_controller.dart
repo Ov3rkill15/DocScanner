@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../services/native_scanner_channel.dart';
+import '../../services/page_direction.dart';
 import '../../services/scan_session.dart';
 import '../../src/rust/api/camera_api.dart' as rust;
 import '../../src/rust/error.dart';
@@ -24,7 +25,9 @@ typedef CameraPreview = ({int textureId, int quarterTurns, double aspectRatio});
 /// Connects the camera screen to the Rust camera. Frame updates go through [outline]
 /// only, so 30 updates a second never rebuild the screen.
 class CameraController extends ChangeNotifier {
-  CameraController(this._channel, {this.pageLimit});
+  CameraController(this._channel, {this.pageLimit}) {
+    _turned = PageDirection.turned.listen(_onTurned);
+  }
 
   final NativeScannerChannel _channel;
 
@@ -33,7 +36,12 @@ class CameraController extends ChangeNotifier {
 
   final ValueNotifier<LiveOutline> outline = ValueNotifier(LiveOutline.none);
 
-  /// Outline updates per second and milliseconds spent on each.
+  /// A table fills the view but the edges of its page do not show, so no photo will be taken.
+  final ValueNotifier<bool> tooClose = ValueNotifier(false);
+  int _framesTooClose = 0;
+
+  /// The last page when it shows the same as the one before it, so it can be dropped at once.
+  CapturedPage? repeated;
 
   final List<CapturedPage> pages = [];
   CameraPreview? preview;
@@ -55,7 +63,11 @@ class CameraController extends ChangeNotifier {
   /// Called with a short message when one photo fails.
   void Function(String message)? onShotFailed;
 
+  /// About half a second, so the hint does not flash while a page is being put down.
+  static const _framesBeforeHint = 15;
+
   StreamSubscription<rust.CameraEvent>? _events;
+  late final StreamSubscription<String> _turned;
   Future<void> _queue = Future.value();
   bool _disposed = false;
 
@@ -72,9 +84,17 @@ class CameraController extends ChangeNotifier {
 
   /// Opening and closing overlap when the app is switched quickly, so they run one at a time.
   Future<void> _inOrder(Future<void> Function() step) {
-    return _queue = _queue.then((_) => step()).catchError(
-          (Object e) => debugPrint('CameraController: $e'),
-        );
+    return _queue = _queue
+        .then((_) => step())
+        .catchError((Object e) => debugPrint('CameraController: $e'));
+  }
+
+  void _onTurned(String path) {
+    final index = pages.indexWhere((page) => page.path == path);
+    final thumbnail = ScanSession.thumbnailOf(path);
+    if (index < 0 || thumbnail == null) return;
+    pages[index] = pages[index].withThumbnail(thumbnail);
+    _changed();
   }
 
   Future<void> _open() async {
@@ -112,6 +132,8 @@ class CameraController extends ChangeNotifier {
     if (preview == null && _events == null) return;
     preview = null;
     outline.value = LiveOutline.none;
+    _framesTooClose = 0;
+    tooClose.value = false;
     _changed();
     await rust.cameraStop();
     // Photos already taken are still being saved, so keep listening until they arrive.
@@ -135,9 +157,12 @@ class CameraController extends ChangeNotifier {
       case rust.CameraEventKind.frame:
         if (preview == null) return;
         outline.value = LiveOutline(event.quad, event.steadiness);
+        _framesTooClose = event.onlyPrint ? _framesTooClose + 1 : 0;
+        tooClose.value = _framesTooClose >= _framesBeforeHint;
       case rust.CameraEventKind.shotStarted:
         shotsTaken++;
         saving++;
+        repeated = null;
         _changed();
       case rust.CameraEventKind.pageReady:
         if (saving > 0) saving--;
@@ -148,18 +173,21 @@ class CameraController extends ChangeNotifier {
           quarterTurns: event.quarterTurns,
           thumbnail: event.thumbnail,
         );
-        pages.add(
-          CapturedPage(
-            path,
-            event.thumbnail,
-            // A photo that must be taken again matters more than its outline.
-            issue: event.blurry
-                ? PageIssue.blurry
-                : event.doubtful
-                    ? PageIssue.outline
-                    : null,
-          ),
+        final page = CapturedPage(
+          path,
+          event.thumbnail,
+          // The issue that costs most to miss comes first.
+          issue: event.blurry
+              ? PageIssue.blurry
+              : event.repeated
+                  ? PageIssue.repeated
+                  : event.doubtful
+                      ? PageIssue.outline
+                      : null,
         );
+        pages.add(page);
+        if (event.repeated) repeated = page;
+        PageDirection.check(path);
         _changed();
       case rust.CameraEventKind.shotFailed:
         if (saving > 0) saving--;
@@ -197,7 +225,8 @@ class CameraController extends ChangeNotifier {
   }
 
   void removePage(CapturedPage page) {
-    pages.remove(page);
+    pages.removeWhere((p) => p.path == page.path);
+    if (repeated?.path == page.path) repeated = null;
     ScanSession.release([page.path]);
     _changed();
   }
@@ -230,6 +259,7 @@ class CameraController extends ChangeNotifier {
   @override
   void dispose() {
     unawaited(close());
+    unawaited(_turned.cancel());
     _disposed = true;
     super.dispose();
   }

@@ -1,17 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../config/app_theme.dart';
 import '../../models/recipe_extensions.dart';
 import '../../services/native_scanner_channel.dart';
+import '../../services/page_direction.dart';
 import '../../services/rust_imaging_service.dart';
 import '../../services/scan_session.dart';
 import '../crop/crop_screen.dart';
 import 'camera_screen.dart';
 import 'captured_page.dart';
 import 'discard_dialog.dart';
+import 'page_viewer_screen.dart';
 
-enum _PageAction { outline, retake, remove }
+enum _PageAction { outline, turn, retake, remove }
 
 /// Shows every page once scanning is done, so a bad one can be fixed, taken again or dropped.
 /// Pages that need a look are marked. Pops the pages to keep; null when all are discarded.
@@ -44,10 +48,42 @@ class _ReviewScreenState extends State<ReviewScreen> {
   final List<CapturedPage> _dropped = [];
   bool _leaving = false;
 
+  /// Waiting for the direction of the last pages before going on.
+  bool _finishing = false;
+
+  /// Tells the page viewer, which lies above this screen, that [_pages] changed.
+  final ValueNotifier<int> _changes = ValueNotifier(0);
+  late final StreamSubscription<String> _turned;
+
   @override
   void initState() {
     super.initState();
+    _turned = PageDirection.turned.listen(_showSavedThumbnail);
     _addMissingThumbnails();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_turned.cancel());
+    _changes.dispose();
+    super.dispose();
+  }
+
+  void _update(VoidCallback change) {
+    if (!mounted) return;
+    setState(change);
+    _changes.value++;
+  }
+
+  /// By path, because a page is replaced when its picture changes.
+  int _indexOf(CapturedPage page) =>
+      _pages.indexWhere((p) => p.path == page.path);
+
+  void _showSavedThumbnail(String path) {
+    final thumbnail = ScanSession.thumbnailOf(path);
+    final index = _pages.indexWhere((page) => page.path == path);
+    if (index < 0 || thumbnail == null) return;
+    _update(() => _pages[index] = _pages[index].withThumbnail(thumbnail));
   }
 
   Future<void> _addMissingThumbnails() async {
@@ -65,10 +101,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
         jpegQuality: 80,
       );
       ScanSession.setThumbnail(path, thumbnail);
-      final index = _pages.indexWhere((page) => page.path == path);
-      if (mounted && index >= 0) {
-        setState(() => _pages[index] = _pages[index].withThumbnail(thumbnail));
-      }
+      _showSavedThumbnail(path);
     } catch (e) {
       // The page itself is fine; only its small picture is missing or old.
       debugPrint('ReviewScreen: $e');
@@ -93,9 +126,65 @@ class _ReviewScreenState extends State<ReviewScreen> {
       corners: result.cropQuad,
       quarterTurns: result.rotationQuarters,
     );
-    final index = _pages.indexOf(page);
-    if (index >= 0) setState(() => _pages[index] = page.withOutlineChecked());
+    final index = _indexOf(page);
+    if (index >= 0) {
+      _update(() => _pages[index] = _pages[index].withOutlineChecked());
+    }
     await _refreshThumbnail(page.path);
+  }
+
+  Future<void> _turn(CapturedPage page) async {
+    final known = ScanSession.cropOf(page.path);
+    ScanSession.remember(
+      page.path,
+      corners: known?.corners ?? const [],
+      quarterTurns: (known?.quarterTurns ?? 0) + 1,
+      thumbnail: page.thumbnail,
+    );
+    _update(() {});
+    await _refreshThumbnail(page.path);
+  }
+
+  Future<void> _turnAll() async {
+    for (final page in List.of(_pages)) {
+      await _turn(page);
+      if (!mounted) return;
+    }
+  }
+
+  Future<void> _open(CapturedPage page) {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PageViewerScreen(
+          initialIndex: _indexOf(page),
+          pages: () => _pages,
+          changes: _changes,
+          imaging: _imaging,
+          onAdjust: _adjust,
+          onTurn: _turn,
+          onRetake: _retake,
+          onRemove: _remove,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _finish() async {
+    if (_finishing) return;
+    setState(() => _finishing = true);
+    // The editor takes over the direction, so it has to be known by then. A page that takes
+    // this long to read is left as it is.
+    await PageDirection.settled.timeout(
+      const Duration(seconds: 4),
+      onTimeout: () {},
+    );
+    if (!mounted) return;
+    // Something was opened meanwhile, such as the question before discarding; that goes first.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+      setState(() => _finishing = false);
+      return;
+    }
+    _leave(_pages);
   }
 
   /// Opens the camera for more pages; empty when the user comes back without any.
@@ -110,8 +199,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
       case CameraPages(:final pages):
         return pages;
       case CameraUnavailable(:final reason):
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(reason)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(reason)));
         return const [];
       case null:
         return const [];
@@ -126,14 +216,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final pages = await _scan(
       limit: limit == null ? null : limit - _pages.length,
     );
-    if (mounted && pages.isNotEmpty) setState(() => _pages.addAll(pages));
+    if (pages.isNotEmpty) _update(() => _pages.addAll(pages));
   }
 
   Future<void> _retake(CapturedPage page) async {
     final pages = await _scan(limit: 1);
-    final index = _pages.indexOf(page);
+    final index = _indexOf(page);
     if (!mounted || pages.isEmpty || index < 0) return;
-    setState(() {
+    _update(() {
       _pages[index] = pages.first;
       // The camera may have caught one more before it closed.
       _dropped
@@ -144,8 +234,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   Future<void> _remove(CapturedPage page) async {
     if (_pages.length == 1) return _confirmLeave();
-    final index = _pages.indexOf(page);
-    setState(() {
+    final index = _indexOf(page);
+    if (index < 0) return;
+    _update(() {
       _pages.removeAt(index);
       _dropped.add(page);
     });
@@ -160,9 +251,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
             onPressed: () {
               if (!mounted || _leaving || !_canAdd) return;
               if (!_dropped.remove(page)) return;
-              setState(
-                () => _pages.insert(index.clamp(0, _pages.length), page),
-              );
+              _update(() => _pages.insert(index.clamp(0, _pages.length), page));
             },
           ),
         ),
@@ -194,6 +283,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               option(_PageAction.outline, LucideIcons.crop, 'Atur tepi'),
+              option(_PageAction.turn, LucideIcons.rotateCw, 'Putar'),
               option(_PageAction.retake, LucideIcons.camera, 'Foto ulang'),
               option(_PageAction.remove, LucideIcons.trash2, 'Hapus halaman'),
             ],
@@ -205,6 +295,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
     switch (action) {
       case _PageAction.outline:
         await _adjust(page);
+      case _PageAction.turn:
+        await _turn(page);
       case _PageAction.retake:
         await _retake(page);
       case _PageAction.remove:
@@ -249,14 +341,22 @@ class _ReviewScreenState extends State<ReviewScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton(
-                  tooltip: 'Tutup',
-                  color: pal.ink,
-                  icon: const Icon(LucideIcons.x),
-                  onPressed: _confirmLeave,
-                ),
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Tutup',
+                    color: pal.ink,
+                    icon: const Icon(LucideIcons.x),
+                    onPressed: _confirmLeave,
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: pal.ink),
+                    onPressed: _turnAll,
+                    child: const Text('Putar semua'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
@@ -274,7 +374,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                     const SizedBox(height: 4),
                     Text(
                       marked == 0
-                          ? 'Ketuk halaman kalau tepinya belum pas.'
+                          ? 'Ketuk halaman untuk melihatnya lebih besar.'
                           : '$marked halaman perlu dicek lagi.',
                       style: AppTheme.jakarta(fontSize: 14, color: pal.body),
                     ),
@@ -294,7 +394,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   itemBuilder: (_, index) => _PageTile(
                     number: index + 1,
                     page: _pages[index],
-                    onTap: () => _adjust(_pages[index]),
+                    onTap: () => _open(_pages[index]),
                     onMore: () => _showActions(_pages[index]),
                   ),
                 ),
@@ -323,8 +423,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
                       child: SizedBox(
                         height: 52,
                         child: FilledButton(
-                          onPressed: () => _leave(_pages),
-                          child: const Text('Lanjut'),
+                          onPressed: _finishing ? null : _finish,
+                          child: Text(_finishing ? 'Merapikan arah' : 'Lanjut'),
                         ),
                       ),
                     ),
@@ -363,7 +463,7 @@ class _PageTile extends StatelessWidget {
           child: Center(
             child: Semantics(
               button: true,
-              label: 'Halaman $number, atur tepi',
+              label: 'Halaman $number, lihat',
               excludeSemantics: true,
               child: GestureDetector(
                 onTap: onTap,
