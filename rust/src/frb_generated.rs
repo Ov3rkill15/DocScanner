@@ -733,9 +733,8 @@ fn wire__crate__api__imaging_api__store_missing_views_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, ()>((move || {
-                    let output_ok = Ok::<_, ()>({
-                        crate::api::imaging_api::store_missing_views(api_paths);
-                    })?;
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::imaging_api::store_missing_views(api_paths))?;
                     std::result::Result::Ok(output_ok)
                 })())
             }

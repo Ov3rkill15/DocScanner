@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
@@ -79,16 +80,34 @@ class _ExportSheetState extends State<ExportSheet> {
 
   late final TextEditingController _fileNameController;
   ExportFormat _format = ExportFormat.pdf;
-  double _targetMb = 2.0;
+
+  /// Changes with every step of the slider, so only what shows it is built again.
+  final _targetMb = ValueNotifier(2.0);
   bool _makeSearchable = true;
   bool _showPageNumbers = false;
   bool _enableWatermark = false;
   String _watermarkText = 'SALINAN';
 
-  PdfSizeEstimate? _estimate;
+  final _estimate = ValueNotifier<PdfSizeEstimate?>(null);
+  int _estimateRun = 0;
   Timer? _estimateDebounce;
   bool _isSuggestingName = false;
   bool _isExporting = false;
+
+  bool _allPages = true;
+  late final _firstPage = TextEditingController(text: '1');
+  late final _lastPage = TextEditingController(text: '${widget.pages.length}');
+
+  /// First and last page to export, counted from 1. An empty or impossible number means the end.
+  (int, int) get _range {
+    final count = widget.pages.length;
+    if (_allPages) return (1, count);
+    final from = (int.tryParse(_firstPage.text) ?? 1).clamp(1, count);
+    final to = (int.tryParse(_lastPage.text) ?? count).clamp(1, count);
+    return from <= to ? (from, to) : (to, from);
+  }
+
+  List<ScanPage> get _pages => widget.pages.sublist(_range.$1 - 1, _range.$2);
 
   @override
   void initState() {
@@ -104,7 +123,7 @@ class _ExportSheetState extends State<ExportSheet> {
     );
 
     final settings = SettingsService.notifier.value;
-    _targetMb = settings.defaultTargetMb.clamp(0.5, 8.0);
+    _targetMb.value = settings.defaultTargetMb.clamp(0.5, 8.0);
     _makeSearchable = settings.autoOcrOnExport;
     _showPageNumbers = settings.showPageNumbers;
     if (widget.initialWatermarkText != null &&
@@ -124,6 +143,10 @@ class _ExportSheetState extends State<ExportSheet> {
   void dispose() {
     _estimateDebounce?.cancel();
     _fileNameController.dispose();
+    _firstPage.dispose();
+    _lastPage.dispose();
+    _targetMb.dispose();
+    _estimate.dispose();
     super.dispose();
   }
 
@@ -133,22 +156,22 @@ class _ExportSheetState extends State<ExportSheet> {
       _runEstimate();
     } else {
       _estimateDebounce = Timer(
-        const Duration(milliseconds: 50),
+        const Duration(milliseconds: 80),
         _runEstimate,
       );
     }
   }
 
   Future<void> _runEstimate() async {
+    final run = ++_estimateRun;
     try {
-      final recipes = widget.pages.map((p) => p.recipe).toList();
+      final recipes = _pages.map((p) => p.recipe).toList();
       final est = await _pdfService.estimatePdfSize(
         recipes: recipes,
-        targetSizeMb: _targetMb,
+        targetSizeMb: _targetMb.value,
         makeSearchable: _format == ExportFormat.pdf && _makeSearchable,
       );
-      if (!mounted) return;
-      setState(() => _estimate = est);
+      if (mounted && run == _estimateRun) _estimate.value = est;
     } catch (_) {}
   }
 
@@ -253,18 +276,27 @@ class _ExportSheetState extends State<ExportSheet> {
     if (_isExporting || widget.pages.isEmpty) return;
     setState(() => _isExporting = true);
 
+    final (from, to) = _range;
+    final pages = _pages;
+    final isPart = pages.length < widget.pages.length;
+    final typedName = _fileNameController.text.trim().isEmpty
+        ? widget.initialTitle
+        : _fileNameController.text.trim();
+    // A part must not take the place of the whole document.
     final baseName = FileService.sanitizeFileName(
-      _fileNameController.text.trim().isEmpty
-          ? widget.initialTitle
-          : _fileNameController.text,
+      !isPart
+          ? typedName
+          : from == to
+              ? '${typedName}_hal_$from'
+              : '${typedName}_hal_$from-$to',
     );
 
     try {
       if (_format == ExportFormat.pdf) {
         final built = await _pdfService.buildPdfFromPages(
-          pages: widget.pages,
+          pages: pages,
           title: baseName,
-          targetSizeMb: _targetMb,
+          targetSizeMb: _targetMb.value,
           showPageNumbers: _showPageNumbers,
           watermarkText: _enableWatermark ? _watermarkText : null,
           makeSearchable: _makeSearchable,
@@ -272,10 +304,10 @@ class _ExportSheetState extends State<ExportSheet> {
 
         if (widget.persistedDocument != null) {
           final allDocs = await _fileService.loadDocuments();
-          final idx = allDocs
-              .indexWhere((d) => d.id == widget.persistedDocument!.id);
+          final idx =
+              allDocs.indexWhere((d) => d.id == widget.persistedDocument!.id);
           if (idx >= 0) {
-            allDocs[idx].pdfPath = built.outputPath;
+            if (!isPart) allDocs[idx].pdfPath = built.outputPath;
             for (int i = 0;
                 i < allDocs[idx].pages.length && i < widget.pages.length;
                 i++) {
@@ -316,17 +348,18 @@ class _ExportSheetState extends State<ExportSheet> {
         }
       } else {
         final imgDir = await _fileService.getExportedImagesDirectory();
-        final dpi = _estimate?.effectiveDpi ?? 180;
+        final dpi = _estimate.value?.effectiveDpi ?? 180;
         final maxDim = (11.69 * dpi).round().clamp(1100, 3400);
-        final quality = CompressionLevel.fromTargetMb(_targetMb).quality;
+        final quality = CompressionLevel.fromTargetMb(_targetMb.value).quality;
         final exportedFiles = <String>[];
 
-        for (int i = 0; i < widget.pages.length; i++) {
-          final suffix = widget.pages.length > 1 ? '_${i + 1}' : '';
-          final fileName = '$baseName$suffix.jpg';
+        final photoName = FileService.sanitizeFileName(typedName);
+        for (final (i, page) in pages.indexed) {
+          final suffix = widget.pages.length > 1 ? '_${from + i}' : '';
+          final fileName = '$photoName$suffix.jpg';
           final privatePath = p.join(imgDir.path, fileName);
           await _imagingService.exportPageImage(
-            widget.pages[i].recipe,
+            page.recipe,
             outputPath: privatePath,
             quality: quality,
             maxDimension: maxDim,
@@ -381,17 +414,94 @@ class _ExportSheetState extends State<ExportSheet> {
     }
   }
 
+  String _estimateText(String unitWord) {
+    final target = _targetMb.value;
+    final estimate = _estimate.value;
+    final megabytes = estimate != null
+        ? estimate.estimatedBytes.toDouble() / (1024.0 * 1024.0)
+        : target * 0.85;
+    final dpi = estimate?.effectiveDpi ??
+        (((72.0 + ((target - 0.5) / 7.5) * 228.0) / 10.0).round() * 10);
+    return '~ ${megabytes.toStringAsFixed(2)} MB · ${_pages.length} $unitWord · $dpi dpi';
+  }
+
+  Widget _buildPageChoice(AppPalette pal) {
+    Widget choice(String label, bool all) {
+      final isActive = _allPages == all;
+      return Expanded(
+        child: Material(
+          color: isActive ? pal.ink : pal.tray,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              setState(() => _allPages = all);
+              _scheduleEstimate();
+            },
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 40),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              alignment: Alignment.center,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: AppTheme.jakarta(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: isActive ? pal.canvas : pal.ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget number(String label, TextEditingController text) => Expanded(
+          child: TextField(
+            controller: text,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onTap: () => text.selection =
+                TextSelection(baseOffset: 0, extentOffset: text.text.length),
+            onChanged: (_) {
+              setState(() {});
+              _scheduleEstimate();
+            },
+            decoration: InputDecoration(labelText: label),
+          ),
+        );
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            choice('Semua halaman', true),
+            const SizedBox(width: 6),
+            choice('Pilih halaman', false),
+          ],
+        ),
+        if (!_allPages) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              number('Dari', _firstPage),
+              const SizedBox(width: 10),
+              number('Sampai', _lastPage),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = AppPalette.of(context);
-    final pageCount = widget.pages.length;
+    final pageCount = _pages.length;
     final isPdf = _format == ExportFormat.pdf;
-    final estMb = _estimate != null
-        ? (_estimate!.estimatedBytes.toDouble() / (1024.0 * 1024.0))
-            .toStringAsFixed(2)
-        : (_targetMb * 0.85).toStringAsFixed(2);
-    final estDpi = _estimate?.effectiveDpi ??
-        (((72.0 + ((_targetMb - 0.5) / 7.5) * 228.0) / 10.0).round() * 10);
     final unitWord = isPdf ? 'halaman' : 'gambar';
     final destHint =
         isPdf ? 'Download/DocScanner/PDF' : 'Download/DocScanner/Foto';
@@ -443,7 +553,9 @@ class _ExportSheetState extends State<ExportSheet> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '$pageCount halaman · Tujuan: $destHint',
+                            pageCount < widget.pages.length
+                                ? '$pageCount dari ${widget.pages.length} halaman · Tujuan: $destHint'
+                                : '$pageCount halaman · Tujuan: $destHint',
                             style: AppTheme.jakarta(
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
@@ -589,6 +701,11 @@ class _ExportSheetState extends State<ExportSheet> {
                 ),
                 const SizedBox(height: 14),
 
+                if (widget.pages.length > 1) ...[
+                  _buildPageChoice(pal),
+                  const SizedBox(height: 14),
+                ],
+
                 // Target Ukuran Card
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -600,66 +717,82 @@ class _ExportSheetState extends State<ExportSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Target ukuran',
-                            style: AppTheme.jakarta(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: pal.ink,
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Target ukuran',
+                              style: AppTheme.jakarta(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: pal.ink,
+                              ),
                             ),
-                          ),
-                          Text(
-                            'Maks ${_targetMb.toStringAsFixed(1)} MB',
-                            style: AppTheme.jakarta(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: pal.ink,
-                              tabular: true,
+                            ValueListenableBuilder(
+                              valueListenable: _targetMb,
+                              builder: (_, target, _) => Text(
+                                'Maks ${target.toStringAsFixed(1)} MB',
+                                style: AppTheme.jakarta(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: pal.ink,
+                                  tabular: true,
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 10),
-                      Row(
-                        children: CompressionLevel.values.map((preset) {
-                          final active =
-                              (_targetMb - preset.targetMb).abs() < 0.12;
-                          return Expanded(
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 3),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(999),
-                                onTap: () {
-                                  setState(() => _targetMb = preset.targetMb);
-                                  _scheduleEstimate(immediate: true);
-                                },
-                                child: Container(
-                                  height: 40,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: active ? pal.ink : pal.tray,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    preset.badgeLabel.split(' (').first,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTheme.jakarta(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: active ? pal.canvas : pal.ink,
-                                      tabular: true,
+                      ValueListenableBuilder(
+                        valueListenable: _targetMb,
+                        builder: (_, target, _) => Row(
+                          children: CompressionLevel.values.map((preset) {
+                            final active =
+                                (target - preset.targetMb).abs() < 0.12;
+                            return Expanded(
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 3),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: () {
+                                    _targetMb.value = preset.targetMb;
+                                    _scheduleEstimate(immediate: true);
+                                  },
+                                  child: Container(
+                                    height: 40,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: active ? pal.ink : pal.tray,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          preset.badgeLabel.split(' (').first,
+                                          maxLines: 1,
+                                          style: AppTheme.jakarta(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color:
+                                                active ? pal.canvas : pal.ink,
+                                            tabular: true,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          );
-                        }).toList(),
+                            );
+                          }).toList(),
+                        ),
                       ),
                       SliderTheme(
                         data: SliderTheme.of(context).copyWith(
@@ -667,17 +800,18 @@ class _ExportSheetState extends State<ExportSheet> {
                           thumbColor: pal.ink,
                           inactiveTrackColor: pal.track,
                         ),
-                        child: Slider(
-                          value: _targetMb,
-                          min: 0.5,
-                          max: 8.0,
-                          divisions: 75,
-                          onChanged: (val) {
-                            setState(() {
-                              _targetMb = double.parse(val.toStringAsFixed(1));
-                            });
-                            _scheduleEstimate();
-                          },
+                        child: ValueListenableBuilder(
+                          valueListenable: _targetMb,
+                          // No steps: with them the thumb trails behind the finger.
+                          builder: (_, target, _) => Slider(
+                            value: target,
+                            min: 0.5,
+                            max: 8.0,
+                            onChanged: (value) {
+                              _targetMb.value = value;
+                              _scheduleEstimate();
+                            },
+                          ),
                         ),
                       ),
                       Row(
@@ -692,16 +826,20 @@ class _ExportSheetState extends State<ExportSheet> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              '~ $estMb MB · $pageCount $unitWord · $estDpi dpi',
-                              textAlign: TextAlign.end,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.jakarta(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: pal.body,
-                                tabular: true,
+                            child: ListenableBuilder(
+                              listenable:
+                                  Listenable.merge([_targetMb, _estimate]),
+                              builder: (_, _) => Text(
+                                _estimateText(unitWord),
+                                textAlign: TextAlign.end,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.jakarta(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: pal.body,
+                                  tabular: true,
+                                ),
                               ),
                             ),
                           ),

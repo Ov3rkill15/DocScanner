@@ -571,6 +571,7 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
             const SizedBox(height: 16),
             Text(
               'Belum ada gambar diekspor',
+              textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 6),

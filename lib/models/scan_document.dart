@@ -130,6 +130,18 @@ class ScanDocument {
     tags.removeWhere((t) => t.toLowerCase() == q);
   }
 
+  /// Which pages the user should look at again, such as "lembar 2 cek tepi".
+  List<String> get issueNotes {
+    final issues = <String, List<int>>{};
+    for (final (i, page) in pages.indexed) {
+      if (page.issue case final issue?) (issues[issue] ??= []).add(i + 1);
+    }
+    return [
+      for (final MapEntry(key: issue, value: numbers) in issues.entries)
+        'lembar ${numbers.join(' dan ')} ${issue.toLowerCase()}',
+    ];
+  }
+
   int get pageCount => pages.length;
 
   void invalidateDiskCache() {
@@ -267,9 +279,8 @@ class ScanDocument {
             ? DocumentCategories.pdf
             : DocumentCategories.document);
 
-    final rawTags = (json['tags'] as List<dynamic>?)
-        ?.whereType<String>()
-        .toList();
+    final rawTags =
+        (json['tags'] as List<dynamic>?)?.whereType<String>().toList();
 
     final hasOcrFlag = (json['hasOcr'] as bool?) ??
         pages.any(

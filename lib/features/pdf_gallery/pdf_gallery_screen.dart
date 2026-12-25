@@ -575,6 +575,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
             const SizedBox(height: 16),
             Text(
               'Belum ada file PDF tersimpan',
+              textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 6),

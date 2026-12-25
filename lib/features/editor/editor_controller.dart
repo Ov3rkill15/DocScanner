@@ -13,6 +13,7 @@ import '../../services/file_service.dart';
 import '../../services/rust_imaging_service.dart';
 import '../../services/scan_session.dart';
 import '../../src/rust/pipeline/recipe.dart';
+import '../camera/captured_page.dart';
 import '../crop/crop_screen.dart';
 import '../inspector/inspector_screen.dart';
 
@@ -73,6 +74,9 @@ class EditorController extends ChangeNotifier {
   Timer? _debounceTimer;
   bool _disposed = false;
   bool _viewsStored = false;
+
+  /// Pages added while this document was open.
+  final Set<String> _addedPageIds = {};
 
   EditorController._({
     required List<ScanPage> pages,
@@ -168,14 +172,16 @@ class EditorController extends ChangeNotifier {
     final pages = <ScanPage>[];
     for (int i = 0; i < imagePaths.length; i++) {
       final path = imagePaths[i];
-      final id = (pageIds != null && i < pageIds.length && pageIds[i].isNotEmpty)
-          ? FileService.sanitizeIdentifier(pageIds[i])
-          : 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
+      final id =
+          (pageIds != null && i < pageIds.length && pageIds[i].isNotEmpty)
+              ? FileService.sanitizeIdentifier(pageIds[i])
+              : 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
       pages.add(
         ScanPage(
           id: id,
           imagePath: path,
           orderIndex: i,
+          issue: ScanSession.issueOf(path),
           recipe: PageEditRecipeExt.defaultsForSource(
             path,
             filter: initialFilter,
@@ -265,13 +271,31 @@ class EditorController extends ChangeNotifier {
     if (_viewsStored) return;
     _viewsStored = true;
     try {
-      await _imagingService.storeMissingViews(
+      final blurred = await _imagingService.storeMissingViews(
         [for (final page in _pages) page.recipe.sourcePath],
       );
+      _markBlurred(blurred.toSet());
     } catch (e) {
       // Pages only stay slower to open.
       debugPrint('EditorController: $e');
     }
+  }
+
+  /// Photos from the gallery or Google's scanner get the mark that our camera gives its own.
+  /// Pages that were in the library before are left alone.
+  void _markBlurred(Set<String> photos) {
+    var changed = false;
+    for (final page in _pages) {
+      final isNew = _isNewScanSession ||
+          _addedPageIds.contains(page.id) && _hasUnsavedChanges;
+      if (isNew &&
+          page.issue == null &&
+          photos.contains(page.recipe.sourcePath)) {
+        page.issue = PageIssue.blurry.label;
+        changed = true;
+      }
+    }
+    if (changed) _notifySafely();
   }
 
   void setCompareMode(bool enabled) {
@@ -342,7 +366,9 @@ class EditorController extends ChangeNotifier {
     bool clearSmartTag = false,
   }) {
     bool changed = false;
-    if (name != null && name.trim().isNotEmpty && name.trim() != _documentName) {
+    if (name != null &&
+        name.trim().isNotEmpty &&
+        name.trim() != _documentName) {
       _documentName = name.trim();
       changed = true;
     }
@@ -476,11 +502,21 @@ class EditorController extends ChangeNotifier {
       ),
       clearOcr: true,
       clearThumbnail: true,
+      clearIssue: currentPage.issue == PageIssue.outline.label,
     );
     _filterThumbsGeometryKey = null;
     _notifySafely();
     if (autoRenderPreviews) {
       schedulePreviewRefresh(immediate: true);
+    }
+  }
+
+  /// The user looked at the current page and it is fine. Kept right away, without saving the rest.
+  Future<void> acceptCurrentPage() async {
+    final page = currentPage..issue = null;
+    _notifySafely();
+    if (_documentId case final id?) {
+      await _fileService.clearPageIssue(id, page.id);
     }
   }
 
@@ -650,11 +686,13 @@ class EditorController extends ChangeNotifier {
 
     for (final path in valid) {
       final id = 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
+      _addedPageIds.add(id);
       _pages.add(
         ScanPage(
           id: id,
           imagePath: path,
           orderIndex: _pages.length,
+          issue: ScanSession.issueOf(path),
           recipe: PageEditRecipeExt.defaultsForSource(
             path,
             filter: defaultFilter,
@@ -662,6 +700,7 @@ class EditorController extends ChangeNotifier {
         ),
       );
     }
+    _viewsStored = false;
     _reindexPages();
     _currentIndex = _pages.length - 1;
     _filteredPreviewBytes = null;
@@ -687,7 +726,8 @@ class EditorController extends ChangeNotifier {
 
   String _geometryKeyFor(PageEditRecipe r) {
     final quadPart = r.cropQuad
-            ?.map((pt) => '${pt.x.toStringAsFixed(4)},${pt.y.toStringAsFixed(4)}')
+            ?.map(
+                (pt) => '${pt.x.toStringAsFixed(4)},${pt.y.toStringAsFixed(4)}')
             .join('|') ??
         'full';
     return '${r.sourcePath}|q:${r.rotationQuarters}|a:${r.fineAngleDeg.toStringAsFixed(2)}|$quadPart';
@@ -769,7 +809,8 @@ class EditorController extends ChangeNotifier {
     for (final page in List<ScanPage>.from(_pages)) {
       if (_disposed || seq != _previewSeq) return;
       // If an up-to-date on-disk thumbnail already exists, use Image.file directly (zero FFI work).
-      if (page.thumbnailPath != null && File(page.thumbnailPath!).existsSync()) {
+      if (page.thumbnailPath != null &&
+          File(page.thumbnailPath!).existsSync()) {
         continue;
       }
       final key = '${page.id}_${page.recipe.shortHash}';
@@ -932,7 +973,8 @@ class EditorController extends ChangeNotifier {
 
   /// Extracts [currentPage] into its own standalone document group and removes it from this session.
   /// Returns `null` when this session only has 1 remaining page.
-  Future<ScanDocument?> extractCurrentPageToNewGroup(String newGroupName) async {
+  Future<ScanDocument?> extractCurrentPageToNewGroup(
+      String newGroupName) async {
     if (_pages.length <= 1) return null;
 
     final extracted = await _fileService.extractPageToNewDocument(

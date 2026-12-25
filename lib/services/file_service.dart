@@ -216,6 +216,26 @@ class FileService {
     await saveGroups(groups);
   }
 
+  /// Repairs, once per group, the numbers that were given twice after someone was renamed.
+  Future<void> repairNumbers() async {
+    final groups = await loadGroups();
+    final old = groups.where((group) => !group.isNumbered).toList();
+    if (old.isEmpty) return;
+    final documents = await loadDocuments();
+    final tree = GroupTree(groups, documents);
+    final names = {for (final group in old) ...tree.renumbered(group.id)};
+    if (names.isNotEmpty) {
+      for (final document in documents) {
+        document.name = names[document.id] ?? document.name;
+      }
+      await saveDocuments(documents);
+    }
+    for (final group in old) {
+      group.isNumbered = true;
+    }
+    await saveGroups(groups);
+  }
+
   /// Puts documents into [groupId], or on the home screen for null.
   Future<void> moveToGroup(Set<String> documentIds, String? groupId) async {
     final documents = await loadDocuments();
@@ -321,6 +341,28 @@ class FileService {
     await saveGroups(groups);
   }
 
+  /// Notes that someone on the list handed in nothing in this group, or that they did after all.
+  Future<void> setAbsent(String groupId, String name, bool isAbsent) =>
+      updateGroup(groupId, (group) {
+        group.absent = [
+          for (final other in group.absent)
+            if (!GroupTree.sameName(other, name)) other,
+          if (isAbsent) name,
+        ];
+      });
+
+  /// Takes the mark off a page that the user found to be fine.
+  Future<void> clearPageIssue(String documentId, String pageId) async {
+    final documents = await loadDocuments();
+    for (final document in documents) {
+      if (document.id != documentId) continue;
+      for (final page in document.pages) {
+        if (page.id == pageId) page.issue = null;
+      }
+    }
+    await saveDocuments(documents);
+  }
+
   static bool _canRename(List<String> names, String from, String to) =>
       names.where((name) => GroupTree.sameName(name, from)).length == 1 &&
       (GroupTree.sameName(from, to) ||
@@ -337,6 +379,11 @@ class FileService {
       for (final document in tree.documentsIn(id)) {
         if (GroupTree.sameName(document.name, from)) document.name = to;
       }
+      final group = tree[id]!;
+      group.absent = [
+        for (final name in group.absent)
+          GroupTree.sameName(name, from) ? to : name,
+      ];
     }
   }
 
@@ -377,7 +424,8 @@ class FileService {
 
   /// Returns null when the content as a whole is unreadable. Entries that fail on their own
   /// are counted in `skipped` so one bad document cannot hide the others.
-  ({List<ScanDocument> documents, int skipped})? _parseDocuments(List<int> bytes) {
+  ({List<ScanDocument> documents, int skipped})? _parseDocuments(
+      List<int> bytes) {
     final List<dynamic> entries;
     try {
       entries = jsonDecode(utf8.decode(bytes)) as List<dynamic>;
@@ -402,8 +450,7 @@ class FileService {
   bool _keepDamagedCopy(File file, {required bool move}) {
     final stamp = file.lastModifiedSync().millisecondsSinceEpoch;
     final kind = p.basename(file.path).split('.').first;
-    final keepPath =
-        p.join(p.dirname(file.path), '$kind.damaged-$stamp.json');
+    final keepPath = p.join(p.dirname(file.path), '$kind.damaged-$stamp.json');
     if (move) {
       file.renameSync(keepPath);
       return true;
@@ -490,21 +537,21 @@ class FileService {
     validateSafeId(targetDocumentId);
     if (removeSourceDocumentId != null &&
         removeSourceDocumentId == targetDocumentId) {
-      throw ArgumentError('Tidak dapat menggabungkan dokumen ke dirinya sendiri');
+      throw ArgumentError(
+          'Tidak dapat menggabungkan dokumen ke dirinya sendiri');
     }
 
     final allDocs = await loadDocuments();
     final targetIdx = allDocs.indexWhere((d) => d.id == targetDocumentId);
     if (targetIdx < 0) {
-      throw StateError('Kelompok dokumen tujuan tidak ditemukan');
+      throw StateError('Dokumen tujuan tidak ditemukan');
     }
 
     final targetDoc = allDocs[targetIdx];
     const uuid = Uuid();
 
     for (final srcPage in sourcePages) {
-      final newPageId =
-          'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
+      final newPageId = 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
       String copiedPath = srcPage.imagePath;
       if (File(srcPage.imagePath).existsSync()) {
         copiedPath = await saveImageToDocument(
@@ -523,6 +570,7 @@ class FileService {
           capturedAt: srcPage.capturedAt,
           recipe: updatedRecipe,
           cachedOcr: srcPage.cachedOcr,
+          issue: srcPage.issue,
         ),
       );
     }
@@ -571,9 +619,11 @@ class FileService {
       capturedAt: page.capturedAt,
       recipe: page.recipe.copyWith(sourcePath: copiedPath),
       cachedOcr: page.cachedOcr,
+      issue: page.issue,
     );
 
-    final sanitizedTitle = newName.trim().isEmpty ? 'Dokumen_Baru' : newName.trim();
+    final sanitizedTitle =
+        newName.trim().isEmpty ? 'Dokumen_Baru' : newName.trim();
     final newDoc = ScanDocument(
       id: newDocId,
       name: sanitizedTitle,
@@ -683,7 +733,8 @@ class FileService {
   }
 
   /// Imports an external PDF (from file_picker or ACTION_SEND) into `exports/pdf/` for viewing/editing.
-  Future<File> importExternalPdf(String sourcePdfPath, {String? preferredName}) async {
+  Future<File> importExternalPdf(String sourcePdfPath,
+      {String? preferredName}) async {
     final exportsDir = await getExportedPdfsDirectory();
     final baseName = sanitizeFileName(
       preferredName ?? p.basenameWithoutExtension(sourcePdfPath),

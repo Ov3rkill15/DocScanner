@@ -226,7 +226,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
 
       if (firstCheck && mounted) {
-        final paths = await resumeUnsavedScan(context, _scannerChannel);
+        final paths =
+            await resumeUnsavedScan(context, _scannerChannel, _fileService);
+        await _loadDocuments();
         await _editScannedPages(paths);
       }
     } catch (_) {}
@@ -237,8 +239,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     InspectorTab? autoOpenInspectorTab,
   }) async {
     try {
-      final scannedPaths =
-          await scanPages(context, _scannerChannel);
+      final scannedPaths = await scanPages(context, _scannerChannel);
       await _editScannedPages(
         scannedPaths,
         initialCategory: initialCategory,
@@ -439,7 +440,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
         content: Text(
-          '${sourceDoc.pageCount} halaman dari "${sourceDoc.name}" akan ditambahkan sebagai halaman baru di kelompok "${targetDoc.name}".',
+          '${sourceDoc.pageCount} halaman dari "${sourceDoc.name}" akan ditambahkan sebagai halaman baru di "${targetDoc.name}".',
           style: AppTheme.jakarta(
             fontSize: 13.5,
             fontWeight: FontWeight.w500,
@@ -516,7 +517,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         SnackBar(
           backgroundColor: AppColors.crimson,
           content: Text(
-            'Gagal menggabungkan kelompok: $e',
+            'Gagal menggabungkan dokumen: $e',
             style: const TextStyle(color: Colors.white),
           ),
         ),
@@ -535,7 +536,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (candidates.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Belum ada kelompok dokumen lain sebagai tujuan.'),
+          content: Text('Belum ada dokumen lain sebagai tujuan.'),
         ),
       );
       return;
@@ -564,7 +565,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 14),
               Text(
-                'Tambahkan ke Kelompok Mana?',
+                'Pilih dokumen tujuan',
                 style: AppTheme.jakarta(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -573,7 +574,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 4),
               Text(
-                'Halaman akan masuk ke urutan akhir kelompok yang dipilih.',
+                'Halamannya masuk paling akhir di dokumen itu.',
                 style: AppTheme.jakarta(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
@@ -1020,9 +1021,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _mergeSelectedLibraryDocumentsToExport() async {
-    final selectedDocs = _allDocuments
-        .where((d) => _selectedDocIds.contains(d.id))
-        .toList();
+    final selectedDocs =
+        _allDocuments.where((d) => _selectedDocIds.contains(d.id)).toList();
     if (selectedDocs.isEmpty) return;
     final combinedPages = [
       for (final d in selectedDocs) ...d.pages,
@@ -1177,7 +1177,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     color: pal.sage,
                   ),
                   title: Text(
-                    'Tambahkan ke Kelompok Lain',
+                    'Gabungkan ke dokumen lain',
                     style: AppTheme.jakarta(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
@@ -1185,7 +1185,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   subtitle: Text(
-                    'Jadikan halaman baru di kelompok foto/dokumen lain',
+                    'Halamannya masuk paling akhir di sana',
                     style: AppTheme.jakarta(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
@@ -1583,9 +1583,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 style: AppTheme.jakarta(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: selectedCat == cat
-                                      ? pal.canvas
-                                      : pal.ink,
+                                  color:
+                                      selectedCat == cat ? pal.canvas : pal.ink,
                                 ),
                               ),
                               selected: selectedCat == cat,
@@ -1699,9 +1698,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 style: AppTheme.jakarta(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: doc.hasTag(preset)
-                                      ? pal.canvas
-                                      : pal.ink,
+                                  color:
+                                      doc.hasTag(preset) ? pal.canvas : pal.ink,
                                 ),
                               ),
                               selected: doc.hasTag(preset),
@@ -2109,7 +2107,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           ),
                         ),
                         Text(
-                          'Seret ke kelompok tujuan (${doc.pageCount} hal)',
+                          'Seret ke dokumen tujuan (${doc.pageCount} hal)',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTheme.jakarta(
@@ -2177,7 +2175,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             if (canMoveIntoAnother)
               IconButton(
-                tooltip: 'Tambahkan ke kelompok lain',
+                tooltip: 'Gabungkan ke dokumen lain',
                 onPressed: () => _showMoveToAnotherGroupPicker(selectedDocs),
                 icon: Icon(LucideIcons.folderInput, color: pal.sage),
               ),
@@ -2429,14 +2427,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               color: Colors.white,
                             ),
                             const Spacer(),
-                            Text(
-                              'Scan Baru',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.jakarta(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Scan Baru',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.jakarta(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ],
@@ -2567,8 +2568,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         itemBuilder: (context, idx) {
           final tag = tags[idx];
           final isSelected = _selectedTag?.toLowerCase() == tag.toLowerCase();
-          final tagCount =
-              _allDocuments.where((d) => d.hasTag(tag)).length;
+          final tagCount = _allDocuments.where((d) => d.hasTag(tag)).length;
 
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -2580,9 +2580,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
-                color: isSelected
-                    ? pal.amber
-                    : pal.amber.withValues(alpha: 0.14),
+                color:
+                    isSelected ? pal.amber : pal.amber.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Row(
@@ -2688,9 +2687,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       mode.label,
                       style: AppTheme.jakarta(
                         fontSize: 13.5,
-                        fontWeight: mode == _sortBy
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                        fontWeight:
+                            mode == _sortBy ? FontWeight.w700 : FontWeight.w500,
                         color: pal.ink,
                       ),
                     ),

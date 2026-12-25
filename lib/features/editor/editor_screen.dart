@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,9 +17,12 @@ import '../../services/settings_service.dart';
 import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../export/export_sheet.dart';
+import '../groups/group_dialogs.dart';
 import '../inspector/inspector_screen.dart';
+import '../camera/captured_page.dart';
 import '../camera/scan_pages.dart';
 import 'editor_controller.dart';
+import 'save_sheets.dart';
 
 /// Screen 03: Editor Pro — consistent Light/Dark theme, 120Hz transition-safe preview loading,
 /// on-demand Before/After Split Compare, and flexible Save (New Group, Export, or Append to Another Group).
@@ -33,7 +37,9 @@ class EditorScreen extends StatefulWidget {
   /// The group a new document is saved in.
   final String? groupId;
   final bool fromScan;
-  final int initialPageIndex;
+
+  /// Null opens the first page that should be looked at, or else the first page.
+  final int? initialPageIndex;
   final InspectorTab? autoOpenInspectorTab;
   final EditorController? controllerOverride;
 
@@ -47,7 +53,7 @@ class EditorScreen extends StatefulWidget {
     this.initialCategory = DocumentCategories.document,
     this.groupId,
     this.fromScan = false,
-    this.initialPageIndex = 0,
+    this.initialPageIndex,
     this.autoOpenInspectorTab,
     this.controllerOverride,
   }) : assert(
@@ -105,7 +111,11 @@ class _EditorScreenState extends State<EditorScreen> {
     } else if (widget.document != null) {
       _controller = EditorController.fromDocument(
         widget.document!,
-        initialIndex: widget.initialPageIndex,
+        initialIndex: widget.initialPageIndex ??
+            math.max(
+              0,
+              widget.document!.pages.indexWhere((page) => page.issue != null),
+            ),
         deferInitialRender: true,
       );
       _ownsController = true;
@@ -125,6 +135,17 @@ class _EditorScreenState extends State<EditorScreen> {
       _ownsController = true;
     }
 
+    if (_controller.currentIndex > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_stripScroll.hasClients) return;
+        _stripScroll.jumpTo(
+          math.min(
+            (_controller.currentIndex - 1) * _stripStep,
+            _stripScroll.position.maxScrollExtent,
+          ),
+        );
+      });
+    }
     if (widget.autoOpenInspectorTab != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -264,7 +285,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         ),
         content: Text(
-          'Foto atau hasil pindaian baru ini belum disimpan ke kelompok mana pun.',
+          'Hasil scan ini belum disimpan.',
           style: AppTheme.jakarta(
             fontSize: 14,
             fontWeight: FontWeight.w500,
@@ -297,472 +318,153 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _handleBackTap() async {
     final allow = await _confirmExitIfNeeded();
     if (allow && mounted) {
-      Navigator.pop(context);
+      Navigator.pop(context, _exported);
     }
   }
 
-  /// Opens the unified Save Destination Sheet:
-  /// 1. Save to Pustaka (New / Current Document Group)
-  /// 2. Save & Export (PDF -> Download/DocScanner/PDF, Foto -> Download/DocScanner/Foto)
-  /// 3. Append / Move into an Existing Document Group as new page(s)!
+  /// A document that is already in the library is simply saved. Only new pages need a name first.
   Future<void> _handleSaveTap() async {
     if (_isSaving) return;
-    final allDocs = await _fileService.loadDocuments();
+    if (!_controller.isNewScanSession) {
+      if (!_controller.hasUnsavedChanges) {
+        return Navigator.pop(context, _exported);
+      }
+      final saved = await _save();
+      if (saved != null && mounted) Navigator.pop(context, saved);
+      return;
+    }
+    final others = await _otherDocuments();
     if (!mounted) return;
+    final answer = await askHowToSave(
+      context,
+      name: _controller.documentName,
+      pageCount: _controller.pageCount,
+      canAddToDocument: others.isNotEmpty,
+    );
+    if (answer == null || !mounted) return;
+    if (answer.choice == SaveChoice.addToDocument) {
+      return _moveToDocument(others);
+    }
+    if (answer.name.isNotEmpty) {
+      _controller.setDocumentMetadata(name: answer.name);
+    }
+    if (answer.choice == SaveChoice.saveAndExport) return _export();
+    final saved = await _save();
+    if (saved != null && mounted) Navigator.pop(context, saved);
+  }
 
-    // The same person can be in several groups, so those from this group come first.
-    final others = allDocs.where((d) => d.id != _controller.documentId);
-    final otherGroups = [
+  Future<void> _showActions() async {
+    if (_isSaving) return;
+    final others = await _otherDocuments();
+    if (!mounted) return;
+    final action = await showEditorActions(
+      context,
+      name: _controller.documentName,
+      page: _controller.currentIndex + 1,
+      hasMorePages: _controller.pageCount > 1,
+      hasOtherDocuments: others.isNotEmpty,
+    );
+    if (!mounted) return;
+    switch (action) {
+      case EditorAction.export:
+        await _export();
+      case EditorAction.rename:
+        final name = await askName(
+          context,
+          title: 'Ganti nama',
+          initial: _controller.documentName,
+        );
+        if (name != null) _controller.setDocumentMetadata(name: name);
+      case EditorAction.separatePage:
+        await _promptExtractCurrentPage();
+      case EditorAction.moveToDocument:
+        await _moveToDocument(others);
+      case null:
+    }
+  }
+
+  /// The same person can be in several groups, so those from this group come first.
+  Future<List<ScanDocument>> _otherDocuments() async {
+    final others = (await _fileService.loadDocuments())
+        .where((d) => d.id != _controller.documentId);
+    return [
       ...others.where((d) => d.groupId == _controller.groupId),
       ...others.where((d) => d.groupId != _controller.groupId),
     ];
-    final nameCtrl = TextEditingController(text: _controller.documentName);
-    bool moveOnlyCurrentPage = false;
+  }
 
-    final selectedAction = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final pal = AppPalette.of(ctx);
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(ctx).viewInsets.bottom,
-              ),
-              child: Container(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(ctx).size.height * 0.84,
-                ),
-                decoration: BoxDecoration(
-                  color: pal.sheet,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(28)),
-                  border: Border(top: BorderSide(color: pal.border)),
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 38,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: pal.handle,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _controller.isNewScanSession
-                                        ? 'Simpan Foto / Pindaian'
-                                        : 'Simpan & Kelola Kelompok',
-                                    style: AppTheme.jakarta(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800,
-                                      color: pal.ink,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${_controller.pageCount} halaman di sesi ini',
-                                    style: AppTheme.jakarta(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: pal.body,
-                                      tabular: true,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () => Navigator.pop(ctx),
-                              icon:
-                                  Icon(LucideIcons.x, color: pal.ink, size: 19),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: nameCtrl,
-                          style: AppTheme.jakarta(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: pal.ink,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Nama Kelompok Dokumen',
-                            hintText: 'Masukkan nama kelompok',
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: SizedBox(
-                                height: 50,
-                                child: OutlinedButton(
-                                  onPressed: () => Navigator.pop(ctx, {
-                                    'mode': 'save_only',
-                                    'name': nameCtrl.text.trim(),
-                                  }),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: pal.ink,
-                                  ),
-                                  child: Text(
-                                    'Simpan Saja',
-                                    style: AppTheme.jakarta(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: pal.ink,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: SizedBox(
-                                height: 50,
-                                child: FilledButton(
-                                  onPressed: () => Navigator.pop(ctx, {
-                                    'mode': 'save_and_export',
-                                    'name': nameCtrl.text.trim(),
-                                  }),
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: pal.accent,
-                                    foregroundColor: Colors.white,
-                                  ),
-                                  child: Text(
-                                    'Simpan & Ekspor',
-                                    style: AppTheme.jakarta(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        if (_controller.pageCount > 1) ...[
-                          const SizedBox(height: 10),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 46,
-                            child: OutlinedButton.icon(
-                              onPressed: () => Navigator.pop(ctx, {
-                                'mode': 'extract_single_page',
-                              }),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: pal.ink,
-                              ),
-                              icon: Icon(
-                                LucideIcons.folderOutput,
-                                size: 17,
-                                color: pal.ink,
-                              ),
-                              label: Text(
-                                'Keluarkan Hal ${_controller.currentIndex + 1} Jadi Kelompok Baru',
-                                style: AppTheme.jakarta(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: pal.ink,
-                                  tabular: true,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        if (otherGroups.isNotEmpty) ...[
-                          const SizedBox(height: 20),
-                          Divider(color: pal.border, height: 1),
-                          const SizedBox(height: 14),
-                          Row(
-                            children: [
-                              Icon(
-                                LucideIcons.folderInput,
-                                size: 17,
-                                color: pal.sage,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Tambahkan ke Kelompok Lain (Jadi Halaman Baru)',
-                                  style: AppTheme.jakarta(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: pal.ink,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Pilih kelompok di bawah agar foto ini masuk sebagai halaman baru di kelompok tersebut.',
-                            style: AppTheme.jakarta(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: pal.body,
-                            ),
-                          ),
-                          if (_controller.pageCount > 1) ...[
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                ChoiceChip(
-                                  label: Text(
-                                    'Semua halaman (${_controller.pageCount})',
-                                    style: AppTheme.jakarta(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: !moveOnlyCurrentPage
-                                          ? pal.canvas
-                                          : pal.ink,
-                                      tabular: true,
-                                    ),
-                                  ),
-                                  selected: !moveOnlyCurrentPage,
-                                  selectedColor: pal.ink,
-                                  onSelected: (_) => setSheetState(
-                                    () => moveOnlyCurrentPage = false,
-                                  ),
-                                ),
-                                ChoiceChip(
-                                  label: Text(
-                                    'Hanya Hal ${_controller.currentIndex + 1}',
-                                    style: AppTheme.jakarta(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: moveOnlyCurrentPage
-                                          ? pal.canvas
-                                          : pal.ink,
-                                      tabular: true,
-                                    ),
-                                  ),
-                                  selected: moveOnlyCurrentPage,
-                                  selectedColor: pal.ink,
-                                  onSelected: (_) => setSheetState(
-                                    () => moveOnlyCurrentPage = true,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: 10),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxHeight: 240),
-                            child: ListView.separated(
-                              shrinkWrap: true,
-                              itemCount: otherGroups.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 8),
-                              itemBuilder: (_, idx) {
-                                final group = otherGroups[idx];
-                                final thumbPath = group.displayThumbnail;
-                                return Material(
-                                  color: pal.surface,
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(16),
-                                    onTap: () => Navigator.pop(ctx, {
-                                      'mode': 'append_to_group',
-                                      'targetId': group.id,
-                                      'targetName': group.name,
-                                      'onlyCurrentPage': moveOnlyCurrentPage,
-                                    }),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 10,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(color: pal.border),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          ClipRRect(
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                            child: SizedBox(
-                                              width: 40,
-                                              height: 48,
-                                              child: thumbPath != null
-                                                  ? Image.file(
-                                                      File(thumbPath),
-                                                      fit: BoxFit.cover,
-                                                      cacheWidth: 120,
-                                                    )
-                                                  : Container(
-                                                      color: pal.tray,
-                                                      child: Icon(
-                                                        LucideIcons.fileText,
-                                                        size: 18,
-                                                        color: pal.mute,
-                                                      ),
-                                                    ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  group.name,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: AppTheme.jakarta(
-                                                    fontSize: 13.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: pal.ink,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  '${group.pageCount} halaman saat ini',
-                                                  style: AppTheme.jakarta(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w500,
-                                                    color: pal.body,
-                                                    tabular: true,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          Icon(
-                                            LucideIcons.plus,
-                                            size: 18,
-                                            color: pal.sage,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    if (selectedAction == null || !mounted) return;
-    final mode = selectedAction['mode'] as String;
-
+  /// Runs something that writes to the library. Null when it failed, which the user is told.
+  Future<T?> _whileSaving<T>(Future<T> Function() action) async {
     setState(() => _isSaving = true);
     try {
-      if (mode == 'extract_single_page') {
-        setState(() => _isSaving = false);
-        await _promptExtractCurrentPage();
-        return;
-      }
-      if (mode == 'append_to_group') {
-        final targetId = selectedAction['targetId'] as String;
-        final targetName = selectedAction['targetName'] as String;
-        final onlyCurrent =
-            (selectedAction['onlyCurrentPage'] as bool?) ?? false;
-        final movedAll = !(onlyCurrent && _controller.pageCount > 1);
-
-        final updatedGroup = await _controller.savePagesIntoExistingGroup(
-          targetDocumentId: targetId,
-          onlyCurrentPage: onlyCurrent,
-        );
-        if (!mounted) return;
-        setState(() => _isSaving = false);
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.sage,
-            content: Text(
-              'Berhasil ditambahkan ke "$targetName" (${updatedGroup.pageCount} halaman)',
-              style: const TextStyle(color: Colors.white),
-            ),
-          ),
-        );
-        if (movedAll && mounted) {
-          Navigator.pop(context, updatedGroup);
-        }
-        return;
-      }
-
-      final newName = (selectedAction['name'] as String?) ?? '';
-      if (newName.isNotEmpty) {
-        _controller.setDocumentMetadata(name: newName);
-      }
-
-      final persisted = await _controller.persistToLibrary();
-      if (!mounted) return;
-      setState(() => _isSaving = false);
-
-      if (mode == 'save_only') {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.sage,
-            content: Text(
-              'Tersimpan di Pustaka: "${persisted.name}"',
-              style: const TextStyle(color: Colors.white),
-            ),
-          ),
-        );
-        Navigator.pop(context, persisted);
-        return;
-      }
-
-      if (mode == 'save_and_export') {
-        final exported = await showExportDocumentSheet(
-          context,
-          pages: _controller.pages,
-          initialTitle: persisted.name,
-          persistedDocument: persisted,
-        );
-        if (exported == true && mounted) {
-          Navigator.pop(context, persisted);
-        }
-      }
+      return await action();
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.crimson,
-          content: Text(
-            'Gagal menyimpan: $e',
-            style: const TextStyle(color: Colors.white),
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.crimson,
+            content: Text(
+              'Gagal menyimpan: $e',
+              style: const TextStyle(color: Colors.white),
+            ),
           ),
+        );
+      }
+      return null;
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  void _showDone(String text) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.sage,
+          content: Text(text, style: const TextStyle(color: Colors.white)),
         ),
       );
-    }
+
+  Future<ScanDocument?> _save() async {
+    final saved = await _whileSaving(_controller.persistToLibrary);
+    if (saved != null && mounted) _showDone('"${saved.name}" tersimpan');
+    return saved;
+  }
+
+  /// As saved for the last export; whoever opened the editor wants to know its new name.
+  ScanDocument? _exported;
+
+  /// The library has to hold what is exported, so changes are saved first.
+  Future<void> _export() async {
+    final saved = await _whileSaving(_controller.persistToLibrary);
+    if (saved == null || !mounted) return;
+    _exported = saved;
+    final exported = await showExportDocumentSheet(
+      context,
+      pages: _controller.pages,
+      initialTitle: saved.name,
+      persistedDocument: saved,
+    );
+    if (exported == true && mounted) Navigator.pop(context, saved);
+  }
+
+  Future<void> _moveToDocument(List<ScanDocument> documents) async {
+    final picked = await pickTargetDocument(
+      context,
+      documents,
+      page: _controller.currentIndex + 1,
+      pageCount: _controller.pageCount,
+    );
+    if (picked == null || !mounted) return;
+    final movesAll = !picked.onlyThisPage || _controller.pageCount == 1;
+    final target = await _whileSaving(
+      () => _controller.savePagesIntoExistingGroup(
+        targetDocumentId: picked.target.id,
+        onlyCurrentPage: picked.onlyThisPage,
+      ),
+    );
+    if (target == null || !mounted) return;
+    _showDone(
+        'Masuk ke "${target.name}", sekarang ${target.pageCount} halaman');
+    if (movesAll) Navigator.pop(context, target);
   }
 
   Future<void> _promptExtractCurrentPage() async {
@@ -778,7 +480,7 @@ class _EditorScreenState extends State<EditorScreen> {
         backgroundColor: pal.sheet,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
         title: Text(
-          'Keluarkan Hal $pageNo Jadi Kelompok Baru',
+          'Pisahkan halaman $pageNo',
           style: AppTheme.jakarta(
             fontSize: 16.5,
             fontWeight: FontWeight.w800,
@@ -794,8 +496,7 @@ class _EditorScreenState extends State<EditorScreen> {
             color: pal.ink,
           ),
           decoration: const InputDecoration(
-            labelText: 'Nama Kelompok Baru',
-            hintText: 'Masukkan nama kelompok baru',
+            labelText: 'Nama dokumen baru',
           ),
         ),
         actions: [
@@ -806,7 +507,7 @@ class _EditorScreenState extends State<EditorScreen> {
           FilledButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
             style: FilledButton.styleFrom(backgroundColor: pal.accent),
-            child: const Text('Keluarkan'),
+            child: const Text('Pisahkan'),
           ),
         ],
       ),
@@ -824,7 +525,7 @@ class _EditorScreenState extends State<EditorScreen> {
           SnackBar(
             backgroundColor: AppColors.sage,
             content: Text(
-              'Halaman dikeluarkan ke kelompok baru "${newDoc.name}"',
+              'Halaman jadi dokumen sendiri: "${newDoc.name}"',
               style: const TextStyle(color: Colors.white),
             ),
           ),
@@ -837,7 +538,7 @@ class _EditorScreenState extends State<EditorScreen> {
         SnackBar(
           backgroundColor: AppColors.crimson,
           content: Text(
-            'Gagal mengeluarkan halaman: $e',
+            'Gagal memisahkan halaman: $e',
             style: const TextStyle(color: Colors.white),
           ),
         ),
@@ -952,7 +653,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Tambah Halaman ke Kelompok Ini',
+                'Tambah halaman',
                 style: AppTheme.jakarta(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -1133,8 +834,13 @@ class _EditorScreenState extends State<EditorScreen> {
                               color: pal.tray,
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color: isSelected ? pal.accent : pal.border,
-                                width: isSelected ? 2.2 : 1,
+                                color: isSelected
+                                    ? pal.accent
+                                    : page.issue != null
+                                        ? pal.amber
+                                        : pal.border,
+                                width:
+                                    isSelected || page.issue != null ? 2.2 : 1,
                               ),
                             ),
                             clipBehavior: Clip.antiAlias,
@@ -1156,7 +862,9 @@ class _EditorScreenState extends State<EditorScreen> {
                                       borderRadius: BorderRadius.circular(99),
                                     ),
                                     child: Text(
-                                      'Hal ${idx + 1}',
+                                      page.issue == null
+                                          ? 'Hal ${idx + 1}'
+                                          : 'Hal ${idx + 1}, ${page.issue!.toLowerCase()}',
                                       style: AppTheme.jakarta(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
@@ -1234,6 +942,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         ),
                       ),
                     ),
+                    if (_controller.currentPage.issue case final issue?)
+                      _buildIssueRow(pal, issue),
                     _buildPageFilmstrip(pal),
                     AnimatedSize(
                       duration: _animDuration(context, 180),
@@ -1247,7 +957,10 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                      child: _buildBottomToolDock(pal),
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.2,
+                        child: _buildBottomToolDock(pal),
+                      ),
                     ),
                   ],
                 );
@@ -1262,72 +975,82 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _buildTopBar(AppPalette pal) {
     final index = _controller.currentIndex;
     final total = _controller.pageCount;
+    final width = MediaQuery.sizeOf(context).width;
+    final isNarrow = MediaQuery.textScalerOf(context).scale(410) > width;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: SizedBox(
-        height: 48,
-        child: Row(
-          children: [
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: IconButton(
-                tooltip: 'Kembali',
-                onPressed: _handleBackTap,
-                icon: Icon(
-                  LucideIcons.arrowLeft,
-                  color: pal.ink,
-                  size: 21,
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.2,
+        child: SizedBox(
+          height: 48,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  tooltip: 'Kembali',
+                  onPressed: _handleBackTap,
+                  icon: Icon(
+                    LucideIcons.arrowLeft,
+                    color: pal.ink,
+                    size: 21,
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Semantics(
-                  button: true,
-                  label: 'Halaman ${index + 1} dari $total',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: _showPageGridOverview,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: 1.0,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: pal.track,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'Hal ${index + 1} dari $total',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTheme.jakarta(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: pal.ink,
-                                    tabular: true,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Semantics(
+                    button: true,
+                    label: 'Halaman ${index + 1} dari $total',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: _showPageGridOverview,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: 1.0,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: pal.track,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    isNarrow
+                                        ? '${index + 1}/$total'
+                                        : 'Hal ${index + 1} dari $total',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTheme.jakarta(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: pal.ink,
+                                      tabular: true,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                LucideIcons.chevronDown,
-                                size: 14,
-                                color: pal.body,
-                              ),
-                            ],
+                                if (!isNarrow) ...[
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    LucideIcons.chevronDown,
+                                    size: 14,
+                                    color: pal.body,
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1335,81 +1058,92 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
                 ),
               ),
-            ),
-            SizedBox(
-              width: 44,
-              height: 48,
-              child: IconButton(
-                tooltip: 'Urungkan',
-                onPressed: _controller.canUndo ? _controller.undo : null,
-                icon: Opacity(
-                  opacity: _controller.canUndo ? 1.0 : 0.32,
-                  child: Icon(
-                    LucideIcons.undo2,
-                    color: pal.ink,
-                    size: 19,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 44,
-              height: 48,
-              child: IconButton(
-                tooltip: 'Ulangi',
-                onPressed: _controller.canRedo ? _controller.redo : null,
-                icon: Opacity(
-                  opacity: _controller.canRedo ? 1.0 : 0.32,
-                  child: Icon(
-                    LucideIcons.redo2,
-                    color: pal.ink,
-                    size: 19,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            Semantics(
-              button: true,
-              label: 'Simpan',
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _isSaving ? null : _handleSaveTap,
-                child: ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  child: Center(
-                    child: Container(
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 22),
-                      decoration: BoxDecoration(
-                        color: pal.accent,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      alignment: Alignment.center,
-                      child: _isSaving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(
-                              'Simpan',
-                              style: AppTheme.jakarta(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
+              SizedBox(
+                width: isNarrow ? 36 : 44,
+                height: 48,
+                child: IconButton(
+                  tooltip: 'Urungkan',
+                  onPressed: _controller.canUndo ? _controller.undo : null,
+                  icon: Opacity(
+                    opacity: _controller.canUndo ? 1.0 : 0.32,
+                    child: Icon(
+                      LucideIcons.undo2,
+                      color: pal.ink,
+                      size: 19,
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+              SizedBox(
+                width: isNarrow ? 36 : 44,
+                height: 48,
+                child: IconButton(
+                  tooltip: 'Ulangi',
+                  onPressed: _controller.canRedo ? _controller.redo : null,
+                  icon: Opacity(
+                    opacity: _controller.canRedo ? 1.0 : 0.32,
+                    child: Icon(
+                      LucideIcons.redo2,
+                      color: pal.ink,
+                      size: 19,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: isNarrow ? 36 : 44,
+                height: 48,
+                child: IconButton(
+                  tooltip: 'Opsi dokumen',
+                  onPressed: _showActions,
+                  icon: Icon(LucideIcons.ellipsis, color: pal.ink, size: 19),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Semantics(
+                button: true,
+                label: 'Simpan',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _isSaving ? null : _handleSaveTap,
+                  child: ConstrainedBox(
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    child: Center(
+                      child: Container(
+                        height: 44,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isNarrow ? 16 : 22,
+                        ),
+                        decoration: BoxDecoration(
+                          color: pal.accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        alignment: Alignment.center,
+                        child: _isSaving
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                'Simpan',
+                                style: AppTheme.jakarta(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1747,6 +1481,57 @@ class _EditorScreenState extends State<EditorScreen> {
     HapticFeedback.lightImpact();
   }
 
+  /// Says why this page was marked while scanning, and what can be done about it.
+  Widget _buildIssueRow(AppPalette pal, String issue) {
+    final isOutline = issue == PageIssue.outline.label;
+    final buttonStyle = TextButton.styleFrom(
+      backgroundColor: pal.track,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      minimumSize: const Size(0, 36),
+      shape: const StadiumBorder(),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              isOutline
+                  ? 'Tepi belum pasti'
+                  : issue == PageIssue.blurry.label
+                      ? 'Foto ini buram'
+                      : 'Mirip halaman lain',
+              style: AppTheme.jakarta(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: pal.amberLabel,
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                if (isOutline)
+                  TextButton(
+                    style: buttonStyle,
+                    onPressed: _openCropScreen,
+                    child: const Text('Atur tepi'),
+                  ),
+                TextButton(
+                  style: buttonStyle,
+                  onPressed: _controller.acceptCurrentPage,
+                  child: const Text('Sudah benar'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPageFilmstrip(AppPalette pal) {
     final pages = _controller.pages;
     return SizedBox(
@@ -1786,15 +1571,19 @@ class _EditorScreenState extends State<EditorScreen> {
                         },
                         child: AnimatedOpacity(
                           duration: _animDuration(context, 140),
-                          opacity: isActive ? 1.0 : 0.62,
+                          opacity: isActive || page.issue != null ? 1 : 0.62,
                           child: Container(
                             padding: const EdgeInsets.all(2),
                             decoration: BoxDecoration(
                               color: pal.canvas,
                               borderRadius: BorderRadius.circular(9),
                               border: Border.all(
-                                color: isActive ? pal.accent : pal.border,
-                                width: isActive ? 2 : 1,
+                                color: isActive
+                                    ? pal.accent
+                                    : page.issue != null
+                                        ? pal.amber
+                                        : pal.border,
+                                width: isActive || page.issue != null ? 2 : 1,
                               ),
                             ),
                             child: ClipRRect(
@@ -1806,6 +1595,23 @@ class _EditorScreenState extends State<EditorScreen> {
                                   fit: StackFit.expand,
                                   children: [
                                     _buildThumbWidget(page, memThumb, pal),
+                                    if (page.issue != null)
+                                      Positioned(
+                                        left: 3,
+                                        top: 3,
+                                        child: Icon(
+                                          LucideIcons.triangleAlert,
+                                          size: 13,
+                                          color: pal.amberLabel,
+                                          shadows: [
+                                            Shadow(
+                                              color: pal.canvas,
+                                              blurRadius: 3,
+                                            ),
+                                          ],
+                                          semanticLabel: page.issue,
+                                        ),
+                                      ),
                                     Positioned(
                                       right: 2,
                                       bottom: 2,
@@ -1875,7 +1681,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               ),
             ),
-            if (pages.length > 1) ...[
+            // The marked pages need the room more than the hint does.
+            if (pages.length > 1 &&
+                pages.every((page) => page.issue == null) &&
+                MediaQuery.textScalerOf(context).scale(120) + 250 <
+                    MediaQuery.sizeOf(context).width) ...[
               const SizedBox(width: 8),
               Text(
                 'Seret untuk urutkan',
@@ -1939,94 +1749,106 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Text(
-                'Filter',
-                style: AppTheme.jakarta(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: pal.ink,
-                ),
-              ),
-              const SizedBox(width: 10),
-              GestureDetector(
-                onTap: () => setState(
-                  () => _showFineAdjustments = !_showFineAdjustments,
-                ),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _showFineAdjustments
-                        ? pal.accent.withValues(alpha: 0.14)
-                        : pal.tray,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.sunMedium,
-                        size: 12,
-                        color: _showFineAdjustments ? pal.accent : pal.body,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Filter',
+                      style: AppTheme.jakarta(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: pal.ink,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Cahaya',
-                        style: AppTheme.jakarta(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _showFineAdjustments ? pal.accent : pal.body,
+                    ),
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      onTap: () => setState(
+                        () => _showFineAdjustments = !_showFineAdjustments,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _showFineAdjustments
+                              ? pal.accent.withValues(alpha: 0.14)
+                              : pal.tray,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              LucideIcons.sunMedium,
+                              size: 12,
+                              color:
+                                  _showFineAdjustments ? pal.accent : pal.body,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Cahaya',
+                              style: AppTheme.jakarta(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: _showFineAdjustments
+                                    ? pal.accent
+                                    : pal.body,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Terapkan ke semua',
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.jakarta(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: pal.body,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Terapkan ke semua',
+                        style: AppTheme.jakarta(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: pal.body,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      height: 28,
+                      child: Switch.adaptive(
+                        value: _controller.applyFilterToAll,
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: pal.sage,
+                        onChanged: _controller.setApplyFilterToAll,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 6),
-              SizedBox(
-                height: 28,
-                child: Switch.adaptive(
-                  value: _controller.applyFilterToAll,
-                  activeThumbColor: Colors.white,
-                  activeTrackColor: pal.sage,
-                  onChanged: _controller.setApplyFilterToAll,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            height: 82,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _filterOrder.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, idx) {
-                final filter = _filterOrder[idx];
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              children: _filterOrder.map((filter) {
                 final isSelected = filter == activeFilter;
                 final tileBytes = thumbs[filter];
 
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => _controller.setFilter(filter),
-                  child: SizedBox(
-                    width: 66,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 66),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -2064,7 +1886,6 @@ class _EditorScreenState extends State<EditorScreen> {
                         Text(
                           filter.uiLabel,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppTheme.jakarta(
                             fontSize: 10.5,
@@ -2077,7 +1898,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                   ),
                 );
-              },
+              }).toList(),
             ),
           ),
           if (_showFineAdjustments) ...[
@@ -2378,14 +2199,16 @@ class _DockToolItem extends StatelessWidget {
                   child: Icon(icon, size: 21, color: fg),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.jakarta(
-                    fontSize: 11,
-                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                    color: fg,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: AppTheme.jakarta(
+                      fontSize: 11,
+                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+                      color: fg,
+                    ),
                   ),
                 ),
               ],

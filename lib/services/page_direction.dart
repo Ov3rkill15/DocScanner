@@ -25,6 +25,7 @@ class PageDirection {
   static final StreamController<String> _turned = StreamController.broadcast();
   static final List<(String, ScanCrop)> _waiting = [];
   static Future<void>? _reading;
+  static final Map<String, Completer<void>> _checks = {};
 
   /// Paths of pages whose direction or picture just changed; [ScanSession] has the new ones.
   static Stream<String> get turned => _turned.stream;
@@ -32,10 +33,18 @@ class PageDirection {
   /// Done once every page checked so far has its direction.
   static Future<void> get settled => _reading ?? Future.value();
 
+  /// Done once these pages have their direction, whatever else is still waiting.
+  static Future<void> checked(Iterable<String> paths) async {
+    for (final path in paths) {
+      await _checks[path]?.future;
+    }
+  }
+
   static void check(String path) {
     final scanned = ScanSession.cropOf(path);
     if (scanned == null) return;
     _waiting.add((path, scanned));
+    _checks[path] = Completer();
     _reading ??= _readWaiting();
   }
 
@@ -70,6 +79,7 @@ class PageDirection {
     while (_waiting.isNotEmpty) {
       final (path, scanned) = _waiting.removeAt(0);
       await _check(path, scanned);
+      _checks.remove(path)?.complete();
     }
     _reading = null;
   }

@@ -284,8 +284,8 @@ class _CropScreenState extends State<CropScreen>
 
   Rect _computeContainedImageRect(Size box) {
     if (box.width <= 0 || box.height <= 0) return Rect.zero;
-    final srcAspect = _sourceIntrinsicSize.width /
-        math.max(1.0, _sourceIntrinsicSize.height);
+    final srcAspect =
+        _sourceIntrinsicSize.width / math.max(1.0, _sourceIntrinsicSize.height);
     final boxAspect = box.width / box.height;
     double drawW;
     double drawH;
@@ -522,9 +522,8 @@ class _CropScreenState extends State<CropScreen>
                           math.max(40, canvasSize.width - 32),
                           math.max(40, canvasSize.height - 32),
                         );
-                        final innerRect =
-                            _computeContainedImageRect(paddedSize)
-                                .shift(const Offset(16, 16));
+                        final innerRect = _computeContainedImageRect(paddedSize)
+                            .shift(const Offset(16, 16));
 
                         final canInteract = innerRect.width > 0 &&
                             (_hasDimensions ||
@@ -553,7 +552,8 @@ class _CropScreenState extends State<CropScreen>
                           onPanUpdate: canInteract
                               ? (d) => _updateCanvasDrag(d.delta, innerRect)
                               : null,
-                          onPanEnd: canInteract ? (_) => _endCanvasDrag() : null,
+                          onPanEnd:
+                              canInteract ? (_) => _endCanvasDrag() : null,
                           onPanCancel: canInteract ? _endCanvasDrag : null,
                           child: RepaintBoundary(
                             child: Stack(
@@ -570,7 +570,6 @@ class _CropScreenState extends State<CropScreen>
                                       color: pal.sage,
                                     ),
                                   ),
-
                                 if (canInteract)
                                   Positioned.fill(
                                     child: CustomPaint(
@@ -585,7 +584,6 @@ class _CropScreenState extends State<CropScreen>
                                       ),
                                     ),
                                   ),
-
                                 if (canInteract &&
                                     (_draggingCornerIndex != null ||
                                         _draggingEdgeIndex != null))
@@ -690,97 +688,127 @@ class _CropScreenState extends State<CropScreen>
               // Bottom Action Bar (h=56)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
-                child: SizedBox(
-                  height: 56,
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        height: 50,
-                        child: OutlinedButton.icon(
-                          onPressed: () =>
-                              _animateToCorners(_defaultInsetCorners()),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: pal.ink,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                          ),
-                          icon: Icon(
-                            LucideIcons.refreshCcw,
-                            size: 16,
-                            color: pal.ink,
-                          ),
-                          label: Text(
-                            'Reset',
-                            style: AppTheme.jakarta(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: pal.ink,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        height: 50,
-                        child: OutlinedButton.icon(
-                          onPressed: _isDetecting ? null : _handleAutoDetect,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: pal.ink,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                          ),
-                          icon: _isDetecting
-                              ? SizedBox(
-                                  width: 15,
-                                  height: 15,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: pal.amber,
-                                  ),
-                                )
-                              : Icon(
-                                  LucideIcons.scan,
-                                  size: 16,
-                                  color: pal.ink,
-                                ),
-                          label: Text(
-                            'Auto-Detect',
-                            style: AppTheme.jakarta(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: pal.ink,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SizedBox(
-                          height: 50,
-                          child: FilledButton(
-                            onPressed: _handleApply,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: pal.sage,
-                              foregroundColor: Colors.white,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 14),
-                            ),
-                            child: Text(
-                              'Terapkan',
-                              style: AppTheme.jakarta(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                child: _buildActions(pal),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildActions(AppPalette pal) {
+    final reset = SizedBox(
+      height: 50,
+      child: OutlinedButton.icon(
+        onPressed: () => _animateToCorners(_defaultInsetCorners()),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: pal.ink,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+        ),
+        icon: Icon(
+          LucideIcons.refreshCcw,
+          size: 16,
+          color: pal.ink,
+        ),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'Reset',
+            style: AppTheme.jakarta(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: pal.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+    final detect = SizedBox(
+      height: 50,
+      child: OutlinedButton.icon(
+        onPressed: _isDetecting ? null : _handleAutoDetect,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: pal.ink,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+        ),
+        icon: _isDetecting
+            ? SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: pal.amber,
+                ),
+              )
+            : Icon(
+                LucideIcons.scan,
+                size: 16,
+                color: pal.ink,
+              ),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'Auto-Detect',
+            style: AppTheme.jakarta(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: pal.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+    final apply = SizedBox(
+      height: 50,
+      child: FilledButton(
+        onPressed: _handleApply,
+        style: FilledButton.styleFrom(
+          backgroundColor: pal.sage,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'Terapkan',
+            style: AppTheme.jakarta(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ),
+    );
+    // Three buttons next to each other only while their words fit.
+    if (MediaQuery.textScalerOf(context).scale(360) >
+        MediaQuery.sizeOf(context).width) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Flexible(flex: 2, fit: FlexFit.tight, child: reset),
+              const SizedBox(width: 8),
+              Flexible(flex: 3, fit: FlexFit.tight, child: detect),
+            ],
+          ),
+          const SizedBox(height: 8),
+          apply,
+        ],
+      );
+    }
+    return SizedBox(
+      height: 56,
+      child: Row(
+        children: [
+          reset,
+          const SizedBox(width: 8),
+          detect,
+          const SizedBox(width: 8),
+          Expanded(child: apply),
+        ],
       ),
     );
   }

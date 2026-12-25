@@ -101,6 +101,7 @@ void main() {
   test('editing and saving a document leaves it in its group', () async {
     await fill();
     final a1 = (await files.loadDocuments()).firstWhere((d) => d.id == 'a1');
+    a1.pages.first.issue = 'Buram';
     final editor = EditorController.fromDocument(
       a1,
       fileService: files,
@@ -110,6 +111,11 @@ void main() {
     await editor.persistToLibrary();
     final saved = (await files.loadDocuments()).firstWhere((d) => d.id == 'a1');
     expect((saved.name, saved.groupId), ('Aditya N', first.id));
+    expect(saved.pages.first.issue, 'Buram', reason: 'nobody said it is fine');
+    await editor.acceptCurrentPage();
+    final accepted =
+        (await files.loadDocuments()).firstWhere((d) => d.id == 'a1');
+    expect(accepted.pages.first.issue, isNull);
   });
 
   test('people follow the list of the class', () async {
@@ -145,8 +151,57 @@ void main() {
       [DocGroup(id: 'g', name: 'G')],
       [scan('1', 'Orang 01', 'g'), scan('7', 'Orang 07', 'g')],
     );
-    expect(all.nextUnnamed('g'), 'Orang 08');
+    expect(
+      GroupTree.unnamedAfter(all.documentsIn('g').map((d) => d.name)),
+      'Orang 08',
+    );
+    expect(
+      GroupTree.unnamedAfter(['Orang 01', 'Orang 02', 'Alwan'], scanned: 3),
+      'Orang 04',
+    );
     expect(all.nextIn('g'), isNull);
+  });
+
+  test('numbers given twice before are repaired once', () async {
+    final group = await files.createGroup('Kelas');
+    await files.updateGroup(group.id, (saved) => saved.isNumbered = false);
+    final names = ['Orang 01', 'Orang 02', 'Alwan', 'Orang 03', 'Orang 04'];
+    await files.saveDocuments([
+      for (final (i, name) in names.indexed) scan('${i + 1}', name, group.id),
+    ]);
+    Future<List<String>> saved() async => GroupTree(
+          await files.loadGroups(),
+          await files.loadDocuments(),
+        ).documentsIn(group.id).map((d) => d.name).toList();
+
+    await files.repairNumbers();
+    expect(
+      await saved(),
+      ['Orang 01', 'Orang 02', 'Alwan', 'Orang 04', 'Orang 05'],
+    );
+
+    // Later on the names are the user's own.
+    final last = (await files.loadDocuments()).firstWhere((d) => d.id == '5');
+    await files.renamePerson(last, from: last.name, to: 'Orang 01');
+    await files.repairNumbers();
+    expect((await saved()).last, 'Orang 01');
+  });
+
+  test('someone absent is skipped, and most people decide the usual count', () {
+    final all = GroupTree(
+      [
+        DocGroup(id: 'g', name: 'G', names: ['A', 'B', 'C'], absent: ['b']),
+      ],
+      [
+        scan('a', 'A', 'g'),
+        scan('x', 'X', 'g'),
+        scan('y', 'Y', 'g'),
+        scan('z', 'Z', 'g')..pages.removeLast(),
+      ],
+    );
+    expect(all.peopleIn('g')[1].isAbsent, isTrue);
+    expect(all.nextIn('g')?.name, 'C');
+    expect(all.usualPages('g'), 4);
   });
 
   test('groups that point to a missing one or in a circle stay reachable', () {
@@ -297,7 +352,7 @@ void main() {
       expect(
           find.text('Asdos / Kelas A · 2 orang sudah discan'), findsOneWidget);
       expect(find.text('Belum discan'), findsNWidgets(2));
-      expect(find.text('Scan Citra'), findsOneWidget);
+      expect(find.text('Lanjut scan Citra'), findsOneWidget);
     });
 
     testWidgets('deleting a group first offers to keep what is inside',

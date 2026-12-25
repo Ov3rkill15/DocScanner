@@ -14,6 +14,10 @@ class ScanPage {
   OcrResult? cachedOcr;
   String? thumbnailPath;
 
+  /// Why this page should be looked at, such as "Buram". Null once the
+  /// user fixed it or said it is fine.
+  String? issue;
+
   ScanPage({
     required this.id,
     required this.imagePath,
@@ -22,6 +26,7 @@ class ScanPage {
     PageEditRecipe? recipe,
     this.cachedOcr,
     this.thumbnailPath,
+    this.issue,
   })  : capturedAt = capturedAt ?? DateTime.now(),
         recipe = recipe ?? PageEditRecipeExt.defaultsForSource(imagePath);
 
@@ -43,6 +48,7 @@ class ScanPage {
     bool clearOcr = false,
     String? thumbnailPath,
     bool clearThumbnail = false,
+    bool clearIssue = false,
   }) {
     return ScanPage(
       id: id ?? this.id,
@@ -53,6 +59,7 @@ class ScanPage {
       cachedOcr: clearOcr ? null : (cachedOcr ?? this.cachedOcr),
       thumbnailPath:
           clearThumbnail ? null : (thumbnailPath ?? this.thumbnailPath),
+      issue: clearIssue ? null : issue,
     );
   }
 
@@ -64,6 +71,7 @@ class ScanPage {
         'recipe': recipe.toJson(),
         'cachedOcr': cachedOcr?.toJson(),
         'thumbnailPath': thumbnailPath,
+        if (issue != null) 'issue': issue,
       };
 
   /// Deserializes v2 ScanPage schemas and deterministically upgrades legacy v1 ScanPage entries.
@@ -117,6 +125,7 @@ class ScanPage {
       recipe: migratedRecipe,
       cachedOcr: cachedOcr,
       thumbnailPath: json['thumbnailPath'] as String?,
+      issue: json['issue'] as String?,
     );
   }
 }

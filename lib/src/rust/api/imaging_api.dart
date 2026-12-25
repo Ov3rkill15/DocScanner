@@ -60,7 +60,9 @@ Future<List<String>> generateThumbnails({required List<ThumbnailJob> jobs}) =>
 
 /// Stores the small working copy of photos that have none yet, such as gallery photos and
 /// documents saved by an older version. One at a time, because it runs beside the open page.
-Future<void> storeMissingViews({required List<String> paths}) =>
+///
+/// Returns the paths of those that are clearly blurred, since the photo is open anyway.
+Future<List<String>> storeMissingViews({required List<String> paths}) =>
     RustLib.instance.api.crateApiImagingApiStoreMissingViews(paths: paths);
 
 /// Composes 1 or 2 cropped/enhanced ID card sides onto a single crisp white A4 page (1654 x 2339 px at 200 DPI).

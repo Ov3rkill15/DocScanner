@@ -21,6 +21,7 @@ import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../export/export_sheet.dart';
 import '../camera/discard_dialog.dart';
+import '../camera/captured_page.dart';
 import '../camera/scan_pages.dart';
 
 /// Dedicated workflow for scanning/importing Front & Back sides of an ID card (KTP/SIM/KTM),
@@ -110,7 +111,8 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
   }
 
   /// The front takes two photos in one go while the back is still empty.
-  Future<void> _captureSide({required bool isFront, required bool fromCamera}) async {
+  Future<void> _captureSide(
+      {required bool isFront, required bool fromCamera}) async {
     final both = isFront && _backRecipe == null;
     var paths = const <String>[];
     try {
@@ -142,6 +144,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
 
     if (!mounted || paths.isEmpty) return;
     setState(() => _isPreparing = true);
+    if (!fromCamera) await _markBlurred(paths);
     for (final (index, path) in paths.indexed) {
       final recipe = await _upright(await _recipeFor(path));
       if (!mounted) return;
@@ -151,6 +154,17 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
       );
     }
     if (mounted) setState(() => _isPreparing = false);
+  }
+
+  /// Our camera marks blurred photos itself; those from the gallery are checked here.
+  Future<void> _markBlurred(List<String> paths) async {
+    try {
+      for (final path in await _imagingService.storeMissingViews(paths)) {
+        ScanSession.setIssue(path, PageIssue.blurry.label);
+      }
+    } catch (e) {
+      debugPrint('IdCardModeScreen: $e');
+    }
   }
 
   /// Turns the card by its text, so a card photographed on its side fills its place on the sheet.
@@ -274,6 +288,8 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
           imagePath: composedPath,
           orderIndex: 0,
           recipe: PageEditRecipeExt.defaultsForSource(composedPath),
+          issue: ScanSession.issueOf(sides.$1.sourcePath) ??
+              ScanSession.issueOf(sides.$2?.sourcePath ?? ''),
         ),
       ],
     );
@@ -371,12 +387,15 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
               tooltip: 'Kembali',
               onPressed: () => Navigator.maybePop(context),
             ),
-            title: Text(
-              'Mode KTP 2 Sisi (A4)',
-              style: AppTheme.jakarta(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: pal.ink,
+            title: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'Mode KTP 2 Sisi (A4)',
+                style: AppTheme.jakarta(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: pal.ink,
+                ),
               ),
             ),
           ),
@@ -420,7 +439,8 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                     subtitle: 'Biarkan kosong jika hanya 1 sisi',
                     recipe: _backRecipe,
                     previewBytes: _backPreviewBytes,
-                    onScan: () => _captureSide(isFront: false, fromCamera: true),
+                    onScan: () =>
+                        _captureSide(isFront: false, fromCamera: true),
                     onGallery: () =>
                         _captureSide(isFront: false, fromCamera: false),
                     onCrop: () => _cropSide(isFront: false),
@@ -520,7 +540,10 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: pal.ink,
                         ),
-                        child: const Text('Simpan & ekspor'),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: const Text('Simpan & ekspor'),
+                        ),
                       ),
                     ),
                   ),

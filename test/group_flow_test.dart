@@ -76,9 +76,7 @@ void main() {
 
     Future<void> scanNext(String button) async {
       await tap(button);
-      await tester.tap(find.text('Simpan').last);
       await settle();
-      await tap('Simpan Saja');
     }
 
     await tester.pumpWidget(
@@ -103,13 +101,13 @@ void main() {
     expect(find.text('40 nama'), findsOneWidget);
 
     await tap('Dokumen 1');
-    await scanNext('Scan Mahasiswa 1');
+    await scanNext('Mulai scan');
     expect(find.text('4 lembar'), findsOneWidget);
-    await scanNext('Scan Mahasiswa 2');
+    await scanNext('Lanjut scan Mahasiswa 2');
     expect(find.text('4 lembar'), findsNWidgets(2));
     // The third person is absent.
     await scanNext('Mahasiswa 4');
-    expect(find.text('Scan Mahasiswa 5'), findsOneWidget);
+    expect(find.text('Lanjut scan Mahasiswa 5'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Opsi Mahasiswa 2'));
     await settle();
