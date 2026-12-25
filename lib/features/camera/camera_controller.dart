@@ -40,8 +40,9 @@ class CameraController extends ChangeNotifier {
   final ValueNotifier<bool> tooClose = ValueNotifier(false);
   int _framesTooClose = 0;
 
-  /// The last page when it shows the same as the one before it, so it can be dropped at once.
-  CapturedPage? repeated;
+  /// The last page when it is blurred or shows the same as the one before it, so it can be
+  /// dropped at once.
+  CapturedPage? flagged;
 
   final List<CapturedPage> pages = [];
   CameraPreview? preview;
@@ -52,8 +53,25 @@ class CameraController extends ChangeNotifier {
   /// Counts photos, so the screen can flash once for each.
   int shotsTaken = 0;
 
-  /// Photos started but not yet saved and cropped.
+  /// Photos started but not yet saved and cropped, of which some may belong to [_handedOver].
   int saving = 0;
+
+  /// Photos still on their way for the pages taken since [takePages].
+  int get savingHere =>
+      saving - _handedOver.fold(0, (sum, batch) => sum + batch.missing);
+
+  /// Pages handed over while their last photos were not ready yet. Rust saves photos in order, so
+  /// the next ones to arrive belong to the first of these.
+  final List<_Batch> _handedOver = [];
+
+  ScanOwner? _owner;
+
+  /// Whose pages are being taken. Pages already here become theirs too.
+  set owner(ScanOwner owner) {
+    if (_owner == owner) return;
+    _owner = owner;
+    ScanSession.assign([for (final page in pages) page.path], owner);
+  }
 
   bool get isFull => pageLimit != null && pages.length >= pageLimit!;
 
@@ -80,6 +98,38 @@ class CameraController extends ChangeNotifier {
     await _waitForPhotos();
     await close();
     return List.of(pages);
+  }
+
+  /// Hands over the pages taken so far, or only those before [before], and goes on without them.
+  Future<List<CapturedPage>> takePages({int? before}) {
+    final end = before ?? pages.length;
+    final batch = _Batch(
+      pages.sublist(0, end),
+      before == null ? savingHere : 0,
+      _owner,
+    );
+    pages.removeRange(0, end);
+    flagged = null;
+    if (batch.missing > 0) {
+      _handedOver.add(batch);
+    } else {
+      batch.complete();
+    }
+    _changed();
+    return batch.ready;
+  }
+
+  /// One photo arrived, or failed when [page] is null. True when it was for pages handed over.
+  bool _deliver(CapturedPage? page) {
+    if (saving > 0) saving--;
+    final batch = _handedOver.firstOrNull;
+    if (batch == null) return false;
+    if (page != null) {
+      batch.pages.add(page);
+      if (batch.owner case final owner?) ScanSession.assign([page.path], owner);
+    }
+    if (--batch.missing == 0) _handedOver.removeAt(0).complete();
+    return true;
   }
 
   /// Opening and closing overlap when the app is switched quickly, so they run one at a time.
@@ -152,6 +202,10 @@ class CameraController extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 40));
     }
     saving = 0;
+    for (final batch in _handedOver) {
+      batch.complete();
+    }
+    _handedOver.clear();
   }
 
   void _onEvent(rust.CameraEvent event) {
@@ -164,10 +218,9 @@ class CameraController extends ChangeNotifier {
       case rust.CameraEventKind.shotStarted:
         shotsTaken++;
         saving++;
-        repeated = null;
+        flagged = null;
         _changed();
       case rust.CameraEventKind.pageReady:
-        if (saving > 0) saving--;
         final path = event.path!;
         ScanSession.remember(
           path,
@@ -187,12 +240,15 @@ class CameraController extends ChangeNotifier {
                       ? PageIssue.outline
                       : null,
         );
-        pages.add(page);
-        if (event.repeated) repeated = page;
+        if (!_deliver(page)) {
+          pages.add(page);
+          if (_owner case final owner?) ScanSession.assign([path], owner);
+          if (event.repeated || event.blurry) flagged = page;
+        }
         PageDirection.check(path);
         _changed();
       case rust.CameraEventKind.shotFailed:
-        if (saving > 0) saving--;
+        _deliver(null);
         _changed();
         if (!_disposed) onShotFailed?.call(event.message ?? 'Foto gagal');
       case rust.CameraEventKind.stopped:
@@ -238,7 +294,7 @@ class CameraController extends ChangeNotifier {
 
   void removePage(CapturedPage page) {
     pages.removeWhere((p) => p.path == page.path);
-    if (repeated?.path == page.path) repeated = null;
+    if (flagged?.path == page.path) flagged = null;
     ScanSession.release([page.path]);
     _changed();
   }
@@ -274,5 +330,21 @@ class CameraController extends ChangeNotifier {
     unawaited(_turned.cancel());
     _disposed = true;
     super.dispose();
+  }
+}
+
+/// Pages of one person, complete once their last photos are saved.
+class _Batch {
+  final List<CapturedPage> pages;
+  final ScanOwner? owner;
+  int missing;
+  final _ready = Completer<List<CapturedPage>>();
+
+  _Batch(this.pages, this.missing, this.owner);
+
+  Future<List<CapturedPage>> get ready => _ready.future;
+
+  void complete() {
+    if (!_ready.isCompleted) _ready.complete(pages);
   }
 }

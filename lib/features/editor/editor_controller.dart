@@ -127,7 +127,11 @@ class EditorController extends ChangeNotifier {
     bool autoRenderPreviews = true,
     bool deferInitialRender = false,
   }) {
-    final clonedPages = document.pages.map(_clonePage).toList();
+    // Whoever saves the pages from the editor has seen them.
+    final clonedPages = [
+      for (final page in document.pages)
+        _clonePage(page).copyWith(clearIssue: true),
+    ];
     return EditorController._(
       pages: clonedPages,
       documentId: document.id,
@@ -153,6 +157,7 @@ class EditorController extends ChangeNotifier {
     List<String> imagePaths, {
     String? documentId,
     List<String>? pageIds,
+    List<String?>? pageIssues,
     String? documentName,
     String category = DocumentCategories.document,
     String? groupId,
@@ -176,6 +181,7 @@ class EditorController extends ChangeNotifier {
           id: id,
           imagePath: path,
           orderIndex: i,
+          issue: pageIssues?[i],
           recipe: PageEditRecipeExt.defaultsForSource(
             path,
             filter: initialFilter,

@@ -10,6 +10,9 @@ class DocGroup {
 
   /// Names of the people expected in this group and in every group inside it.
   List<String> names;
+
+  /// Names of the people on the list who handed in nothing here.
+  List<String> absent;
   final DateTime createdAt;
 
   DocGroup({
@@ -17,8 +20,10 @@ class DocGroup {
     required this.name,
     this.parentId,
     List<String>? names,
+    List<String>? absent,
     DateTime? createdAt,
   })  : names = names ?? [],
+        absent = absent ?? [],
         createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
@@ -26,6 +31,7 @@ class DocGroup {
         'name': name,
         if (parentId != null) 'parentId': parentId,
         if (names.isNotEmpty) 'names': names,
+        if (absent.isNotEmpty) 'absent': absent,
         'createdAt': createdAt.toIso8601String(),
       };
 
@@ -34,12 +40,19 @@ class DocGroup {
         name: json['name'] as String? ?? 'Grup',
         parentId: json['parentId'] as String?,
         names: (json['names'] as List<dynamic>?)?.whereType<String>().toList(),
+        absent:
+            (json['absent'] as List<dynamic>?)?.whereType<String>().toList(),
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
       );
 }
 
 /// Someone in a group: on its list of names, scanned, or both.
-typedef Person = ({String name, ScanDocument? document, bool isListed});
+typedef Person = ({
+  String name,
+  ScanDocument? document,
+  bool isListed,
+  bool isAbsent,
+});
 
 /// All groups with the documents in them.
 class GroupTree {
@@ -118,10 +131,21 @@ class GroupTree {
     for (final name in expected) {
       final at = left.indexWhere((doc) => sameName(doc.name, name));
       final document = at < 0 ? null : left.removeAt(at);
-      people.add((name: name, document: document, isListed: true));
+      people.add((
+        name: name,
+        document: document,
+        isListed: true,
+        isAbsent: document == null &&
+            _byId[id]!.absent.any((other) => sameName(other, name)),
+      ));
     }
     for (final document in left) {
-      people.add((name: document.name, document: document, isListed: false));
+      people.add((
+        name: document.name,
+        document: document,
+        isListed: false,
+        isAbsent: false,
+      ));
     }
     return people;
   }
@@ -140,16 +164,29 @@ class GroupTree {
       }
     }
     for (final person in [...people.skip(last + 1), ...people.take(last + 1)]) {
-      if (person.document == null) return person;
+      if (person.document == null && !person.isAbsent) return person;
+    }
+    return null;
+  }
+
+  /// How many pages most people in [id] have; null while that is not clear.
+  int? usualPages(String id) {
+    final counts = <int, int>{};
+    final documents = documentsIn(id);
+    for (final document in documents) {
+      counts[document.pageCount] = (counts[document.pageCount] ?? 0) + 1;
+    }
+    for (final MapEntry(key: pages, value: people) in counts.entries) {
+      if (people >= 3 && people * 2 > documents.length) return pages;
     }
     return null;
   }
 
   /// "Orang 01", "Orang 02" and so on, for people without a name.
-  String nextUnnamed(String id) {
+  static String unnamedAfter(Iterable<String> names) {
     final number = RegExp(r'^Orang (\d+)$');
-    final last = documentsIn(id)
-        .map((doc) => int.tryParse(number.firstMatch(doc.name)?[1] ?? '') ?? 0)
+    final last = names
+        .map((name) => int.tryParse(number.firstMatch(name)?[1] ?? '') ?? 0)
         .fold(0, (a, b) => a > b ? a : b);
     return 'Orang ${'${last + 1}'.padLeft(2, '0')}';
   }

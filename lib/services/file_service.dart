@@ -321,6 +321,16 @@ class FileService {
     await saveGroups(groups);
   }
 
+  /// Notes that someone on the list handed in nothing in this group, or that they did after all.
+  Future<void> setAbsent(String groupId, String name, bool isAbsent) =>
+      updateGroup(groupId, (group) {
+        group.absent = [
+          for (final other in group.absent)
+            if (!GroupTree.sameName(other, name)) other,
+          if (isAbsent) name,
+        ];
+      });
+
   static bool _canRename(List<String> names, String from, String to) =>
       names.where((name) => GroupTree.sameName(name, from)).length == 1 &&
       (GroupTree.sameName(from, to) ||
@@ -337,6 +347,11 @@ class FileService {
       for (final document in tree.documentsIn(id)) {
         if (GroupTree.sameName(document.name, from)) document.name = to;
       }
+      final group = tree[id]!;
+      group.absent = [
+        for (final name in group.absent)
+          GroupTree.sameName(name, from) ? to : name,
+      ];
     }
   }
 
@@ -523,6 +538,7 @@ class FileService {
           capturedAt: srcPage.capturedAt,
           recipe: updatedRecipe,
           cachedOcr: srcPage.cachedOcr,
+          issue: srcPage.issue,
         ),
       );
     }

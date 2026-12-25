@@ -10,6 +10,8 @@ import '../../services/native_scanner_channel.dart';
 import '../../services/page_direction.dart';
 import '../../services/rust_imaging_service.dart';
 import '../../src/rust/pipeline/recipe.dart';
+import '../groups/people_scan.dart';
+import '../groups/people_sheet.dart';
 import 'camera_controller.dart';
 import 'captured_page.dart';
 import 'discard_dialog.dart';
@@ -41,7 +43,15 @@ class CameraScreen extends StatefulWidget {
   /// Closes by itself after this many pages, for example 1 to take a page again.
   final int? pageLimit;
 
-  const CameraScreen({super.key, required this.channel, this.pageLimit});
+  /// Scans one person after another. Everyone is saved from here, so no pages are returned.
+  final PeopleScan? people;
+
+  const CameraScreen({
+    super.key,
+    required this.channel,
+    this.pageLimit,
+    this.people,
+  });
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
@@ -51,6 +61,7 @@ class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const _pal = AppPalette.dark;
 
+  PeopleScan? get _people => widget.people;
   late final CameraController _camera;
   late final AnimationController _flash;
   int _shotsSeen = 0;
@@ -71,11 +82,14 @@ class _CameraScreenState extends State<CameraScreen>
       ..addListener(_onCameraChanged)
       ..onShotFailed = _showMessage
       ..open();
+    _onPeopleChanged();
+    _people?.addListener(_onPeopleChanged);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _people?.removeListener(_onPeopleChanged);
     SystemChrome.setPreferredOrientations(const []);
     _camera
       ..removeListener(_onCameraChanged)
@@ -94,6 +108,43 @@ class _CameraScreenState extends State<CameraScreen>
     }
   }
 
+  int _failuresSeen = 0;
+
+  void _onPeopleChanged() {
+    final people = _people;
+    if (people == null) return;
+    _camera.owner = people.owner;
+    if (people.failed.length != _failuresSeen) {
+      _failuresSeen = people.failed.length;
+      _showMessage(
+        '${people.failed.last} gagal disimpan. Fotonya tetap ada dan '
+        'ditawarkan lagi saat aplikasi dibuka.',
+      );
+    }
+  }
+
+  /// Hands the pages of this person over, or only those before [before], and goes on.
+  void _nextPerson({int? before}) {
+    if (_finishing) return;
+    HapticFeedback.heavyImpact();
+    _people!.finishCurrent(_camera.takePages(before: before));
+  }
+
+  void _skipPerson() {
+    HapticFeedback.selectionClick();
+    _people!.markAbsent();
+  }
+
+  Future<void> _choosePerson() async {
+    unawaited(_camera.setPaused(true));
+    await showPeopleSheet(
+      context,
+      _people!,
+      hasPages: _camera.pages.isNotEmpty || _camera.savingHere > 0,
+    );
+    if (mounted) unawaited(_camera.setPaused(false));
+  }
+
   void _onCameraChanged() {
     if (_camera.shotsTaken != _shotsSeen) {
       _shotsSeen = _camera.shotsTaken;
@@ -104,7 +155,7 @@ class _CameraScreenState extends State<CameraScreen>
     final reason = _camera.unavailable;
     if (reason != null && !_leaving) {
       // Pages already taken are worth more than an error message.
-      if (_camera.pages.isEmpty) {
+      if (_camera.pages.isEmpty && !(_people?.hasWork ?? false)) {
         _leave(CameraUnavailable(reason));
       } else {
         _finish();
@@ -129,21 +180,31 @@ class _CameraScreenState extends State<CameraScreen>
     if (_finishing) return;
     setState(() => _finishing = true);
     final pages = await _camera.finish();
+    if (_people case final people?) {
+      if (pages.isNotEmpty) people.finishCurrent(Future.value(pages));
+      await people.done;
+      return _leave(null);
+    }
     _leave(pages.isEmpty ? null : CameraPages(pages));
   }
 
   Future<void> _confirmLeave() async {
-    if (_camera.pages.isEmpty && _camera.saving == 0) {
-      _leave(null);
-      return;
+    if (_finishing) return;
+    if (_camera.pages.isEmpty && _camera.savingHere == 0) {
+      return _people == null ? _leave(null) : _finish();
     }
     final discard = await confirmDiscardPages(
       context,
       count: _camera.pages.length,
       stayLabel: 'Lanjut memindai',
     );
-    if (!discard) return;
-    _camera.discard();
+    if (!discard || !mounted) return;
+    setState(() => _finishing = true);
+    final discarding = _camera.discard();
+    if (_people case final people?) {
+      await discarding;
+      await people.done;
+    }
     _leave(null);
   }
 
@@ -166,7 +227,10 @@ class _CameraScreenState extends State<CameraScreen>
       context: context,
       backgroundColor: _pal.sheet,
       isScrollControlled: true,
-      builder: (_) => _PagesSheet(camera: _camera),
+      builder: (_) => _PagesSheet(
+        camera: _camera,
+        onSplit: _people == null ? null : (index) => _nextPerson(before: index),
+      ),
     );
     if (mounted) unawaited(_camera.setPaused(false));
   }
@@ -184,10 +248,11 @@ class _CameraScreenState extends State<CameraScreen>
           backgroundColor: Colors.black,
           body: SafeArea(
             child: ListenableBuilder(
-              listenable: _camera,
+              listenable: Listenable.merge([_camera, _people]),
               builder: (context, _) => Column(
                 children: [
                   _buildTopBar(),
+                  if (_people case final people?) _buildPerson(people),
                   Expanded(child: Center(child: _buildPreview())),
                   _buildBottomBar(),
                 ],
@@ -210,25 +275,117 @@ class _CameraScreenState extends State<CameraScreen>
             icon: const Icon(LucideIcons.x),
             onPressed: _confirmLeave,
           ),
-          const Spacer(),
-          if (_camera.hasTorch)
-            IconButton(
-              tooltip: _camera.torchOn ? 'Matikan lampu' : 'Nyalakan lampu',
-              color: _camera.torchOn ? AppColors.amber : _pal.ink,
-              icon: Icon(
-                _camera.torchOn ? LucideIcons.zap : LucideIcons.zapOff,
-              ),
-              onPressed: _camera.toggleTorch,
-            ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: _Pill(
-              label: _camera.autoCapture ? 'Otomatis' : 'Manual',
-              background: _camera.autoCapture ? _pal.ink : _pal.track,
-              foreground: _camera.autoCapture ? _pal.canvas : _pal.ink,
-              onTap: _camera.toggleAutoCapture,
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (_camera.hasTorch)
+                  IconButton(
+                    tooltip:
+                        _camera.torchOn ? 'Matikan lampu' : 'Nyalakan lampu',
+                    color: _camera.torchOn ? AppColors.amber : _pal.ink,
+                    icon: Icon(
+                      _camera.torchOn ? LucideIcons.zap : LucideIcons.zapOff,
+                    ),
+                    onPressed: _camera.toggleTorch,
+                  ),
+                Flexible(
+                  child: _Pill(
+                    label: _camera.autoCapture ? 'Otomatis' : 'Manual',
+                    background: _camera.autoCapture ? _pal.ink : _pal.track,
+                    foreground: _camera.autoCapture ? _pal.canvas : _pal.ink,
+                    onTap: _camera.toggleAutoCapture,
+                  ),
+                ),
+                if (_people != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: _Pill(
+                      label: _finishing ? 'Menyimpan' : 'Selesai',
+                      background: _pal.track,
+                      foreground: _pal.ink,
+                      onTap: _finishing ? null : _finish,
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 12),
+              ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPerson(PeopleScan people) {
+    final count = _camera.pages.length + _camera.savingHere;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 12, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: _finishing ? null : _choosePerson,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            people.current.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.jakarta(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: _pal.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          LucideIcons.chevronDown,
+                          size: 18,
+                          color: _pal.body,
+                        ),
+                      ],
+                    ),
+                    Text(
+                      '${people.groupName} · ${people.scanned} orang '
+                      'sudah discan',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.jakarta(
+                        fontSize: 12.5,
+                        color: _pal.body,
+                        tabular: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (count > 0)
+            Text(
+              '$count lembar',
+              style: AppTheme.jakarta(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: _pal.ink,
+                tabular: true,
+              ),
+            )
+          else if (people.current.isListed && !people.current.isScanned)
+            TextButton(
+              onPressed: _finishing ? null : _skipPerson,
+              style: TextButton.styleFrom(foregroundColor: _pal.ink),
+              child: const Text('Tidak hadir'),
+            ),
         ],
       ),
     );
@@ -284,9 +441,11 @@ class _CameraScreenState extends State<CameraScreen>
 
   /// Sits on the preview, because the shutter must stay reachable.
   Widget _buildNotice() {
-    if (_camera.repeated case final page?) {
+    if (_camera.flagged case final page?) {
       return _Pill(
-        label: 'Mirip halaman sebelumnya. Hapus',
+        label: page.issue == PageIssue.blurry
+            ? 'Foto buram. Hapus'
+            : 'Mirip halaman sebelumnya. Hapus',
         background: _pal.ink,
         foreground: _pal.canvas,
         onTap: () => _camera.removePage(page),
@@ -306,7 +465,8 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Widget _buildBottomBar() {
-    final count = _camera.pages.length + _camera.saving;
+    final count = _camera.pages.length + _camera.savingHere;
+    final people = _people;
     return SizedBox(
       height: 124,
       child: Row(
@@ -336,17 +496,57 @@ class _CameraScreenState extends State<CameraScreen>
               ),
             ),
           ),
-          Expanded(
-            child: Center(
-              child: count == 0
-                  ? null
-                  : _Pill(
-                      label: _finishing ? 'Menyimpan' : 'Selesai',
-                      background: _pal.accent,
-                      foreground: Colors.white,
-                      onTap: _finishing ? null : _finish,
-                    ),
+          if (people != null)
+            Expanded(
+              flex: 2,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _buildNextButton(people, isEnabled: count > 0),
+              ),
+            )
+          else
+            Expanded(
+              child: Center(
+                child: count == 0
+                    ? null
+                    : _Pill(
+                        label: _finishing ? 'Menyimpan' : 'Selesai',
+                        background: _pal.accent,
+                        foreground: Colors.white,
+                        onTap: _finishing ? null : _finish,
+                      ),
+              ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNextButton(PeopleScan people, {required bool isEnabled}) {
+    return FilledButton(
+      onPressed: isEnabled && !_finishing ? _nextPerson : null,
+      style: FilledButton.styleFrom(
+        backgroundColor: _pal.accent,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: _pal.track,
+        disabledForegroundColor: _pal.body,
+        minimumSize: const Size.fromHeight(74),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Orang berikutnya',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTheme.jakarta(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          Text(
+            people.nextName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTheme.jakarta(fontSize: 12.5),
           ),
         ],
       ),
@@ -428,6 +628,8 @@ class _Pill extends StatelessWidget {
             heightFactor: 1,
             child: Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: AppTheme.jakarta(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -480,7 +682,10 @@ class _PageImage extends StatelessWidget {
 class _PagesSheet extends StatelessWidget {
   final CameraController camera;
 
-  const _PagesSheet({required this.camera});
+  /// Ends the current person before this page; null when no people are scanned.
+  final void Function(int index)? onSplit;
+
+  const _PagesSheet({required this.camera, required this.onSplit});
 
   void _remove(BuildContext context, CapturedPage page) {
     camera.removePage(page);
@@ -511,7 +716,7 @@ class _PagesSheet extends StatelessWidget {
       child: ListenableBuilder(
         listenable: camera,
         builder: (context, _) => SizedBox(
-          height: 250,
+          height: onSplit == null ? 250 : 300,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.all(20),
@@ -538,6 +743,19 @@ class _PagesSheet extends StatelessWidget {
                       style: AppTheme.jakarta(fontSize: 13, color: pal.danger),
                     ),
                   ),
+                  if (onSplit case final split?)
+                    TextButton(
+                      onPressed: index == 0
+                          ? null
+                          : () {
+                              split(index);
+                              Navigator.pop(context);
+                            },
+                      child: Text(
+                        index == 0 ? '' : 'Orang baru',
+                        style: AppTheme.jakarta(fontSize: 13, color: pal.ink),
+                      ),
+                    ),
                 ],
               );
             },

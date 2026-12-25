@@ -7,13 +7,13 @@ import '../../models/doc_group.dart';
 import '../../models/scan_document.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
-import '../../services/scan_session.dart';
 import '../../widgets/unlock_document.dart';
 import '../camera/scan_pages.dart';
 import '../export/export_sheet.dart';
 import 'group_dialogs.dart';
 import 'group_tile.dart';
 import 'names_screen.dart';
+import 'people_scan.dart';
 
 /// What is in one group: its groups, and the people scanned or still to be scanned in it.
 class GroupScreen extends StatefulWidget {
@@ -56,17 +56,7 @@ class _GroupScreenState extends State<GroupScreen> {
     try {
       await action();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.crimson,
-            content: Text(
-              'Perubahan gagal disimpan: $e',
-              style: const TextStyle(color: Colors.white),
-            ),
-          ),
-        );
-      }
+      _showError('Perubahan gagal disimpan: $e');
     }
     await _reload();
   }
@@ -107,31 +97,34 @@ class _GroupScreenState extends State<GroupScreen> {
     }
   }
 
-  /// Scans the pages of one person. A name corrected while saving is corrected on the list too.
-  Future<void> _scan(String name) async {
+  /// Scans one person after another, beginning with [start] or else with whoever is next.
+  Future<void> _scan([Person? start]) async {
+    final people = PeopleScan(_files, _tree!, _id, start: start);
     try {
-      final paths = await scanPages(context, widget.scannerChannel);
-      if (paths.isEmpty || !mounted) return;
-      final saved = await _edit(<String, dynamic>{
-        'imagePaths': paths,
-        'fromScan': true,
-        'documentName': name,
-        'groupId': _id,
-      });
-      await ScanSession.release(paths);
-      await _afterEditing(saved, name);
+      await scanPeople(context, widget.scannerChannel, people);
+      await people.done;
+      if (people.failed.isNotEmpty) {
+        _showError(
+          'Belum tersimpan: ${people.failed.join(', ')}. Fotonya tetap ada '
+          'dan ditawarkan lagi saat aplikasi dibuka.',
+        );
+      }
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.crimson,
-          content: Text(
-            'Pemindai tidak dapat dibuka: $e',
-            style: const TextStyle(color: Colors.white),
-          ),
-        ),
-      );
+      _showError('Pemindai tidak dapat dibuka: $e');
+    } finally {
+      people.dispose();
     }
+    await _reload();
+  }
+
+  void _showError(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.crimson,
+        content: Text(text, style: const TextStyle(color: Colors.white)),
+      ),
+    );
   }
 
   Future<void> _open(ScanDocument document) async {
@@ -218,8 +211,20 @@ class _GroupScreenState extends State<GroupScreen> {
     ]);
   }
 
-  Future<void> _showPersonActions(ScanDocument document) =>
+  Future<void> _showMissingActions(Person person) => _showActions(person.name, [
+        (LucideIcons.scanLine, 'Scan', () => _scan(person)),
+        (
+          LucideIcons.userX,
+          person.isAbsent ? 'Batalkan tidak hadir' : 'Tandai tidak hadir',
+          () => _change(
+                () => _files.setAbsent(_id, person.name, !person.isAbsent),
+              ),
+        ),
+      ]);
+
+  Future<void> _showPersonActions(Person person, ScanDocument document) =>
       _showActions(document.name, [
+        (LucideIcons.scanLine, 'Tambah lembar', () => _scan(person)),
         (
           LucideIcons.pencil,
           'Ganti nama',
@@ -345,6 +350,8 @@ class _GroupScreenState extends State<GroupScreen> {
     final scanned = people.where((person) => person.document != null).length;
     final owner = tree.listOwner(_id);
     final showsNames = groups.isNotEmpty || owner == null || owner == group;
+    final usualPages = tree.usualPages(_id);
+    final absent = people.where((person) => person.isAbsent).length;
     final path = [
       for (final above in tree.pathTo(_id)..removeLast()) above.name,
     ].join(' / ');
@@ -383,6 +390,7 @@ class _GroupScreenState extends State<GroupScreen> {
                       if (path.isNotEmpty) path,
                       if (groups.isNotEmpty) '${groups.length} grup',
                       if (scanned > 0) '$scanned orang sudah discan',
+                      if (absent > 0) '$absent tidak hadir',
                     ].join(' · '),
                     style: AppTheme.jakarta(
                       fontSize: 13,
@@ -422,10 +430,11 @@ class _GroupScreenState extends State<GroupScreen> {
             final document = person.document;
             return LibraryTile.person(
               person,
-              onTap: () =>
-                  document == null ? _scan(person.name) : _open(document),
-              onMore:
-                  document == null ? null : () => _showPersonActions(document),
+              usualPages: usualPages,
+              onTap: () => document == null ? _scan(person) : _open(document),
+              onMore: () => document == null
+                  ? _showMissingActions(person)
+                  : _showPersonActions(person, document),
             );
           }),
           if (groups.isEmpty && people.isEmpty)
@@ -469,17 +478,22 @@ class _GroupScreenState extends State<GroupScreen> {
       return FilledButton(onPressed: _addGroup, child: const Text('Grup baru'));
     }
     final next = tree.nextIn(_id)?.name;
+    final isNew = tree.documentsIn(_id).isEmpty;
     return Row(
       children: [
-        if (tree.documentsIn(_id).isEmpty) ...[
+        if (isNew) ...[
           OutlinedButton(onPressed: _addGroup, child: const Text('Grup baru')),
           const SizedBox(width: 10),
         ],
         Expanded(
           child: FilledButton(
-            onPressed: () => _scan(next ?? tree.nextUnnamed(_id)),
+            onPressed: _scan,
             child: Text(
-              next == null ? 'Scan orang baru' : 'Scan $next',
+              isNew
+                  ? 'Mulai scan'
+                  : next == null
+                      ? 'Scan orang baru'
+                      : 'Lanjut scan $next',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

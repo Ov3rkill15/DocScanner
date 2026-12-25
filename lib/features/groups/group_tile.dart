@@ -14,6 +14,9 @@ class LibraryTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool isDimmed;
+
+  /// Whether [subtitle] says that something should be looked at.
+  final bool isWarning;
   final VoidCallback onTap;
   final VoidCallback? onMore;
 
@@ -24,6 +27,7 @@ class LibraryTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.isDimmed = false,
+    this.isWarning = false,
     required this.onTap,
     this.onMore,
   });
@@ -38,11 +42,13 @@ class LibraryTile extends StatelessWidget {
         icon = LucideIcons.folder,
         title = group.name,
         subtitle = _groupStatus(group, tree),
-        isDimmed = false;
+        isDimmed = false,
+        isWarning = false;
 
   LibraryTile.person(
     Person person, {
     super.key,
+    int? usualPages,
     required this.onTap,
     this.onMore,
   })  : picture = _thumbnail(person.document),
@@ -50,10 +56,31 @@ class LibraryTile extends StatelessWidget {
             ? LucideIcons.lock
             : LucideIcons.fileText,
         title = person.name,
-        subtitle = person.document == null
-            ? 'Belum discan'
-            : '${person.document!.pageCount} lembar',
+        subtitle = [
+          if (person.document case final document?)
+            '${document.pageCount} lembar'
+          else
+            person.isAbsent ? 'Tidak hadir' : 'Belum discan',
+          ..._warnings(person.document, usualPages),
+        ].join(', '),
+        isWarning = _warnings(person.document, usualPages).isNotEmpty,
         isDimmed = person.document == null;
+
+  static List<String> _warnings(ScanDocument? document, int? usualPages) {
+    if (document == null) return const [];
+    final issues = <String, int>{};
+    for (final page in document.pages) {
+      if (page.issue case final issue?) {
+        issues[issue] = (issues[issue] ?? 0) + 1;
+      }
+    }
+    return [
+      if (usualPages != null && usualPages != document.pageCount)
+        'biasanya $usualPages',
+      for (final MapEntry(key: issue, value: count) in issues.entries)
+        '$count ${issue.toLowerCase()}',
+    ];
+  }
 
   static String _groupStatus(DocGroup group, GroupTree tree) {
     final groups = tree.inside(group.id).length;
@@ -124,7 +151,7 @@ class LibraryTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTheme.jakarta(
                         fontSize: 12.5,
-                        color: pal.body,
+                        color: isWarning ? pal.amberLabel : pal.body,
                         tabular: true,
                       ),
                     ),

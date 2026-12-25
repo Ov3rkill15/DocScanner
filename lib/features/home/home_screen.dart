@@ -226,7 +226,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
 
       if (firstCheck && mounted) {
-        final paths = await resumeUnsavedScan(context, _scannerChannel);
+        final paths =
+            await resumeUnsavedScan(context, _scannerChannel, _fileService);
+        await _loadDocuments();
         await _editScannedPages(paths);
       }
     } catch (_) {}
