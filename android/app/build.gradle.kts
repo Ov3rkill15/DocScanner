@@ -46,3 +46,29 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.0")
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
 }
+
+// Flutter does not build the Rust library, so an older one can end up in the APK. The app would
+// then stop at its logo.
+val checkRustLibrary by tasks.registering {
+    val abis = mapOf(
+        "android-arm" to "armeabi-v7a",
+        "android-arm64" to "arm64-v8a",
+        "android-x64" to "x86_64",
+    )
+    val targets = (project.findProperty("target-platform") as String?)?.split(",") ?: abis.keys
+    val libraries = targets.mapNotNull { abis[it] }
+        .map { file("src/main/jniLibs/$it/libdocscanner_core.so") }
+    val rust = rootProject.file("../rust")
+    val sources = fileTree(rust) { include("src/**", "Cargo.toml", "Cargo.lock") }
+    doLast {
+        val changed = sources.files.maxOf { it.lastModified() }
+        val old = libraries.filter { !it.exists() || it.lastModified() < changed }
+        if (old.isNotEmpty()) {
+            throw GradleException(
+                "Library Rust belum dirakit ulang: ${old.joinToString { it.parentFile.name }}. " +
+                    "Jalankan `cargo ndk` di folder rust, lihat README.md."
+            )
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(checkRustLibrary) }
