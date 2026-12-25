@@ -14,6 +14,7 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.NonNull
@@ -263,6 +264,16 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
+                "saveFolderToDownloads" -> {
+                    val sourceDir = call.argument<String>("sourceDir")
+                    val folder = call.argument<String>("folder")
+                    if (sourceDir.isNullOrBlank() || folder.isNullOrBlank()) {
+                        result.error("INVALID_ARGUMENTS", "sourceDir dan folder wajib diisi", null)
+                    } else {
+                        saveFolderToPublicDownloads(File(sourceDir), folder, result)
+                    }
+                }
+
                 "saveToGallery" -> {
                     val sourcePath = call.argument<String>("sourcePath")
                     val fileName = call.argument<String>("fileName")
@@ -455,6 +466,72 @@ class MainActivity : FlutterFragmentActivity() {
         } else {
             launchSafCreateDocument(sourcePath, fileName, mimeType, result)
         }
+    }
+
+    /**
+     * Copies the PDFs in [sourceDir], folders included, to a new folder in Download. Answers null
+     * before Android 10, where an app cannot write there by itself.
+     */
+    private fun saveFolderToPublicDownloads(
+        sourceDir: File,
+        folder: String,
+        result: MethodChannel.Result
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            result.success(null)
+            return
+        }
+        executor.execute {
+            val resolver = applicationContext.contentResolver
+            val saved = mutableListOf<Uri>()
+            try {
+                val target = unusedDownloadFolder("DocScanner/PDF/$folder")
+                val files = sourceDir.walkTopDown().filter { it.isFile }.sortedBy { it.path }
+                for (file in files) {
+                    val inner = file.parentFile!!.relativeTo(sourceDir).path
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, file.name)
+                        put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                        put(
+                            MediaStore.Downloads.RELATIVE_PATH,
+                            if (inner.isEmpty()) target else "$target/$inner"
+                        )
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Gagal membuat ${file.name}")
+                    saved.add(uri)
+                    resolver.openOutputStream(uri)?.use { output ->
+                        file.inputStream().use { it.copyTo(output) }
+                    } ?: throw IllegalStateException("Gagal menulis ${file.name}")
+                }
+                val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                saved.forEach { resolver.update(it, done, null, null) }
+                runOnUiThread { result.success(target) }
+            } catch (e: Exception) {
+                // Half a class would look complete, so what was copied so far goes away again.
+                saved.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
+                runOnUiThread { result.error("MEDIASTORE_ERROR", e.message, null) }
+            }
+        }
+    }
+
+    /** [folder] in Download, with a number behind it when an earlier export is already there. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun unusedDownloadFolder(folder: String): String {
+        val wanted = "${Environment.DIRECTORY_DOWNLOADS}/$folder"
+        for (number in 1..999) {
+            val path = if (number == 1) wanted else "$wanted ($number)"
+            val isUsed = applicationContext.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Downloads._ID),
+                "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?",
+                arrayOf("$path/%"),
+                null
+            )?.use { it.count > 0 } ?: false
+            if (!isUsed) return path
+        }
+        return wanted
     }
 
     private fun saveToPublicGallery(

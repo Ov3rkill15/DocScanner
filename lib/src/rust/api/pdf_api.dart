@@ -55,6 +55,15 @@ Future<PdfBuildResult> reorderPdfPages({
   outputPath: outputPath,
 );
 
+/// Puts everything inside `source_dir`, folders included, in one ZIP. Returns its size in bytes.
+Future<BigInt> zipFolder({
+  required String sourceDir,
+  required String outputPath,
+}) => RustLib.instance.api.crateApiPdfApiZipFolder(
+  sourceDir: sourceDir,
+  outputPath: outputPath,
+);
+
 class OcrLineInput {
   final String text;
   final double left;

@@ -117,6 +117,18 @@ class NativeScannerChannel {
     return publicLocation ?? 'Download/DocScanner/$folder/$fileName';
   }
 
+  /// Copies the PDFs in [sourceDir], folders included, to `Download/DocScanner/PDF/`[folder] and
+  /// returns where they went. Null on Android 9 and older, which let an app save only one file at
+  /// a time.
+  Future<String?> saveFolderToDownloads({
+    required String sourceDir,
+    required String folder,
+  }) =>
+      _channel.invokeMethod<String>('saveFolderToDownloads', {
+        'sourceDir': sourceDir,
+        'folder': folder,
+      });
+
   /// Exports a JPEG/PNG image to public `Download/DocScanner/Foto` via MediaStore (API 29+) or SAF.
   Future<String> saveToGallery({
     required String sourcePath,
