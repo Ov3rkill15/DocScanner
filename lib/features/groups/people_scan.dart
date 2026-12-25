@@ -71,7 +71,7 @@ class PeopleScan extends ChangeNotifier {
   int get scanned => people.where((person) => person.isScanned).length;
 
   /// Who comes after [current].
-  String get nextName => _next()?.name ?? _unnamed(besides: current.name);
+  String get nextName => _next()?.name ?? _unnamed(besides: current);
 
   ScanOwner get owner => (
         groupId: groupId,
@@ -161,10 +161,10 @@ class PeopleScan extends ChangeNotifier {
     return null;
   }
 
-  String _unnamed({String besides = ''}) => GroupTree.unnamedAfter([
-        for (final person in people) person.name,
-        besides,
-      ]);
+  String _unnamed({ScanPerson? besides}) => GroupTree.unnamedAfter(
+        [for (final person in people) person.name, besides?.name ?? ''],
+        scanned: scanned + (besides != null && !besides.isScanned ? 1 : 0),
+      );
 
   void _enqueue(Future<void> Function() step) {
     _saving = _saving.then((_) => step()).catchError((Object e) {

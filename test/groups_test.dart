@@ -155,6 +155,10 @@ void main() {
       GroupTree.unnamedAfter(all.documentsIn('g').map((d) => d.name)),
       'Orang 08',
     );
+    expect(
+      GroupTree.unnamedAfter(['Orang 01', 'Orang 02', 'Alwan'], scanned: 3),
+      'Orang 04',
+    );
     expect(all.nextIn('g'), isNull);
   });
 

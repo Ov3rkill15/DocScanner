@@ -182,12 +182,13 @@ class GroupTree {
     return null;
   }
 
-  /// "Orang 01", "Orang 02" and so on, for people without a name.
-  static String unnamedAfter(Iterable<String> names) {
+  /// "Orang 01", "Orang 02" and so on, for people without a name. Of [scanned] people some may
+  /// have been renamed since; they keep their number, so the next one goes on after them.
+  static String unnamedAfter(Iterable<String> names, {int scanned = 0}) {
     final number = RegExp(r'^Orang (\d+)$');
     final last = names
         .map((name) => int.tryParse(number.firstMatch(name)?[1] ?? '') ?? 0)
-        .fold(0, (a, b) => a > b ? a : b);
+        .fold(scanned, (a, b) => a > b ? a : b);
     return 'Orang ${'${last + 1}'.padLeft(2, '0')}';
   }
 

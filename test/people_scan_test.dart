@@ -6,6 +6,7 @@ import 'package:coba_aplikasi_flutter/features/camera/scan_pages.dart';
 import 'package:coba_aplikasi_flutter/features/groups/group_screen.dart';
 import 'package:coba_aplikasi_flutter/features/groups/people_scan.dart';
 import 'package:coba_aplikasi_flutter/models/doc_group.dart';
+import 'package:coba_aplikasi_flutter/models/scan_document.dart';
 import 'package:coba_aplikasi_flutter/services/file_service.dart';
 import 'package:coba_aplikasi_flutter/services/native_scanner_channel.dart';
 import 'package:coba_aplikasi_flutter/services/page_direction.dart';
@@ -202,6 +203,28 @@ void main() {
     final aditya = documents!.firstWhere((doc) => doc.name == 'Aditya');
     expect(aditya.pages.map((page) => page.issue), [null, 'Buram', null]);
     expect(await tester.runAsync(ScanSession.unsaved), isEmpty);
+  });
+
+  test('a renamed person keeps their number', () async {
+    final group = await files.createGroup('Kelas B');
+    ScanDocument scan(int i, String name) => ScanDocument(
+          id: '$i',
+          name: name,
+          folderPath: dir.path,
+          groupId: group.id,
+          createdAt: DateTime(2026, 12, 25, 9, i),
+        );
+    final tree = GroupTree(
+      [group],
+      [scan(1, 'Orang 01'), scan(2, 'Orang 02'), scan(3, 'Alwan')],
+    );
+    final people = PeopleScan(files, tree, group.id);
+    expect(people.current.name, 'Orang 04');
+    expect(people.nextName, 'Orang 05');
+    people.finishCurrent(Future.value(const []));
+    expect(people.current.name, 'Orang 05');
+    await people.done;
+    people.dispose();
   });
 
   testWidgets('the editor opens at the marked page and explains the mark',
