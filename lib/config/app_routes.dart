@@ -70,6 +70,7 @@ class AppRoutes {
             initialDocumentName: args['documentName'] as String?,
             initialCategory: (args['category'] as String?) ??
                 DocumentCategories.document,
+            groupId: args['groupId'] as String?,
             autoOpenInspectorTab:
                 args['autoOpenInspectorTab'] as InspectorTab?,
           ),
@@ -101,6 +102,10 @@ class AppRoutes {
         return _buildRoute(const HomeScreen(), routeSettings);
     }
   }
+
+  /// The app's page transition for a screen without a named route.
+  static Route<dynamic> page(Widget page) =>
+      _buildRoute(page, const RouteSettings());
 
   /// Fast, lightweight 190ms fade + subtle slide transition for 120Hz responsiveness.
   static Route<dynamic> _buildRoute(Widget page, RouteSettings routeSettings) {
