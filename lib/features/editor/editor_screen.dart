@@ -581,49 +581,45 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _handleDeleteCurrentPage() async {
-    final pal = AppPalette.of(context);
-    if (_controller.pageCount <= 1) {
-      final confirmLast = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: pal.sheet,
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-          title: Text(
-            'Hapus halaman terakhir?',
-            style: AppTheme.jakarta(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: pal.ink,
-            ),
-          ),
-          content: Text(
-            'Ini satu-satunya halaman di sesi editor. Menghapusnya akan menutup editor.',
-            style: AppTheme.jakarta(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: pal.body,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.crimson),
-              child: const Text('Tutup Editor'),
-            ),
-          ],
-        ),
-      );
-      if (confirmLast == true && mounted) {
-        Navigator.pop(context);
-      }
+    if (_isSaving) return;
+    if (_controller.pageCount > 1) {
+      _controller.deletePageAt(_controller.currentIndex);
       return;
     }
 
-    _controller.deletePageAt(_controller.currentIndex);
+    // Without its last page there is no document left.
+    final savedId =
+        _controller.isNewScanSession ? null : _controller.documentId;
+    final confirmed = await confirmDelete(
+      context,
+      title: savedId == null
+          ? 'Hapus hasil scan ini?'
+          : 'Hapus "${_controller.documentName}"?',
+      message: savedId == null
+          ? 'Ini satu-satunya halaman, jadi tidak ada yang disimpan.'
+          : 'Ini satu-satunya halaman, jadi dokumennya ikut terhapus.',
+    );
+    if (!confirmed || !mounted) return;
+    if (savedId != null) {
+      setState(() => _isSaving = true);
+      try {
+        await _fileService.removeDocument(savedId);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.crimson,
+            content: Text(
+              'Dokumen gagal dihapus: $e',
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    if (mounted) Navigator.pop(context);
   }
 
   Future<void> _showAppendPagesSheet() async {
