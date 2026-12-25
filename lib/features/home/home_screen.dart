@@ -1788,17 +1788,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return searchedDocs.where((d) => _matchesCategory(d, category)).length;
   }
 
-  /// The documents outside groups. A search or a tag looks inside the groups too.
-  List<ScanDocument> _searchedDocuments() {
-    if (_searchQuery.trim().isNotEmpty) {
-      return _fileService.searchDocuments(_allDocuments, _searchQuery);
-    }
-    if (_selectedTag != null) return _allDocuments;
-    return _allDocuments.where((doc) => !_groups.holds(doc)).toList();
-  }
+  /// Whether the library is narrowed down. That looks inside the groups too; otherwise only the
+  /// documents outside them are listed.
+  bool get _isFiltered =>
+      _searchQuery.trim().isNotEmpty ||
+      _selectedCategory != DocumentCategories.all ||
+      _selectedTag != null;
 
   List<ScanDocument> _computeVisibleDocuments() {
-    final filtered = _searchedDocuments().where((d) {
+    final searched = _fileService.searchDocuments(_allDocuments, _searchQuery);
+    final filtered = searched.where((d) {
+      if (!_isFiltered && _groups.holds(d)) return false;
       if (!_matchesCategory(d, _selectedCategory)) return false;
       if (_selectedTag != null && !d.hasTag(_selectedTag!)) return false;
       return true;
@@ -1861,15 +1861,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildLibraryTab(AppPalette pal) {
-    final searchedDocs = _searchedDocuments();
+    final searchedDocs =
+        _fileService.searchDocuments(_allDocuments, _searchQuery);
     final allCustomTags = _fileService.collectAllTags(_allDocuments);
     final visibleDocs = _computeVisibleDocuments();
-    final isFiltered = _searchQuery.trim().isNotEmpty ||
-        _selectedCategory != DocumentCategories.all ||
-        _selectedTag != null;
     final groups = _groups.inside(null);
     // With everything in groups there is nothing to say about the documents outside them.
-    final onlyGroups = !isFiltered && visibleDocs.isEmpty && groups.isNotEmpty;
+    final onlyGroups = !_isFiltered && visibleDocs.isEmpty && groups.isNotEmpty;
 
     return RefreshIndicator(
       color: pal.accent,
@@ -1909,7 +1907,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: _buildDynamicTagFilterStrip(allCustomTags, pal),
               ),
             ),
-          if (!isFiltered && !_isSelectMode && !_isLoading)
+          if (!_isFiltered && !_isSelectMode && !_isLoading)
             ..._buildGroupSection(pal, groups),
           if (!onlyGroups)
             SliverToBoxAdapter(
@@ -2258,15 +2256,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           const BrandMark(size: 30),
           const SizedBox(width: 10),
-          Text(
-            'DocScanner',
-            style: AppTheme.jakarta(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              color: pal.ink,
+          Expanded(
+            child: Text(
+              'DocScanner',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.jakarta(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                color: pal.ink,
+              ),
             ),
           ),
-          const Spacer(),
           Semantics(
             button: true,
             label: 'Pengaturan',
@@ -2728,9 +2729,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildEmptyState(AppPalette pal) {
-    final hasActiveFilter = _searchQuery.trim().isNotEmpty ||
-        _selectedCategory != DocumentCategories.all ||
-        _selectedTag != null;
+    final hasActiveFilter = _isFiltered;
 
     return Container(
       width: double.infinity,

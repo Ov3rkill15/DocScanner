@@ -525,7 +525,8 @@ class _EditorScreenState extends State<EditorScreen> {
                           ),
                           if (_controller.pageCount > 1) ...[
                             const SizedBox(height: 10),
-                            Row(
+                            Wrap(
+                              spacing: 8,
                               children: [
                                 ChoiceChip(
                                   label: Text(
@@ -545,7 +546,6 @@ class _EditorScreenState extends State<EditorScreen> {
                                     () => moveOnlyCurrentPage = false,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
                                 ChoiceChip(
                                   label: Text(
                                     'Hanya Hal ${_controller.currentIndex + 1}',

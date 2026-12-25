@@ -259,6 +259,7 @@ void main() {
       expect(find.text('Asdos'), findsOneWidget);
       expect(find.text('1 grup, 3 sudah discan'), findsOneWidget);
       expect(find.text('Aditya'), findsNothing);
+      expect(find.text('4'), findsWidgets, reason: 'all are counted');
       await tester.scrollUntilVisible(find.text('Nota lama'), 200,
           scrollable: find.byType(Scrollable).first);
 
