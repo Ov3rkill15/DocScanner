@@ -331,6 +331,18 @@ class FileService {
         ];
       });
 
+  /// Takes the mark off a page that the user found to be fine.
+  Future<void> clearPageIssue(String documentId, String pageId) async {
+    final documents = await loadDocuments();
+    for (final document in documents) {
+      if (document.id != documentId) continue;
+      for (final page in document.pages) {
+        if (page.id == pageId) page.issue = null;
+      }
+    }
+    await saveDocuments(documents);
+  }
+
   static bool _canRename(List<String> names, String from, String to) =>
       names.where((name) => GroupTree.sameName(name, from)).length == 1 &&
       (GroupTree.sameName(from, to) ||

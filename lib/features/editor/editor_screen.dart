@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +18,7 @@ import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../export/export_sheet.dart';
 import '../inspector/inspector_screen.dart';
+import '../camera/captured_page.dart';
 import '../camera/scan_pages.dart';
 import 'editor_controller.dart';
 
@@ -33,7 +35,9 @@ class EditorScreen extends StatefulWidget {
   /// The group a new document is saved in.
   final String? groupId;
   final bool fromScan;
-  final int initialPageIndex;
+
+  /// Null opens the first page that should be looked at, or else the first page.
+  final int? initialPageIndex;
   final InspectorTab? autoOpenInspectorTab;
   final EditorController? controllerOverride;
 
@@ -47,7 +51,7 @@ class EditorScreen extends StatefulWidget {
     this.initialCategory = DocumentCategories.document,
     this.groupId,
     this.fromScan = false,
-    this.initialPageIndex = 0,
+    this.initialPageIndex,
     this.autoOpenInspectorTab,
     this.controllerOverride,
   }) : assert(
@@ -105,7 +109,11 @@ class _EditorScreenState extends State<EditorScreen> {
     } else if (widget.document != null) {
       _controller = EditorController.fromDocument(
         widget.document!,
-        initialIndex: widget.initialPageIndex,
+        initialIndex: widget.initialPageIndex ??
+            math.max(
+              0,
+              widget.document!.pages.indexWhere((page) => page.issue != null),
+            ),
         deferInitialRender: true,
       );
       _ownsController = true;
@@ -125,6 +133,17 @@ class _EditorScreenState extends State<EditorScreen> {
       _ownsController = true;
     }
 
+    if (_controller.currentIndex > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_stripScroll.hasClients) return;
+        _stripScroll.jumpTo(
+          math.min(
+            (_controller.currentIndex - 1) * _stripStep,
+            _stripScroll.position.maxScrollExtent,
+          ),
+        );
+      });
+    }
     if (widget.autoOpenInspectorTab != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -1234,6 +1253,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         ),
                       ),
                     ),
+                    if (_controller.currentPage.issue case final issue?)
+                      _buildIssueRow(pal, issue),
                     _buildPageFilmstrip(pal),
                     AnimatedSize(
                       duration: _animDuration(context, 180),
@@ -1747,6 +1768,57 @@ class _EditorScreenState extends State<EditorScreen> {
     HapticFeedback.lightImpact();
   }
 
+  /// Says why this page was marked while scanning, and what can be done about it.
+  Widget _buildIssueRow(AppPalette pal, String issue) {
+    final isOutline = issue == PageIssue.outline.label;
+    final buttonStyle = TextButton.styleFrom(
+      backgroundColor: pal.track,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      minimumSize: const Size(0, 36),
+      shape: const StadiumBorder(),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              isOutline
+                  ? 'Tepi belum pasti'
+                  : issue == PageIssue.blurry.label
+                      ? 'Foto ini buram'
+                      : 'Mirip halaman lain',
+              style: AppTheme.jakarta(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: pal.amberLabel,
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                if (isOutline)
+                  TextButton(
+                    style: buttonStyle,
+                    onPressed: _openCropScreen,
+                    child: const Text('Atur tepi'),
+                  ),
+                TextButton(
+                  style: buttonStyle,
+                  onPressed: _controller.acceptCurrentPage,
+                  child: const Text('Sudah benar'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPageFilmstrip(AppPalette pal) {
     final pages = _controller.pages;
     return SizedBox(
@@ -1786,15 +1858,19 @@ class _EditorScreenState extends State<EditorScreen> {
                         },
                         child: AnimatedOpacity(
                           duration: _animDuration(context, 140),
-                          opacity: isActive ? 1.0 : 0.62,
+                          opacity: isActive || page.issue != null ? 1 : 0.62,
                           child: Container(
                             padding: const EdgeInsets.all(2),
                             decoration: BoxDecoration(
                               color: pal.canvas,
                               borderRadius: BorderRadius.circular(9),
                               border: Border.all(
-                                color: isActive ? pal.accent : pal.border,
-                                width: isActive ? 2 : 1,
+                                color: isActive
+                                    ? pal.accent
+                                    : page.issue != null
+                                        ? pal.amber
+                                        : pal.border,
+                                width: isActive || page.issue != null ? 2 : 1,
                               ),
                             ),
                             child: ClipRRect(
@@ -1806,6 +1882,23 @@ class _EditorScreenState extends State<EditorScreen> {
                                   fit: StackFit.expand,
                                   children: [
                                     _buildThumbWidget(page, memThumb, pal),
+                                    if (page.issue != null)
+                                      Positioned(
+                                        left: 3,
+                                        top: 3,
+                                        child: Icon(
+                                          LucideIcons.triangleAlert,
+                                          size: 13,
+                                          color: pal.amberLabel,
+                                          shadows: [
+                                            Shadow(
+                                              color: pal.canvas,
+                                              blurRadius: 3,
+                                            ),
+                                          ],
+                                          semanticLabel: page.issue,
+                                        ),
+                                      ),
                                     Positioned(
                                       right: 2,
                                       bottom: 2,
@@ -1875,7 +1968,9 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               ),
             ),
-            if (pages.length > 1) ...[
+            // The marked pages need the room more than the hint does.
+            if (pages.length > 1 &&
+                pages.every((page) => page.issue == null)) ...[
               const SizedBox(width: 8),
               Text(
                 'Seret untuk urutkan',

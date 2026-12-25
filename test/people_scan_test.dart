@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:coba_aplikasi_flutter/features/camera/scan_pages.dart';
+import 'package:coba_aplikasi_flutter/features/groups/group_screen.dart';
 import 'package:coba_aplikasi_flutter/features/groups/people_scan.dart';
 import 'package:coba_aplikasi_flutter/models/doc_group.dart';
 import 'package:coba_aplikasi_flutter/services/file_service.dart';
@@ -201,6 +202,34 @@ void main() {
     final aditya = documents!.firstWhere((doc) => doc.name == 'Aditya');
     expect(aditya.pages.map((page) => page.issue), [null, 'Buram', null]);
     expect(await tester.runAsync(ScanSession.unsaved), isEmpty);
+  });
+
+  testWidgets('the editor opens at the marked page and explains the mark',
+      (tester) async {
+    await start(tester);
+    photo('a1');
+    photo('a2', blurry: true);
+    await settle(tester);
+    await tester.tap(find.text('Selesai'));
+    await settle(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        home: GroupScreen(
+          groupId: paper.id,
+          fileService: files,
+          scannerChannel: _Channel(),
+        ),
+      ),
+    );
+    await settle(tester);
+    await tester.tap(find.text('2 lembar, lembar 2 buram'));
+    await settle(tester);
+    expect(find.text('Hal 2 dari 2'), findsOneWidget);
+    expect(find.text('Foto ini buram'), findsOneWidget);
+    await tester.tap(find.text('Sudah benar'));
+    await settle(tester);
+    expect(find.text('Foto ini buram'), findsNothing);
   });
 
   testWidgets('the button does nothing before the first page', (tester) async {

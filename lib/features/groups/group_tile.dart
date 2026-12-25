@@ -68,17 +68,15 @@ class LibraryTile extends StatelessWidget {
 
   static List<String> _warnings(ScanDocument? document, int? usualPages) {
     if (document == null) return const [];
-    final issues = <String, int>{};
-    for (final page in document.pages) {
-      if (page.issue case final issue?) {
-        issues[issue] = (issues[issue] ?? 0) + 1;
-      }
+    final issues = <String, List<int>>{};
+    for (final (i, page) in document.pages.indexed) {
+      if (page.issue case final issue?) (issues[issue] ??= []).add(i + 1);
     }
     return [
       if (usualPages != null && usualPages != document.pageCount)
         'biasanya $usualPages',
-      for (final MapEntry(key: issue, value: count) in issues.entries)
-        '$count ${issue.toLowerCase()}',
+      for (final MapEntry(key: issue, value: pages) in issues.entries)
+        'lembar ${pages.join(' dan ')} ${issue.toLowerCase()}',
     ];
   }
 

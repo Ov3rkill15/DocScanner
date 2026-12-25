@@ -111,7 +111,11 @@ void main() {
     await editor.persistToLibrary();
     final saved = (await files.loadDocuments()).firstWhere((d) => d.id == 'a1');
     expect((saved.name, saved.groupId), ('Aditya N', first.id));
-    expect(saved.pages.first.issue, isNull, reason: 'it was looked at');
+    expect(saved.pages.first.issue, 'Buram', reason: 'nobody said it is fine');
+    await editor.acceptCurrentPage();
+    final accepted =
+        (await files.loadDocuments()).firstWhere((d) => d.id == 'a1');
+    expect(accepted.pages.first.issue, isNull);
   });
 
   test('people follow the list of the class', () async {

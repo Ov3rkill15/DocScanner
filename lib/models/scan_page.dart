@@ -14,7 +14,8 @@ class ScanPage {
   OcrResult? cachedOcr;
   String? thumbnailPath;
 
-  /// Why this page should be looked at, such as "Buram". Null once it was opened and saved.
+  /// Why this page should be looked at, such as "Buram". Null once the
+  /// user fixed it or said it is fine.
   String? issue;
 
   ScanPage({

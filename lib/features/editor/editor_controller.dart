@@ -13,6 +13,7 @@ import '../../services/file_service.dart';
 import '../../services/rust_imaging_service.dart';
 import '../../services/scan_session.dart';
 import '../../src/rust/pipeline/recipe.dart';
+import '../camera/captured_page.dart';
 import '../crop/crop_screen.dart';
 import '../inspector/inspector_screen.dart';
 
@@ -127,11 +128,7 @@ class EditorController extends ChangeNotifier {
     bool autoRenderPreviews = true,
     bool deferInitialRender = false,
   }) {
-    // Whoever saves the pages from the editor has seen them.
-    final clonedPages = [
-      for (final page in document.pages)
-        _clonePage(page).copyWith(clearIssue: true),
-    ];
+    final clonedPages = document.pages.map(_clonePage).toList();
     return EditorController._(
       pages: clonedPages,
       documentId: document.id,
@@ -173,9 +170,10 @@ class EditorController extends ChangeNotifier {
     final pages = <ScanPage>[];
     for (int i = 0; i < imagePaths.length; i++) {
       final path = imagePaths[i];
-      final id = (pageIds != null && i < pageIds.length && pageIds[i].isNotEmpty)
-          ? FileService.sanitizeIdentifier(pageIds[i])
-          : 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
+      final id =
+          (pageIds != null && i < pageIds.length && pageIds[i].isNotEmpty)
+              ? FileService.sanitizeIdentifier(pageIds[i])
+              : 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
       pages.add(
         ScanPage(
           id: id,
@@ -348,7 +346,9 @@ class EditorController extends ChangeNotifier {
     bool clearSmartTag = false,
   }) {
     bool changed = false;
-    if (name != null && name.trim().isNotEmpty && name.trim() != _documentName) {
+    if (name != null &&
+        name.trim().isNotEmpty &&
+        name.trim() != _documentName) {
       _documentName = name.trim();
       changed = true;
     }
@@ -482,11 +482,21 @@ class EditorController extends ChangeNotifier {
       ),
       clearOcr: true,
       clearThumbnail: true,
+      clearIssue: currentPage.issue == PageIssue.outline.label,
     );
     _filterThumbsGeometryKey = null;
     _notifySafely();
     if (autoRenderPreviews) {
       schedulePreviewRefresh(immediate: true);
+    }
+  }
+
+  /// The user looked at the current page and it is fine. Kept right away, without saving the rest.
+  Future<void> acceptCurrentPage() async {
+    final page = currentPage..issue = null;
+    _notifySafely();
+    if (_documentId case final id?) {
+      await _fileService.clearPageIssue(id, page.id);
     }
   }
 
@@ -693,7 +703,8 @@ class EditorController extends ChangeNotifier {
 
   String _geometryKeyFor(PageEditRecipe r) {
     final quadPart = r.cropQuad
-            ?.map((pt) => '${pt.x.toStringAsFixed(4)},${pt.y.toStringAsFixed(4)}')
+            ?.map(
+                (pt) => '${pt.x.toStringAsFixed(4)},${pt.y.toStringAsFixed(4)}')
             .join('|') ??
         'full';
     return '${r.sourcePath}|q:${r.rotationQuarters}|a:${r.fineAngleDeg.toStringAsFixed(2)}|$quadPart';
@@ -775,7 +786,8 @@ class EditorController extends ChangeNotifier {
     for (final page in List<ScanPage>.from(_pages)) {
       if (_disposed || seq != _previewSeq) return;
       // If an up-to-date on-disk thumbnail already exists, use Image.file directly (zero FFI work).
-      if (page.thumbnailPath != null && File(page.thumbnailPath!).existsSync()) {
+      if (page.thumbnailPath != null &&
+          File(page.thumbnailPath!).existsSync()) {
         continue;
       }
       final key = '${page.id}_${page.recipe.shortHash}';
@@ -938,7 +950,8 @@ class EditorController extends ChangeNotifier {
 
   /// Extracts [currentPage] into its own standalone document group and removes it from this session.
   /// Returns `null` when this session only has 1 remaining page.
-  Future<ScanDocument?> extractCurrentPageToNewGroup(String newGroupName) async {
+  Future<ScanDocument?> extractCurrentPageToNewGroup(
+      String newGroupName) async {
     if (_pages.length <= 1) return null;
 
     final extracted = await _fileService.extractPageToNewDocument(
