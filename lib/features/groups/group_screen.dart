@@ -41,7 +41,7 @@ class _GroupScreenState extends State<GroupScreen> {
   @override
   void initState() {
     super.initState();
-    _reload();
+    _change(_files.repairNumbers);
   }
 
   Future<void> _reload() async {

@@ -222,8 +222,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
       context,
       file: File(pngPath),
       fileService: _fileService,
-      usedOnCurrentPage:
-          _placements.any((s) => s.signaturePngPath == pngPath),
+      usedOnCurrentPage: _placements.any((s) => s.signaturePngPath == pngPath),
     );
     if (!deleted || !mounted) return;
     if (_draftPlacement?.signaturePngPath == pngPath) {
@@ -252,8 +251,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
       return;
     }
     final nextList = List<SignaturePlacement>.from(_placements);
-    final existingIdx =
-        nextList.indexWhere((s) => s.id == _draftPlacement!.id);
+    final existingIdx = nextList.indexWhere((s) => s.id == _draftPlacement!.id);
     if (existingIdx >= 0) {
       nextList[existingIdx] = _draftPlacement!;
     } else {
@@ -372,8 +370,8 @@ class _InspectorScreenState extends State<InspectorScreen> {
   }
 
   Rect _computePreviewRect(Size box) {
-    final aspect = _pageIntrinsicSize.width /
-        math.max(1.0, _pageIntrinsicSize.height);
+    final aspect =
+        _pageIntrinsicSize.width / math.max(1.0, _pageIntrinsicSize.height);
     final boxAspect = box.width / math.max(1.0, box.height);
     double w;
     double h;
@@ -532,27 +530,30 @@ class _InspectorScreenState extends State<InspectorScreen> {
                       ),
                       Expanded(
                         child: Center(
-                          child: Container(
-                            height: 42,
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: pal.track,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _buildTabSegment(
-                                  pal: pal,
-                                  tab: InspectorTab.ocr,
-                                  label: 'Teks OCR',
-                                ),
-                                _buildTabSegment(
-                                  pal: pal,
-                                  tab: InspectorTab.sign,
-                                  label: 'Tanda Tangan',
-                                ),
-                              ],
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Container(
+                              height: 42,
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: pal.track,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _buildTabSegment(
+                                    pal: pal,
+                                    tab: InspectorTab.ocr,
+                                    label: 'Teks OCR',
+                                  ),
+                                  _buildTabSegment(
+                                    pal: pal,
+                                    tab: InspectorTab.sign,
+                                    label: 'Tanda Tangan',
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -626,12 +627,10 @@ class _InspectorScreenState extends State<InspectorScreen> {
                                       : const SizedBox.expand(),
                                 ),
                               ),
-
                             if (!_isLoadingPage &&
                                 _activeTab == InspectorTab.ocr &&
                                 _ocrResult != null)
                               ..._buildOcrBoundingBoxes(pageRect, pal),
-
                             if (!_isLoadingPage &&
                                 _activeTab == InspectorTab.sign &&
                                 _draftPlacement != null)
@@ -780,7 +779,8 @@ class _InspectorScreenState extends State<InspectorScreen> {
 
   Widget _buildInteractiveSignatureOverlay(Rect pageRect, AppPalette pal) {
     final draft = _draftPlacement!;
-    final sigW = (draft.widthRatio * pageRect.width).clamp(36.0, pageRect.width);
+    final sigW =
+        (draft.widthRatio * pageRect.width).clamp(36.0, pageRect.width);
     final sigH = sigW * 0.50;
     final cx = pageRect.left + draft.centerX * pageRect.width;
     final cy = pageRect.top + draft.centerY * pageRect.height;
@@ -807,9 +807,8 @@ class _InspectorScreenState extends State<InspectorScreen> {
                 behavior: HitTestBehavior.opaque,
                 onPanUpdate: (details) {
                   setState(() {
-                    final nextDeg =
-                        (draft.rotationDeg + details.delta.dx * 0.7)
-                            .clamp(-180.0, 180.0);
+                    final nextDeg = (draft.rotationDeg + details.delta.dx * 0.7)
+                        .clamp(-180.0, 180.0);
                     _draftPlacement = draft.copyWith(rotationDeg: nextDeg);
                   });
                 },
@@ -995,7 +994,6 @@ class _InspectorScreenState extends State<InspectorScreen> {
                 ),
               ],
             ),
-
             if (_showOcrSearch) ...[
               const SizedBox(height: 10),
               SizedBox(
@@ -1011,7 +1009,8 @@ class _InspectorScreenState extends State<InspectorScreen> {
                   onChanged: (v) => setState(() => _ocrQuery = v),
                   decoration: InputDecoration(
                     hintText: 'Filter kata di dalam teks OCR...',
-                    prefixIcon: Icon(LucideIcons.search, size: 17, color: pal.mute),
+                    prefixIcon:
+                        Icon(LucideIcons.search, size: 17, color: pal.mute),
                     suffixIcon: IconButton(
                       icon: Icon(LucideIcons.x, size: 16, color: pal.mute),
                       tooltip: 'Tutup pencarian',
@@ -1028,7 +1027,6 @@ class _InspectorScreenState extends State<InspectorScreen> {
               ),
             ],
             const SizedBox(height: 12),
-
             Expanded(
               child: Container(
                 width: double.infinity,
@@ -1057,44 +1055,46 @@ class _InspectorScreenState extends State<InspectorScreen> {
                       )
                     : blocks.isEmpty
                         ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    LucideIcons.scanText,
-                                    size: 28,
-                                    color: pal.mute,
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    'Belum ada teks terdeteksi pada halaman ini.',
-                                    textAlign: TextAlign.center,
-                                    style: AppTheme.jakarta(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: pal.body,
+                            child: SingleChildScrollView(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      LucideIcons.scanText,
+                                      size: 28,
+                                      color: pal.mute,
                                     ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  TextButton.icon(
-                                    onPressed: _runOcr,
-                                    icon: Icon(
-                                      LucideIcons.refreshCw,
-                                      size: 15,
-                                      color: pal.accent,
-                                    ),
-                                    label: Text(
-                                      'Pindai Ulang',
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      'Belum ada teks terdeteksi pada halaman ini.',
+                                      textAlign: TextAlign.center,
                                       style: AppTheme.jakarta(
                                         fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: pal.accent,
+                                        fontWeight: FontWeight.w600,
+                                        color: pal.body,
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 10),
+                                    TextButton.icon(
+                                      onPressed: _runOcr,
+                                      icon: Icon(
+                                        LucideIcons.refreshCw,
+                                        size: 15,
+                                        color: pal.accent,
+                                      ),
+                                      label: Text(
+                                        'Pindai Ulang',
+                                        style: AppTheme.jakarta(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: pal.accent,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           )
@@ -1152,7 +1152,8 @@ class _InspectorScreenState extends State<InspectorScreen> {
                                           InkWell(
                                             borderRadius:
                                                 BorderRadius.circular(8),
-                                            onTap: () => _editOcrBlock(idx, blk),
+                                            onTap: () =>
+                                                _editOcrBlock(idx, blk),
                                             child: Padding(
                                               padding:
                                                   const EdgeInsets.symmetric(
@@ -1201,7 +1202,6 @@ class _InspectorScreenState extends State<InspectorScreen> {
                           ),
               ),
             ),
-
             const SizedBox(height: 12),
             Row(
               children: [
@@ -1252,10 +1252,9 @@ class _InspectorScreenState extends State<InspectorScreen> {
                   child: SizedBox(
                     height: 50,
                     child: FilledButton(
-                      onPressed:
-                          (_ocrResult?.fullText.trim().isEmpty ?? true)
-                              ? null
-                              : _copyAllOcr,
+                      onPressed: (_ocrResult?.fullText.trim().isEmpty ?? true)
+                          ? null
+                          : _copyAllOcr,
                       style: FilledButton.styleFrom(
                         backgroundColor:
                             _copiedFeedback ? pal.sage : pal.accent,
@@ -1288,277 +1287,305 @@ class _InspectorScreenState extends State<InspectorScreen> {
 
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: pal.handle,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Tanda Tangan',
-                    style: AppTheme.jakarta(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: pal.ink,
-                    ),
-                  ),
-                ),
-                if (_draftPlacement != null)
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => _openSignatureActions(
-                      _draftPlacement!.signaturePngPath,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Row(
-                        children: [
-                          Icon(LucideIcons.share2, size: 15, color: pal.sage),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Bagikan PNG',
-                            style: AppTheme.jakarta(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: pal.sage,
-                            ),
-                          ),
-                        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: IntrinsicHeight(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 38,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: pal.handle,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Seret untuk memindah, tarik sudut untuk ubah ukuran',
-              style: AppTheme.jakarta(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: pal.body,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Horizontal Saved Signatures Tray (116x72, r=16) + "+ Buat baru"
-            SizedBox(
-              height: 74,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  GestureDetector(
-                    onTap: _openDrawingPad,
-                    child: Container(
-                      width: 116,
-                      height: 72,
-                      margin: const EdgeInsets.only(right: 10),
-                      decoration: BoxDecoration(
-                        color: pal.track,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            LucideIcons.plus,
-                            size: 18,
-                            color: pal.ink,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Buat baru',
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Tanda Tangan',
                             style: AppTheme.jakarta(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
                               color: pal.ink,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  ..._savedSignatures.map((file) {
-                    final selected =
-                        _draftPlacement?.signaturePngPath == file.path;
-                    return GestureDetector(
-                      onTap: () => _selectSignatureFile(file.path),
-                      onLongPress: () => _openSignatureActions(file.path),
-                      child: Container(
-                        width: 116,
-                        height: 72,
-                        margin: const EdgeInsets.only(right: 10),
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: selected ? pal.sage : pal.border,
-                            width: selected ? 2.2 : 1.0,
-                          ),
                         ),
-                        child: Image.file(file, fit: BoxFit.contain),
-                      ),
-                    );
-                  }),
-                ],
-              ),
-            ),
-
-            const Spacer(),
-
-            // Pen color & thickness controls card
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: pal.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: pal.border),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        'Warna pena',
-                        style: AppTheme.jakarta(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: pal.ink,
-                        ),
-                      ),
-                      const Spacer(),
-                      ..._inkColors.map((c) {
-                        final active =
-                            c.toARGB32() == _selectedInkColor.toARGB32();
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            setState(() {
-                              _selectedInkColor = c;
-                              if (_draftPlacement != null) {
-                                _draftPlacement = _draftPlacement!.copyWith(
-                                  tintArgb: c.toARGB32(),
-                                );
-                              }
-                            });
-                          },
-                          child: SizedBox(
-                            width: 48,
-                            height: 44,
-                            child: Center(
-                              child: Container(
-                                width: 26,
-                                height: 26,
-                                decoration: BoxDecoration(
-                                  color: c,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: active
-                                        ? pal.ink
-                                        : Colors.white.withValues(alpha: 0.45),
-                                    width: active ? 2.4 : 1.2,
+                        if (_draftPlacement != null)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => _openSignatureActions(
+                              _draftPlacement!.signaturePngPath,
+                            ),
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6),
+                              child: Row(
+                                children: [
+                                  Icon(LucideIcons.share2,
+                                      size: 15, color: pal.sage),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Bagikan PNG',
+                                    style: AppTheme.jakarta(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: pal.sage,
+                                    ),
                                   ),
-                                  boxShadow: active
-                                      ? [
-                                          BoxShadow(
-                                            color: c.withValues(alpha: 0.40),
-                                            blurRadius: 0,
-                                            spreadRadius: 2,
-                                          ),
-                                        ]
-                                      : null,
-                                ),
+                                ],
                               ),
                             ),
                           ),
-                        );
-                      }),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Text(
-                        'Ketebalan',
-                        style: AppTheme.jakarta(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: pal.ink,
-                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Seret untuk memindah, tarik sudut untuk ubah ukuran',
+                      style: AppTheme.jakarta(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: pal.body,
                       ),
-                      Expanded(
-                        child: SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            activeTrackColor: pal.accent,
-                            thumbColor: pal.accent,
-                            inactiveTrackColor: pal.track,
-                          ),
-                          child: Slider(
-                            value: _strokeWidthPx,
-                            min: 1.0,
-                            max: 4.0,
-                            divisions: 30,
-                            onChanged: (v) {
-                              setState(() {
-                                _strokeWidthPx =
-                                    double.parse(v.toStringAsFixed(1));
-                              });
-                            },
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 48,
-                        child: Text(
-                          '$widthLabel px',
-                          textAlign: TextAlign.right,
-                          style: AppTheme.jakarta(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: pal.body,
-                            tabular: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+                    ),
+                    const SizedBox(height: 12),
 
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: FilledButton(
-                onPressed: _handlePlaceSignature,
-                style: FilledButton.styleFrom(
-                  backgroundColor: pal.accent,
-                  foregroundColor: Colors.white,
-                ),
-                child: Text(
-                  'Tempatkan Tanda Tangan',
-                  style: AppTheme.jakarta(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
+                    // Horizontal Saved Signatures Tray (116x72, r=16) + "+ Buat baru"
+                    SizedBox(
+                      height: 74,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          GestureDetector(
+                            onTap: _openDrawingPad,
+                            child: Container(
+                              width: 116,
+                              height: 72,
+                              margin: const EdgeInsets.only(right: 10),
+                              decoration: BoxDecoration(
+                                color: pal.track,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    LucideIcons.plus,
+                                    size: 18,
+                                    color: pal.ink,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Buat baru',
+                                    style: AppTheme.jakarta(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: pal.ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          ..._savedSignatures.map((file) {
+                            final selected =
+                                _draftPlacement?.signaturePngPath == file.path;
+                            return GestureDetector(
+                              onTap: () => _selectSignatureFile(file.path),
+                              onLongPress: () =>
+                                  _openSignatureActions(file.path),
+                              child: Container(
+                                width: 116,
+                                height: 72,
+                                margin: const EdgeInsets.only(right: 10),
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: selected ? pal.sage : pal.border,
+                                    width: selected ? 2.2 : 1.0,
+                                  ),
+                                ),
+                                child: Image.file(file, fit: BoxFit.contain),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+
+                    const Spacer(),
+
+                    // Pen color & thickness controls card
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: pal.surface,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: pal.border),
+                      ),
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  'Warna pena',
+                                  style: AppTheme.jakarta(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: pal.ink,
+                                  ),
+                                ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ..._inkColors.map((c) {
+                                      final active = c.toARGB32() ==
+                                          _selectedInkColor.toARGB32();
+                                      return GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {
+                                          setState(() {
+                                            _selectedInkColor = c;
+                                            if (_draftPlacement != null) {
+                                              _draftPlacement =
+                                                  _draftPlacement!.copyWith(
+                                                tintArgb: c.toARGB32(),
+                                              );
+                                            }
+                                          });
+                                        },
+                                        child: SizedBox(
+                                          width: 48,
+                                          height: 44,
+                                          child: Center(
+                                            child: Container(
+                                              width: 26,
+                                              height: 26,
+                                              decoration: BoxDecoration(
+                                                color: c,
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: active
+                                                      ? pal.ink
+                                                      : Colors.white.withValues(
+                                                          alpha: 0.45),
+                                                  width: active ? 2.4 : 1.2,
+                                                ),
+                                                boxShadow: active
+                                                    ? [
+                                                        BoxShadow(
+                                                          color: c.withValues(
+                                                              alpha: 0.40),
+                                                          blurRadius: 0,
+                                                          spreadRadius: 2,
+                                                        ),
+                                                      ]
+                                                    : null,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              Text(
+                                'Ketebalan',
+                                style: AppTheme.jakarta(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: pal.ink,
+                                ),
+                              ),
+                              Expanded(
+                                child: SliderTheme(
+                                  data: SliderTheme.of(context).copyWith(
+                                    activeTrackColor: pal.accent,
+                                    thumbColor: pal.accent,
+                                    inactiveTrackColor: pal.track,
+                                  ),
+                                  child: Slider(
+                                    value: _strokeWidthPx,
+                                    min: 1.0,
+                                    max: 4.0,
+                                    divisions: 30,
+                                    onChanged: (v) {
+                                      setState(() {
+                                        _strokeWidthPx =
+                                            double.parse(v.toStringAsFixed(1));
+                                      });
+                                    },
+                                  ),
+                                ),
+                              ),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(minWidth: 48),
+                                child: Text(
+                                  '$widthLabel px',
+                                  textAlign: TextAlign.right,
+                                  style: AppTheme.jakarta(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: pal.body,
+                                    tabular: true,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: _handlePlaceSignature,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: pal.accent,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Tempatkan Tanda Tangan',
+                            style: AppTheme.jakarta(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

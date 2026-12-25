@@ -239,8 +239,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     InspectorTab? autoOpenInspectorTab,
   }) async {
     try {
-      final scannedPaths =
-          await scanPages(context, _scannerChannel);
+      final scannedPaths = await scanPages(context, _scannerChannel);
       await _editScannedPages(
         scannedPaths,
         initialCategory: initialCategory,
@@ -1022,9 +1021,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _mergeSelectedLibraryDocumentsToExport() async {
-    final selectedDocs = _allDocuments
-        .where((d) => _selectedDocIds.contains(d.id))
-        .toList();
+    final selectedDocs =
+        _allDocuments.where((d) => _selectedDocIds.contains(d.id)).toList();
     if (selectedDocs.isEmpty) return;
     final combinedPages = [
       for (final d in selectedDocs) ...d.pages,
@@ -1585,9 +1583,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 style: AppTheme.jakarta(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: selectedCat == cat
-                                      ? pal.canvas
-                                      : pal.ink,
+                                  color:
+                                      selectedCat == cat ? pal.canvas : pal.ink,
                                 ),
                               ),
                               selected: selectedCat == cat,
@@ -1701,9 +1698,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 style: AppTheme.jakarta(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: doc.hasTag(preset)
-                                      ? pal.canvas
-                                      : pal.ink,
+                                  color:
+                                      doc.hasTag(preset) ? pal.canvas : pal.ink,
                                 ),
                               ),
                               selected: doc.hasTag(preset),
@@ -2431,14 +2427,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               color: Colors.white,
                             ),
                             const Spacer(),
-                            Text(
-                              'Scan Baru',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.jakarta(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Scan Baru',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.jakarta(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ],
@@ -2569,8 +2568,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         itemBuilder: (context, idx) {
           final tag = tags[idx];
           final isSelected = _selectedTag?.toLowerCase() == tag.toLowerCase();
-          final tagCount =
-              _allDocuments.where((d) => d.hasTag(tag)).length;
+          final tagCount = _allDocuments.where((d) => d.hasTag(tag)).length;
 
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -2582,9 +2580,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
-                color: isSelected
-                    ? pal.amber
-                    : pal.amber.withValues(alpha: 0.14),
+                color:
+                    isSelected ? pal.amber : pal.amber.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Row(
@@ -2690,9 +2687,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       mode.label,
                       style: AppTheme.jakarta(
                         fontSize: 13.5,
-                        fontWeight: mode == _sortBy
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                        fontWeight:
+                            mode == _sortBy ? FontWeight.w700 : FontWeight.w500,
                         color: pal.ink,
                       ),
                     ),

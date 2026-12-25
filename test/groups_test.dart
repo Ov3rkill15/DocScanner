@@ -162,6 +162,31 @@ void main() {
     expect(all.nextIn('g'), isNull);
   });
 
+  test('numbers given twice before are repaired once', () async {
+    final group = await files.createGroup('Kelas');
+    await files.updateGroup(group.id, (saved) => saved.isNumbered = false);
+    final names = ['Orang 01', 'Orang 02', 'Alwan', 'Orang 03', 'Orang 04'];
+    await files.saveDocuments([
+      for (final (i, name) in names.indexed) scan('${i + 1}', name, group.id),
+    ]);
+    Future<List<String>> saved() async => GroupTree(
+          await files.loadGroups(),
+          await files.loadDocuments(),
+        ).documentsIn(group.id).map((d) => d.name).toList();
+
+    await files.repairNumbers();
+    expect(
+      await saved(),
+      ['Orang 01', 'Orang 02', 'Alwan', 'Orang 04', 'Orang 05'],
+    );
+
+    // Later on the names are the user's own.
+    final last = (await files.loadDocuments()).firstWhere((d) => d.id == '5');
+    await files.renamePerson(last, from: last.name, to: 'Orang 01');
+    await files.repairNumbers();
+    expect((await saved()).last, 'Orang 01');
+  });
+
   test('someone absent is skipped, and most people decide the usual count', () {
     final all = GroupTree(
       [

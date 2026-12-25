@@ -1268,7 +1268,10 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                      child: _buildBottomToolDock(pal),
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.2,
+                        child: _buildBottomToolDock(pal),
+                      ),
                     ),
                   ],
                 );
@@ -1283,72 +1286,80 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _buildTopBar(AppPalette pal) {
     final index = _controller.currentIndex;
     final total = _controller.pageCount;
+    final width = MediaQuery.sizeOf(context).width;
+    final isNarrow = MediaQuery.textScalerOf(context).scale(360) > width + 20;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: SizedBox(
-        height: 48,
-        child: Row(
-          children: [
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: IconButton(
-                tooltip: 'Kembali',
-                onPressed: _handleBackTap,
-                icon: Icon(
-                  LucideIcons.arrowLeft,
-                  color: pal.ink,
-                  size: 21,
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.2,
+        child: SizedBox(
+          height: 48,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  tooltip: 'Kembali',
+                  onPressed: _handleBackTap,
+                  icon: Icon(
+                    LucideIcons.arrowLeft,
+                    color: pal.ink,
+                    size: 21,
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Semantics(
-                  button: true,
-                  label: 'Halaman ${index + 1} dari $total',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: _showPageGridOverview,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: 1.0,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: pal.track,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'Hal ${index + 1} dari $total',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTheme.jakarta(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: pal.ink,
-                                    tabular: true,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Semantics(
+                    button: true,
+                    label: 'Halaman ${index + 1} dari $total',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: _showPageGridOverview,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: 1.0,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: pal.track,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    isNarrow
+                                        ? '${index + 1}/$total'
+                                        : 'Hal ${index + 1} dari $total',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTheme.jakarta(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: pal.ink,
+                                      tabular: true,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                LucideIcons.chevronDown,
-                                size: 14,
-                                color: pal.body,
-                              ),
-                            ],
+                                const SizedBox(width: 4),
+                                Icon(
+                                  LucideIcons.chevronDown,
+                                  size: 14,
+                                  color: pal.body,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1356,81 +1367,83 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
                 ),
               ),
-            ),
-            SizedBox(
-              width: 44,
-              height: 48,
-              child: IconButton(
-                tooltip: 'Urungkan',
-                onPressed: _controller.canUndo ? _controller.undo : null,
-                icon: Opacity(
-                  opacity: _controller.canUndo ? 1.0 : 0.32,
-                  child: Icon(
-                    LucideIcons.undo2,
-                    color: pal.ink,
-                    size: 19,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 44,
-              height: 48,
-              child: IconButton(
-                tooltip: 'Ulangi',
-                onPressed: _controller.canRedo ? _controller.redo : null,
-                icon: Opacity(
-                  opacity: _controller.canRedo ? 1.0 : 0.32,
-                  child: Icon(
-                    LucideIcons.redo2,
-                    color: pal.ink,
-                    size: 19,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            Semantics(
-              button: true,
-              label: 'Simpan',
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _isSaving ? null : _handleSaveTap,
-                child: ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  child: Center(
-                    child: Container(
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 22),
-                      decoration: BoxDecoration(
-                        color: pal.accent,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      alignment: Alignment.center,
-                      child: _isSaving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(
-                              'Simpan',
-                              style: AppTheme.jakarta(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
+              SizedBox(
+                width: 44,
+                height: 48,
+                child: IconButton(
+                  tooltip: 'Urungkan',
+                  onPressed: _controller.canUndo ? _controller.undo : null,
+                  icon: Opacity(
+                    opacity: _controller.canUndo ? 1.0 : 0.32,
+                    child: Icon(
+                      LucideIcons.undo2,
+                      color: pal.ink,
+                      size: 19,
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+              SizedBox(
+                width: 44,
+                height: 48,
+                child: IconButton(
+                  tooltip: 'Ulangi',
+                  onPressed: _controller.canRedo ? _controller.redo : null,
+                  icon: Opacity(
+                    opacity: _controller.canRedo ? 1.0 : 0.32,
+                    child: Icon(
+                      LucideIcons.redo2,
+                      color: pal.ink,
+                      size: 19,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Semantics(
+                button: true,
+                label: 'Simpan',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _isSaving ? null : _handleSaveTap,
+                  child: ConstrainedBox(
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    child: Center(
+                      child: Container(
+                        height: 44,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isNarrow ? 16 : 22,
+                        ),
+                        decoration: BoxDecoration(
+                          color: pal.accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        alignment: Alignment.center,
+                        child: _isSaving
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                'Simpan',
+                                style: AppTheme.jakarta(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1970,7 +1983,9 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
             // The marked pages need the room more than the hint does.
             if (pages.length > 1 &&
-                pages.every((page) => page.issue == null)) ...[
+                pages.every((page) => page.issue == null) &&
+                MediaQuery.textScalerOf(context).scale(120) + 250 <
+                    MediaQuery.sizeOf(context).width) ...[
               const SizedBox(width: 8),
               Text(
                 'Seret untuk urutkan',
@@ -2034,94 +2049,106 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Text(
-                'Filter',
-                style: AppTheme.jakarta(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: pal.ink,
-                ),
-              ),
-              const SizedBox(width: 10),
-              GestureDetector(
-                onTap: () => setState(
-                  () => _showFineAdjustments = !_showFineAdjustments,
-                ),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _showFineAdjustments
-                        ? pal.accent.withValues(alpha: 0.14)
-                        : pal.tray,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.sunMedium,
-                        size: 12,
-                        color: _showFineAdjustments ? pal.accent : pal.body,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Filter',
+                      style: AppTheme.jakarta(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: pal.ink,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Cahaya',
-                        style: AppTheme.jakarta(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _showFineAdjustments ? pal.accent : pal.body,
+                    ),
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      onTap: () => setState(
+                        () => _showFineAdjustments = !_showFineAdjustments,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _showFineAdjustments
+                              ? pal.accent.withValues(alpha: 0.14)
+                              : pal.tray,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              LucideIcons.sunMedium,
+                              size: 12,
+                              color:
+                                  _showFineAdjustments ? pal.accent : pal.body,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Cahaya',
+                              style: AppTheme.jakarta(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: _showFineAdjustments
+                                    ? pal.accent
+                                    : pal.body,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Terapkan ke semua',
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.jakarta(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: pal.body,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Terapkan ke semua',
+                        style: AppTheme.jakarta(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: pal.body,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      height: 28,
+                      child: Switch.adaptive(
+                        value: _controller.applyFilterToAll,
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: pal.sage,
+                        onChanged: _controller.setApplyFilterToAll,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 6),
-              SizedBox(
-                height: 28,
-                child: Switch.adaptive(
-                  value: _controller.applyFilterToAll,
-                  activeThumbColor: Colors.white,
-                  activeTrackColor: pal.sage,
-                  onChanged: _controller.setApplyFilterToAll,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            height: 82,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _filterOrder.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, idx) {
-                final filter = _filterOrder[idx];
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              children: _filterOrder.map((filter) {
                 final isSelected = filter == activeFilter;
                 final tileBytes = thumbs[filter];
 
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => _controller.setFilter(filter),
-                  child: SizedBox(
-                    width: 66,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 66),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -2159,7 +2186,6 @@ class _EditorScreenState extends State<EditorScreen> {
                         Text(
                           filter.uiLabel,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppTheme.jakarta(
                             fontSize: 10.5,
@@ -2172,7 +2198,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                   ),
                 );
-              },
+              }).toList(),
             ),
           ),
           if (_showFineAdjustments) ...[
@@ -2473,14 +2499,16 @@ class _DockToolItem extends StatelessWidget {
                   child: Icon(icon, size: 21, color: fg),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.jakarta(
-                    fontSize: 11,
-                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                    color: fg,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: AppTheme.jakarta(
+                      fontSize: 11,
+                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+                      color: fg,
+                    ),
                   ),
                 ),
               ],

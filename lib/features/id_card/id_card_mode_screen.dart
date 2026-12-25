@@ -110,7 +110,8 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
   }
 
   /// The front takes two photos in one go while the back is still empty.
-  Future<void> _captureSide({required bool isFront, required bool fromCamera}) async {
+  Future<void> _captureSide(
+      {required bool isFront, required bool fromCamera}) async {
     final both = isFront && _backRecipe == null;
     var paths = const <String>[];
     try {
@@ -371,12 +372,15 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
               tooltip: 'Kembali',
               onPressed: () => Navigator.maybePop(context),
             ),
-            title: Text(
-              'Mode KTP 2 Sisi (A4)',
-              style: AppTheme.jakarta(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: pal.ink,
+            title: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'Mode KTP 2 Sisi (A4)',
+                style: AppTheme.jakarta(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: pal.ink,
+                ),
               ),
             ),
           ),
@@ -420,7 +424,8 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                     subtitle: 'Biarkan kosong jika hanya 1 sisi',
                     recipe: _backRecipe,
                     previewBytes: _backPreviewBytes,
-                    onScan: () => _captureSide(isFront: false, fromCamera: true),
+                    onScan: () =>
+                        _captureSide(isFront: false, fromCamera: true),
                     onGallery: () =>
                         _captureSide(isFront: false, fromCamera: false),
                     onCrop: () => _cropSide(isFront: false),
@@ -520,7 +525,10 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: pal.ink,
                         ),
-                        child: const Text('Simpan & ekspor'),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: const Text('Simpan & ekspor'),
+                        ),
                       ),
                     ),
                   ),

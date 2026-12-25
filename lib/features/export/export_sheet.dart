@@ -272,8 +272,8 @@ class _ExportSheetState extends State<ExportSheet> {
 
         if (widget.persistedDocument != null) {
           final allDocs = await _fileService.loadDocuments();
-          final idx = allDocs
-              .indexWhere((d) => d.id == widget.persistedDocument!.id);
+          final idx =
+              allDocs.indexWhere((d) => d.id == widget.persistedDocument!.id);
           if (idx >= 0) {
             allDocs[idx].pdfPath = built.outputPath;
             for (int i = 0;
@@ -600,27 +600,30 @@ class _ExportSheetState extends State<ExportSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Target ukuran',
-                            style: AppTheme.jakarta(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: pal.ink,
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Target ukuran',
+                              style: AppTheme.jakarta(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: pal.ink,
+                              ),
                             ),
-                          ),
-                          Text(
-                            'Maks ${_targetMb.toStringAsFixed(1)} MB',
-                            style: AppTheme.jakarta(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: pal.ink,
-                              tabular: true,
+                            Text(
+                              'Maks ${_targetMb.toStringAsFixed(1)} MB',
+                              style: AppTheme.jakarta(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: pal.ink,
+                                tabular: true,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -644,15 +647,21 @@ class _ExportSheetState extends State<ExportSheet> {
                                     color: active ? pal.ink : pal.tray,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
-                                  child: Text(
-                                    preset.badgeLabel.split(' (').first,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTheme.jakarta(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: active ? pal.canvas : pal.ink,
-                                      tabular: true,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        preset.badgeLabel.split(' (').first,
+                                        maxLines: 1,
+                                        style: AppTheme.jakarta(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: active ? pal.canvas : pal.ink,
+                                          tabular: true,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),

@@ -15,6 +15,9 @@ class DocGroup {
   List<String> absent;
   final DateTime createdAt;
 
+  /// False for a group from before people kept their number when an earlier one was renamed.
+  bool isNumbered;
+
   DocGroup({
     required this.id,
     required this.name,
@@ -22,6 +25,7 @@ class DocGroup {
     List<String>? names,
     List<String>? absent,
     DateTime? createdAt,
+    this.isNumbered = true,
   })  : names = names ?? [],
         absent = absent ?? [],
         createdAt = createdAt ?? DateTime.now();
@@ -33,6 +37,7 @@ class DocGroup {
         if (names.isNotEmpty) 'names': names,
         if (absent.isNotEmpty) 'absent': absent,
         'createdAt': createdAt.toIso8601String(),
+        if (isNumbered) 'isNumbered': true,
       };
 
   factory DocGroup.fromJson(Map<String, dynamic> json) => DocGroup(
@@ -43,6 +48,7 @@ class DocGroup {
         absent:
             (json['absent'] as List<dynamic>?)?.whereType<String>().toList(),
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+        isNumbered: json['isNumbered'] == true,
       );
 }
 
@@ -185,12 +191,31 @@ class GroupTree {
   /// "Orang 01", "Orang 02" and so on, for people without a name. Of [scanned] people some may
   /// have been renamed since; they keep their number, so the next one goes on after them.
   static String unnamedAfter(Iterable<String> names, {int scanned = 0}) {
-    final number = RegExp(r'^Orang (\d+)$');
     final last = names
-        .map((name) => int.tryParse(number.firstMatch(name)?[1] ?? '') ?? 0)
+        .map((name) => _numberOf(name) ?? 0)
         .fold(scanned, (a, b) => a > b ? a : b);
-    return 'Orang ${'${last + 1}'.padLeft(2, '0')}';
+    return _unnamed(last + 1);
   }
+
+  /// The new names, by document id, of people in [id] whose number was already given to someone
+  /// before them.
+  Map<String, String> renumbered(String id) {
+    final changed = <String, String>{};
+    var last = 0;
+    for (final (i, document) in documentsIn(id).indexed) {
+      final number = _numberOf(document.name);
+      if (number == null) continue;
+      final isTaken = number <= i || number <= last;
+      last = isTaken ? (last > i ? last : i) + 1 : number;
+      if (isTaken) changed[document.id] = _unnamed(last);
+    }
+    return changed;
+  }
+
+  static int? _numberOf(String name) =>
+      int.tryParse(RegExp(r'^Orang (\d+)$').firstMatch(name)?[1] ?? '');
+
+  static String _unnamed(int number) => 'Orang ${'$number'.padLeft(2, '0')}';
 
   /// A group that points to a missing one, or to itself through others, lies on the home screen.
   String? _parentOf(DocGroup group) {
