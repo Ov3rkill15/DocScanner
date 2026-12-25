@@ -57,6 +57,8 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 24 -o ..\android\app\src\main\jniLibs build --release
 ```
 
+Ulangi langkah ini setiap kali kode Rust atau versinya berubah. Build APK ditolak kalau library-nya lebih lama dari kodenya, karena aplikasi seperti itu berhenti di layar logo.
+
 Lalu, dari root repository, build APK:
 
 ```powershell
@@ -85,4 +87,4 @@ rust/tests/    Tes Rust untuk pemrosesan gambar dan PDF
 
 ## Versi
 
-Versi aplikasi dan crate Rust saat ini adalah `2.1.0`. Lihat `pubspec.yaml` dan `rust/Cargo.toml` untuk detail versi dan dependensi.
+Versi aplikasi dan crate Rust saat ini adalah `2.2.0`. Lihat `pubspec.yaml` dan `rust/Cargo.toml` untuk detail versi dan dependensi.
