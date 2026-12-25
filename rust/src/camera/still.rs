@@ -3,6 +3,7 @@ use std::path::Path;
 use image::RgbImage;
 
 use super::detect::{detect_page, max_corner_shift, Quad};
+use super::page_change::PageLook;
 use super::sharpness::is_blurry;
 use crate::error::DocError;
 use crate::imaging::codec::{decode_rgb_upright_uncached, encode_jpeg_bytes, VIEW_SIDE};
@@ -20,6 +21,8 @@ pub struct ProcessedStill {
     /// The outline is missing or unsure, so the user should look at it.
     pub doubtful: bool,
     pub blurry: bool,
+    /// To compare with the next photo; None without an outline.
+    pub look: Option<PageLook>,
     pub thumbnail: Vec<u8>,
     /// Working copy for the editor, not stored yet.
     pub view: RgbImage,
@@ -44,7 +47,7 @@ pub fn process_still(
     let photo = downscale_to_max_dim(&view, DETECT_SIDE);
     let luma = image::imageops::grayscale(&photo);
     let (width, height) = luma.dimensions();
-    let found = detect_page(luma.as_raw(), width, height, width, live_quad.as_ref());
+    let found = detect_page(luma.as_raw(), width, height, width, live_quad.as_ref()).page;
 
     let (quad, doubtful) = match (found, live_quad) {
         (Some(found), Some(live)) if max_corner_shift(&found.quad, &live) > MAX_DISAGREEMENT => {
@@ -60,6 +63,10 @@ pub fn process_still(
     let page = apply_rotations(page, quarter_turns as u8, 0.0);
     Ok(ProcessedStill {
         blurry: is_blurry(&image::imageops::grayscale(&view), quad.as_ref()),
+        look: quad.as_ref().map(|quad| {
+            let (w, h) = (width as usize, height as usize);
+            PageLook::new(luma.as_raw(), w, h, w, quad)
+        }),
         quad,
         doubtful,
         thumbnail: encode_jpeg_bytes(&page, 80)?,

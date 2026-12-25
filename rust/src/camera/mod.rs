@@ -7,6 +7,7 @@ mod gravity;
 #[cfg(target_os = "android")]
 mod jni;
 mod outline;
+pub mod page_change;
 #[cfg(target_os = "android")]
 mod perf;
 #[cfg_attr(not(target_os = "android"), path = "session_stub.rs")]

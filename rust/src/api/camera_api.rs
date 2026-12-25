@@ -34,6 +34,8 @@ pub struct CameraEvent {
     pub quad: Vec<Point2D>,
     /// How close the page is to being held still long enough, 0.0..=1.0.
     pub steadiness: f32,
+    /// On `Frame`: a table or printed border is in view, but not the edges of the page.
+    pub only_print: bool,
     pub frames_per_second: f32,
     pub analysis_ms: f32,
     pub path: Option<String>,
@@ -41,6 +43,8 @@ pub struct CameraEvent {
     pub doubtful: bool,
     /// On `PageReady`: the print is clearly out of focus or shaken.
     pub blurry: bool,
+    /// On `PageReady`: it shows the same page as the photo before it.
+    pub repeated: bool,
     /// On `PageReady`: quarter turns clockwise that make the photo upright.
     pub quarter_turns: i32,
     pub thumbnail: Option<Vec<u8>>,
@@ -54,11 +58,13 @@ impl CameraEvent {
             kind,
             quad: Vec::new(),
             steadiness: 0.0,
+            only_print: false,
             frames_per_second: 0.0,
             analysis_ms: 0.0,
             path: None,
             doubtful: false,
             blurry: false,
+            repeated: false,
             quarter_turns: 0,
             thumbnail: None,
             message: None,

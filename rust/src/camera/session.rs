@@ -14,13 +14,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ndk_sys::*;
 
-use super::detect::{detect_quad_near, rotate_point, rotate_quad, Quad};
+use super::detect::{detect_page, rotate_point, rotate_quad, Quad};
 use super::gravity::Gravity;
 use super::jni::{take_window, Window};
+use super::page_change::PageLook;
 use super::perf::{log, CameraStats, Report};
 use super::sizes::{choose_frame_rate, choose_sizes, Size};
 use super::still::{process_still, save_photo};
-use super::tracker::{frame_signature, AutoShutter, QuadTracker};
+use super::tracker::{AutoShutter, QuadTracker, SAME_PAGE};
 use crate::api::camera_api::{CameraEvent, CameraEventKind, CameraInfo};
 use crate::error::DocError;
 use crate::imaging::codec::store_view;
@@ -38,6 +39,8 @@ const RTLD_NOW: c_int = 2;
 
 /// How long a tap waits for focus before the photo is taken anyway.
 const FOCUS_WAIT: Duration = Duration::from_millis(400);
+/// A tap this soon after an automatic photo is meant for the same page.
+const TAP_AFTER_AUTO: Duration = Duration::from_millis(900);
 const PHOTO_TIMEOUT: Duration = Duration::from_secs(4);
 /// How long a tapped focus point is kept before continuous focus takes over again.
 const TAP_FOCUS_HOLD: Duration = Duration::from_secs(4);
@@ -294,9 +297,11 @@ struct Shared {
     auto_capture: AtomicBool,
     shot: Mutex<Shot>,
     live_quad: Mutex<Option<Quad>>,
-    signature: Mutex<Vec<u8>>,
-    /// Set when a photo was sent, so the analysis thread remembers which page it showed.
-    shot_signature: Mutex<Option<Vec<u8>>>,
+    look: Mutex<Option<PageLook>>,
+    /// Set when a photo was sent, so the analysis thread remembers which page it showed. The
+    /// inner value is None when no page was visible.
+    shot_look: Mutex<Option<Option<PageLook>>>,
+    last_auto_shot: Mutex<Option<Instant>>,
     photos: Mutex<Option<Sender<Photo>>>,
     tap_focus_until: Mutex<Option<Instant>>,
     stats: CameraStats,
@@ -501,25 +506,28 @@ fn analyze_frames(shared: &Shared) {
         let expected = lock(&shared.live_quad)
             .as_ref()
             .map(|quad| rotate_quad(quad, 360 - shared.orientation));
-        let found = detect_quad_near(
+        let detection = detect_page(
             &frame.luma,
             frame.width as u32,
             frame.height as u32,
             frame.stride as u32,
             expected.as_ref(),
-        )
-        .map(|quad| rotate_quad(&quad, shared.orientation));
-        let signature = frame_signature(&frame.luma, frame.width, frame.height, frame.stride);
+        );
+        let found = detection.page.map(|page| rotate_quad(&page.quad, shared.orientation));
+        let now_ms = started.elapsed().as_millis() as u64;
+        let tracked = tracker.update(found, now_ms);
+        let look = tracked.quad.as_ref().map(|quad| {
+            let quad = rotate_quad(quad, 360 - shared.orientation);
+            PageLook::new(&frame.luma, frame.width, frame.height, frame.stride, &quad)
+        });
         lock(&shared.frames).spare = frame.luma;
-
-        let tracked = tracker.update(found, started.elapsed().as_millis() as u64);
         lock(&shared.live_quad).clone_from(&tracked.quad);
 
-        if let Some(signature) = lock(&shared.shot_signature).take() {
-            shutter.shot_taken(signature);
+        if let Some(look) = lock(&shared.shot_look).take() {
+            shutter.shot_taken(look, now_ms);
         }
-        let fire = shutter.should_fire(tracked.quad.is_some(), tracked.steadiness, &signature);
-        *lock(&shared.signature) = signature;
+        let fire = shutter.should_fire(look.as_ref(), tracked.steadiness, now_ms);
+        *lock(&shared.look) = look;
 
         let interval = begin.duration_since(last_frame).as_secs_f32();
         last_frame = begin;
@@ -532,13 +540,16 @@ fn analyze_frames(shared: &Shared) {
         shared.emit(CameraEvent {
             quad: tracked.quad.map(Vec::from).unwrap_or_default(),
             steadiness: tracked.steadiness,
+            only_print: detection.only_print,
             frames_per_second: fps,
             analysis_ms,
             ..CameraEvent::new(CameraEventKind::Frame)
         });
 
         if fire && shared.auto_capture.load(Ordering::Relaxed) && shared.focus_settled() {
-            let _ = request_shot(shared);
+            if request_shot(shared) {
+                *lock(&shared.last_auto_shot) = Some(Instant::now());
+            }
         }
         advance_shot(shared);
         end_tap_focus(shared);
@@ -578,6 +589,7 @@ fn process_photos(
     photos: std::sync::mpsc::Receiver<Photo>,
     output_dir: PathBuf,
 ) {
+    let mut previous: Option<PageLook> = None;
     for photo in photos {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let path = output_dir.join(format!("scan_page_{stamp}.jpg"));
@@ -595,6 +607,11 @@ fn process_photos(
         if let Ok(still) = process_still(&path_text, photo.live_quad, photo.quarter_turns) {
             event.doubtful = still.doubtful;
             event.blurry = still.blurry;
+            event.repeated = match (&previous, &still.look) {
+                (Some(before), Some(now)) => before.change(now) <= SAME_PAGE,
+                _ => false,
+            };
+            previous = still.look;
             view = Some(still.view);
             event.quad = still.quad.map(Vec::from).unwrap_or_default();
             event.thumbnail = Some(still.thumbnail);
@@ -1020,8 +1037,9 @@ pub fn start(
         auto_capture: AtomicBool::new(auto_capture),
         shot: Mutex::default(),
         live_quad: Mutex::default(),
-        signature: Mutex::default(),
-        shot_signature: Mutex::default(),
+        look: Mutex::default(),
+        shot_look: Mutex::default(),
+        last_auto_shot: Mutex::default(),
         photos: Mutex::new(Some(sender)),
         tap_focus_until: Mutex::default(),
         stats: CameraStats::default(),
@@ -1077,7 +1095,10 @@ fn close_current() {
 
 pub fn capture() -> Result<bool, DocError> {
     let shared = active().ok_or_else(|| failed("Kamera belum terbuka"))?;
-    Ok(request_shot(&shared))
+    // Someone who taps just as the camera takes the page itself wants one photo, not two.
+    let just_taken =
+        lock(&shared.last_auto_shot).is_some_and(|at| at.elapsed() < TAP_AFTER_AUTO);
+    Ok(!just_taken && request_shot(&shared))
 }
 
 /// Returns false when a photo is still on its way.
@@ -1095,7 +1116,7 @@ fn request_shot(shared: &Shared) -> bool {
 
 fn send_photo_request(shared: &Shared) {
     shared.emit(CameraEvent::new(CameraEventKind::ShotStarted));
-    *lock(&shared.shot_signature) = Some(lock(&shared.signature).clone());
+    *lock(&shared.shot_look) = Some(lock(&shared.look).clone());
     let result = match lock(&HARDWARE).as_mut() {
         Some(hardware) if hardware.session_number == shared.session => hardware.take_photo(),
         _ => Err(failed("Kamera sudah ditutup")),
