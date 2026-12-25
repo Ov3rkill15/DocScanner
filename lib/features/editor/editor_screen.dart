@@ -587,9 +587,13 @@ class _EditorScreenState extends State<EditorScreen> {
       return;
     }
 
-    // Without its last page there is no document left.
+    // Without its last page there is no document left. In a group the person stays.
     final savedId =
         _controller.isNewScanSession ? null : _controller.documentId;
+    final isInGroup = savedId != null &&
+        (await _fileService.loadGroups())
+            .any((group) => group.id == _controller.groupId);
+    if (!mounted) return;
     final confirmed = await confirmDelete(
       context,
       title: savedId == null
@@ -597,7 +601,11 @@ class _EditorScreenState extends State<EditorScreen> {
           : 'Hapus "${_controller.documentName}"?',
       message: savedId == null
           ? 'Ini satu-satunya halaman, jadi tidak ada yang disimpan.'
-          : 'Ini satu-satunya halaman, jadi dokumennya ikut terhapus.',
+          : isInGroup
+              ? 'Ini satu-satunya halaman, jadi hasil scannya terhapus. '
+                  'Namanya tetap ada di grup.'
+              : 'Ini satu-satunya halaman, jadi dokumen dan fotonya ikut '
+                  'terhapus.',
     );
     if (!confirmed || !mounted) return;
     if (savedId != null) {

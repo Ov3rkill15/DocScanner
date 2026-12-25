@@ -106,6 +106,8 @@ class PeopleScan extends ChangeNotifier {
           taken,
         );
         if (wasAbsent) await _files.setAbsent(groupId, person.name, false);
+        // Scanned again, so a later change of name must not bring the old one back.
+        if (!wasScanned) await _files.forgetPerson(groupId, person.name);
       } catch (e) {
         debugPrint('PeopleScan: $e');
         person.isScanned = wasScanned;

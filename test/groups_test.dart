@@ -69,6 +69,32 @@ void main() {
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
+  test('a deleted scan leaves the person in the group but not at home',
+      () async {
+    final group = await files.createGroup('Dokumen 1');
+    await files.saveNames(group.id, ['Aditya']);
+    await files.saveDocuments([
+      scan('a', 'Aditya', group.id),
+      scan('b', 'Orang 02', group.id, minute: 1),
+      scan('c', 'Nota', null),
+    ]);
+    for (final id in ['a', 'b', 'c']) {
+      Directory(p.join(dir.path, id)).createSync();
+      await files.removeDocument(id);
+      expect(Directory(p.join(dir.path, id)).existsSync(), isFalse);
+    }
+    final after = await tree();
+    expect(await files.loadDocuments(), isEmpty);
+    expect(
+      [for (final person in after.peopleIn(group.id)) person.name],
+      ['Aditya', 'Orang 02'],
+    );
+    expect(after[group.id]!.kept, ['Orang 02']);
+
+    await files.forgetPerson(group.id, 'orang 02');
+    expect((await tree()).peopleIn(group.id).single.name, 'Aditya');
+  });
+
   group('pasted names', () {
     test('numbering, bullets and empty lines are dropped', () {
       expect(

@@ -351,6 +351,15 @@ class FileService {
         ];
       });
 
+  /// Takes the name of someone without a scan out of the group.
+  Future<void> forgetPerson(String groupId, String name) =>
+      updateGroup(groupId, (group) {
+        group.kept = [
+          for (final other in group.kept)
+            if (!GroupTree.sameName(other, name)) other,
+        ];
+      });
+
   /// Takes the mark off a page that the user found to be fine.
   Future<void> clearPageIssue(String documentId, String pageId) async {
     final documents = await loadDocuments();
@@ -518,9 +527,27 @@ class FileService {
     }
   }
 
-  /// Takes a document off the list and deletes its files.
+  /// Takes a document off the list and deletes its files. Someone in a group stays there without
+  /// a scan.
   Future<void> removeDocument(String documentId) async {
     final documents = await loadDocuments();
+    final groups = await loadGroups();
+    final tree = GroupTree(groups, documents);
+    for (final document in documents) {
+      final group = tree[document.groupId];
+      if (document.id != documentId || group == null) continue;
+      final isListed = tree
+          .peopleIn(group.id)
+          .any((other) => other.document == document && other.isListed);
+      if (!isListed) {
+        group.kept = [
+          for (final name in group.kept)
+            if (!GroupTree.sameName(name, document.name)) name,
+          document.name,
+        ];
+        await saveGroups(groups);
+      }
+    }
     documents.removeWhere((document) => document.id == documentId);
     await saveDocuments(documents);
     await deleteDocument(documentId);

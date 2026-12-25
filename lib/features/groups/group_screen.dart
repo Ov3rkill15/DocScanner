@@ -235,13 +235,20 @@ class _GroupScreenState extends State<GroupScreen> {
 
   Future<void> _showMissingActions(Person person) => _showActions(person.name, [
         (LucideIcons.scanLine, 'Scan', () => _scan(person)),
-        (
-          LucideIcons.userX,
-          person.isAbsent ? 'Batalkan tidak hadir' : 'Tandai tidak hadir',
-          () => _change(
-                () => _files.setAbsent(_id, person.name, !person.isAbsent),
-              ),
-        ),
+        if (person.isListed)
+          (
+            LucideIcons.userX,
+            person.isAbsent ? 'Batalkan tidak hadir' : 'Tandai tidak hadir',
+            () => _change(
+                  () => _files.setAbsent(_id, person.name, !person.isAbsent),
+                ),
+          )
+        else
+          (
+            LucideIcons.trash2,
+            'Hapus nama dari grup',
+            () => _change(() => _files.forgetPerson(_id, person.name)),
+          ),
       ]);
 
   Future<void> _showPersonActions(Person person, ScanDocument document) =>
@@ -299,7 +306,7 @@ class _GroupScreenState extends State<GroupScreen> {
               context,
               title: 'Hapus scan "${document.name}"?',
               message: '${document.pageCount} lembar hasil scan akan terhapus. '
-                  'Namanya tetap ada di daftar.',
+                  'Namanya tetap ada di grup.',
             );
             if (!confirmed) return;
             await _change(() => _files.removeDocument(document.id));

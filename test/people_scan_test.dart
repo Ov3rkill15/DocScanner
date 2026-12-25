@@ -321,6 +321,7 @@ void main() {
     await settle(tester);
     expect(find.byType(EditorScreen), findsNothing);
     expect(await saved(tester), isNot(contains('Alwan')));
+    expect(find.text('Alwan'), findsOneWidget);
   });
 
   testWidgets('the button does nothing before the first page', (tester) async {

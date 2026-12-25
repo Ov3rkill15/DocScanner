@@ -13,6 +13,9 @@ class DocGroup {
 
   /// Names of the people on the list who handed in nothing here.
   List<String> absent;
+
+  /// Names of people who are on no list and whose scan was deleted. They stay in the group.
+  List<String> kept;
   final DateTime createdAt;
 
   /// False for a group from before people kept their number when an earlier one was renamed.
@@ -24,10 +27,12 @@ class DocGroup {
     this.parentId,
     List<String>? names,
     List<String>? absent,
+    List<String>? kept,
     DateTime? createdAt,
     this.isNumbered = true,
   })  : names = names ?? [],
         absent = absent ?? [],
+        kept = kept ?? [],
         createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
@@ -36,6 +41,7 @@ class DocGroup {
         if (parentId != null) 'parentId': parentId,
         if (names.isNotEmpty) 'names': names,
         if (absent.isNotEmpty) 'absent': absent,
+        if (kept.isNotEmpty) 'kept': kept,
         'createdAt': createdAt.toIso8601String(),
         if (isNumbered) 'isNumbered': true,
       };
@@ -47,6 +53,7 @@ class DocGroup {
         names: (json['names'] as List<dynamic>?)?.whereType<String>().toList(),
         absent:
             (json['absent'] as List<dynamic>?)?.whereType<String>().toList(),
+        kept: (json['kept'] as List<dynamic>?)?.whereType<String>().toList(),
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
         isNumbered: json['isNumbered'] == true,
       );
@@ -126,7 +133,7 @@ class GroupTree {
   }
 
   /// The people of [id]: first everyone on the list in its order, then the others who were
-  /// scanned. A group that holds groups shows only its own documents, because the list is meant
+  /// scanned, and last those whose scan was deleted. A group that holds groups shows only its own documents, because the list is meant
   /// for the groups inside.
   List<Person> peopleIn(String id) {
     final left = documentsIn(id);
@@ -149,6 +156,15 @@ class GroupTree {
       people.add((
         name: document.name,
         document: document,
+        isListed: false,
+        isAbsent: false,
+      ));
+    }
+    for (final name in _byId[id]?.kept ?? const <String>[]) {
+      if (people.any((person) => sameName(person.name, name))) continue;
+      people.add((
+        name: name,
+        document: null,
         isListed: false,
         isAbsent: false,
       ));
