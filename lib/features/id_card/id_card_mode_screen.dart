@@ -21,6 +21,7 @@ import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../export/export_sheet.dart';
 import '../camera/discard_dialog.dart';
+import '../camera/captured_page.dart';
 import '../camera/scan_pages.dart';
 
 /// Dedicated workflow for scanning/importing Front & Back sides of an ID card (KTP/SIM/KTM),
@@ -143,6 +144,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
 
     if (!mounted || paths.isEmpty) return;
     setState(() => _isPreparing = true);
+    if (!fromCamera) await _markBlurred(paths);
     for (final (index, path) in paths.indexed) {
       final recipe = await _upright(await _recipeFor(path));
       if (!mounted) return;
@@ -152,6 +154,17 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
       );
     }
     if (mounted) setState(() => _isPreparing = false);
+  }
+
+  /// Our camera marks blurred photos itself; those from the gallery are checked here.
+  Future<void> _markBlurred(List<String> paths) async {
+    try {
+      for (final path in await _imagingService.storeMissingViews(paths)) {
+        ScanSession.setIssue(path, PageIssue.blurry.label);
+      }
+    } catch (e) {
+      debugPrint('IdCardModeScreen: $e');
+    }
   }
 
   /// Turns the card by its text, so a card photographed on its side fills its place on the sheet.
@@ -275,6 +288,8 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
           imagePath: composedPath,
           orderIndex: 0,
           recipe: PageEditRecipeExt.defaultsForSource(composedPath),
+          issue: ScanSession.issueOf(sides.$1.sourcePath) ??
+              ScanSession.issueOf(sides.$2?.sourcePath ?? ''),
         ),
       ],
     );

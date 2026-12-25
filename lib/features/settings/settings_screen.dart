@@ -249,8 +249,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           value: _settings.defaultTargetMb.clamp(0.5, 8.0),
                           min: 0.5,
                           max: 8.0,
-                          divisions: 75,
-                          onChanged: (v) => _update(
+                          onChanged: (v) => setState(
+                            () => _settings =
+                                _settings.copyWith(defaultTargetMb: v),
+                          ),
+                          onChangeEnd: (v) => _update(
                             (s) => s.copyWith(
                               defaultTargetMb:
                                   double.parse(v.toStringAsFixed(1)),

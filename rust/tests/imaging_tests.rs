@@ -1,3 +1,4 @@
+use docscanner_core::api::imaging_api::store_missing_views;
 use docscanner_core::api::imaging_api::{
     compose_id_card_a4, detect_document_quad, export_page_image, generate_thumbnails,
     render_filter_thumbnails, render_page_preview, DocumentFilter, PageEditRecipe, Point2D,
@@ -283,4 +284,27 @@ fn missing_views_are_stored_for_large_photos_only() {
     ]);
     assert_eq!(image::image_dimensions(path("large.jpg.view.jpg")).unwrap().0, 2048);
     assert!(!dir.path().join("small.jpg.view.jpg").exists());
+}
+
+#[test]
+fn storing_views_reports_only_the_blurred_photo() {
+    let dir = std::env::temp_dir().join(format!("docscanner_blur_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sharp = image::RgbImage::from_fn(2400, 3000, |x, y| {
+        let is_print = y % 60 < 24 && (x / 7 + y / 60 * 3) % 3 != 0;
+        image::Rgb([if is_print { 40 } else { 225 }; 3])
+    });
+    let save = |name: &str, photo: &image::RgbImage| {
+        let path = dir.join(name);
+        photo.save(&path).unwrap();
+        path.to_string_lossy().into_owned()
+    };
+    let paths = vec![
+        save("sharp.jpg", &sharp),
+        save("blurred.jpg", &image::imageops::blur(&sharp, 9.0)),
+    ];
+    assert_eq!(store_missing_views(paths.clone()), paths[1..]);
+    // Photos that already have their small copy are not opened again.
+    assert!(store_missing_views(paths).is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
 }

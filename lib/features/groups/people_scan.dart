@@ -190,6 +190,9 @@ Future<void> savePerson(
   List<CapturedPage> pages,
 ) async {
   final paths = [for (final page in pages) page.path];
+  for (final page in pages) {
+    ScanSession.setIssue(page.path, page.issue?.label);
+  }
   // A page that takes this long to read keeps the direction the phone was held in.
   await PageDirection.checked(paths)
       .timeout(const Duration(seconds: 8), onTimeout: () {});
@@ -197,7 +200,6 @@ Future<void> savePerson(
       (await files.loadDocuments()).any((doc) => doc.id == owner.documentId);
   final editor = EditorController.fromImagePaths(
     paths,
-    pageIssues: [for (final page in pages) page.issue?.label],
     documentId: owner.documentId,
     documentName: owner.name,
     groupId: owner.groupId,

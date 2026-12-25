@@ -75,6 +75,9 @@ class EditorController extends ChangeNotifier {
   bool _disposed = false;
   bool _viewsStored = false;
 
+  /// Pages added while this document was open.
+  final Set<String> _addedPageIds = {};
+
   EditorController._({
     required List<ScanPage> pages,
     required String documentName,
@@ -154,7 +157,6 @@ class EditorController extends ChangeNotifier {
     List<String> imagePaths, {
     String? documentId,
     List<String>? pageIds,
-    List<String?>? pageIssues,
     String? documentName,
     String category = DocumentCategories.document,
     String? groupId,
@@ -179,7 +181,7 @@ class EditorController extends ChangeNotifier {
           id: id,
           imagePath: path,
           orderIndex: i,
-          issue: pageIssues?[i],
+          issue: ScanSession.issueOf(path),
           recipe: PageEditRecipeExt.defaultsForSource(
             path,
             filter: initialFilter,
@@ -269,13 +271,31 @@ class EditorController extends ChangeNotifier {
     if (_viewsStored) return;
     _viewsStored = true;
     try {
-      await _imagingService.storeMissingViews(
+      final blurred = await _imagingService.storeMissingViews(
         [for (final page in _pages) page.recipe.sourcePath],
       );
+      _markBlurred(blurred.toSet());
     } catch (e) {
       // Pages only stay slower to open.
       debugPrint('EditorController: $e');
     }
+  }
+
+  /// Photos from the gallery or Google's scanner get the mark that our camera gives its own.
+  /// Pages that were in the library before are left alone.
+  void _markBlurred(Set<String> photos) {
+    var changed = false;
+    for (final page in _pages) {
+      final isNew = _isNewScanSession ||
+          _addedPageIds.contains(page.id) && _hasUnsavedChanges;
+      if (isNew &&
+          page.issue == null &&
+          photos.contains(page.recipe.sourcePath)) {
+        page.issue = PageIssue.blurry.label;
+        changed = true;
+      }
+    }
+    if (changed) _notifySafely();
   }
 
   void setCompareMode(bool enabled) {
@@ -666,11 +686,13 @@ class EditorController extends ChangeNotifier {
 
     for (final path in valid) {
       final id = 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
+      _addedPageIds.add(id);
       _pages.add(
         ScanPage(
           id: id,
           imagePath: path,
           orderIndex: _pages.length,
+          issue: ScanSession.issueOf(path),
           recipe: PageEditRecipeExt.defaultsForSource(
             path,
             filter: defaultFilter,
@@ -678,6 +700,7 @@ class EditorController extends ChangeNotifier {
         ),
       );
     }
+    _viewsStored = false;
     _reindexPages();
     _currentIndex = _pages.length - 1;
     _filteredPreviewBytes = null;

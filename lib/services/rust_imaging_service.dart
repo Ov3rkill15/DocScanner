@@ -60,7 +60,8 @@ class RustImagingService {
   }
 
   /// Makes the small copies that let photos open fast, for those that have none.
-  Future<void> storeMissingViews(List<String> photoPaths) =>
+  /// Returns the photos among them that are clearly blurred.
+  Future<List<String>> storeMissingViews(List<String> photoPaths) =>
       rust_api.storeMissingViews(paths: photoPaths);
 
   /// Composes 1 or 2 cropped/filtered ID card sides vertically on one crisp 200 DPI A4 sheet.
@@ -91,7 +92,8 @@ class RustImagingService {
       final safeDoc = FileService.sanitizeIdentifier(doc.id);
       final safePage = FileService.sanitizeIdentifier(page.id);
       final hash = page.recipe.shortHash;
-      final outPath = p.join(thumbsDir.path, '${safeDoc}_${safePage}_$hash.jpg');
+      final outPath =
+          p.join(thumbsDir.path, '${safeDoc}_${safePage}_$hash.jpg');
       targetPaths[i] = outPath;
 
       if (!File(outPath).existsSync()) {

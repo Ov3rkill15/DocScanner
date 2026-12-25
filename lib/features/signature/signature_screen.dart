@@ -100,8 +100,8 @@ class _SignatureScreenState extends State<SignatureScreen> {
         return;
       }
 
-      final sigDir = await (widget.fileService ?? FileService())
-          .getSignaturesDirectory();
+      final sigDir =
+          await (widget.fileService ?? FileService()).getSignaturesDirectory();
       final filePath = p.join(
         sigDir.path,
         'signature_${DateTime.now().millisecondsSinceEpoch}.png',
@@ -270,7 +270,6 @@ class _SignatureScreenState extends State<SignatureScreen> {
                               value: _penWidth,
                               min: 1.0,
                               max: 4.0,
-                              divisions: 30,
                               onChanged: (v) => _rebuildController(
                                 width: double.parse(v.toStringAsFixed(1)),
                               ),

@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:coba_aplikasi_flutter/features/camera/captured_page.dart';
 import 'package:coba_aplikasi_flutter/features/camera/scan_pages.dart';
+import 'package:coba_aplikasi_flutter/features/editor/editor_controller.dart';
+import 'package:coba_aplikasi_flutter/features/editor/editor_screen.dart';
 import 'package:coba_aplikasi_flutter/features/groups/group_screen.dart';
 import 'package:coba_aplikasi_flutter/features/groups/people_scan.dart';
 import 'package:coba_aplikasi_flutter/models/doc_group.dart';
@@ -205,6 +208,44 @@ void main() {
     expect(await tester.runAsync(ScanSession.unsaved), isEmpty);
   });
 
+  test('every way into the editor keeps what is wrong with a page', () async {
+    final folder = Directory(p.join(dir.path, 'scan_session'))
+      ..createSync(recursive: true);
+    String photo(String name, String? issue) {
+      final path = p.join(folder.path, 'scan_page_$name.jpg');
+      File(path).writeAsBytesSync(_pixel);
+      ScanSession.remember(path);
+      ScanSession.setIssue(path, issue);
+      return path;
+    }
+
+    final editor = EditorController.fromImagePaths(
+      [photo('1', null), photo('2', 'Buram')],
+      fileService: files,
+      autoRenderPreviews: false,
+    );
+    editor.appendImagePaths([photo('3', 'Cek tepi')]);
+    final saved = await editor.persistToLibrary();
+    expect(saved.issueNotes, ['lembar 2 buram', 'lembar 3 cek tepi']);
+    editor.dispose();
+
+    // After a crash the marks are still known.
+    final path = photo('4', 'Buram');
+    final file = File(p.join(folder.path, 'outlines.json'));
+    for (var i = 0; i < 50; i++) {
+      if (file.existsSync() && file.readAsStringSync().contains('page_4')) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(
+      (jsonDecode(file.readAsStringSync()) as Map)[p.basename(path)]['issue'],
+      'Buram',
+    );
+    expect(CapturedPage.known(path).issue, PageIssue.blurry);
+  });
+
   test('a renamed person keeps their number', () async {
     final group = await files.createGroup('Kelas B');
     ScanDocument scan(int i, String name) => ScanDocument(
@@ -248,11 +289,24 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('2 lembar, lembar 2 buram'));
     await settle(tester);
-    expect(find.text('Hal 2 dari 2'), findsOneWidget);
+    expect(find.text('2/2'), findsOneWidget);
     expect(find.text('Foto ini buram'), findsOneWidget);
     await tester.tap(find.text('Sudah benar'));
     await settle(tester);
     expect(find.text('Foto ini buram'), findsNothing);
+
+    // Saving a document that is in the library asks nothing.
+    await tester.tap(find.byTooltip('Opsi dokumen'));
+    await settle(tester);
+    await tester.tap(find.text('Ganti nama'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Alwan');
+    await tester.tap(find.widgetWithText(FilledButton, 'Simpan'));
+    await settle(tester);
+    await tester.tap(find.text('Simpan'));
+    await settle(tester);
+    expect(find.byType(EditorScreen), findsNothing);
+    expect(find.text('Alwan'), findsOneWidget);
   });
 
   testWidgets('the button does nothing before the first page', (tester) async {

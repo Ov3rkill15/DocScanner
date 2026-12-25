@@ -51,7 +51,7 @@ Future<List<String>> scanPages(
             ),
           ),
         );
-        return [for (final page in kept ?? const <CapturedPage>[]) page.path];
+        return _pathsOf(kept);
       case CameraUnavailable(:final reason):
         messenger.showSnackBar(
           SnackBar(content: Text('$reason. Memakai pemindai Google.')),
@@ -143,7 +143,7 @@ Future<List<String>> resumeUnsavedScan(
       await savePerson(
         files,
         owner,
-        [for (final path in theirs) CapturedPage(path, null)],
+        [for (final path in theirs) CapturedPage.known(path)],
       );
     } catch (e) {
       // The photos stay, so they are offered again next time.
@@ -154,10 +154,18 @@ Future<List<String>> resumeUnsavedScan(
   final kept = await Navigator.of(context).push<List<CapturedPage>>(
     MaterialPageRoute(
       builder: (_) => ReviewScreen(
-        pages: [for (final path in loose) CapturedPage(path, null)],
+        pages: [for (final path in loose) CapturedPage.known(path)],
         channel: channel,
       ),
     ),
   );
-  return [for (final page in kept ?? const <CapturedPage>[]) page.path];
+  return _pathsOf(kept);
+}
+
+/// Only paths go on to the editor, so what is still wrong with a page is kept next to its photo.
+List<String> _pathsOf(List<CapturedPage>? pages) {
+  for (final page in pages ?? const <CapturedPage>[]) {
+    ScanSession.setIssue(page.path, page.issue?.label);
+  }
+  return [for (final page in pages ?? const <CapturedPage>[]) page.path];
 }

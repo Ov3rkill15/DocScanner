@@ -440,7 +440,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
         content: Text(
-          '${sourceDoc.pageCount} halaman dari "${sourceDoc.name}" akan ditambahkan sebagai halaman baru di kelompok "${targetDoc.name}".',
+          '${sourceDoc.pageCount} halaman dari "${sourceDoc.name}" akan ditambahkan sebagai halaman baru di "${targetDoc.name}".',
           style: AppTheme.jakarta(
             fontSize: 13.5,
             fontWeight: FontWeight.w500,
@@ -517,7 +517,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         SnackBar(
           backgroundColor: AppColors.crimson,
           content: Text(
-            'Gagal menggabungkan kelompok: $e',
+            'Gagal menggabungkan dokumen: $e',
             style: const TextStyle(color: Colors.white),
           ),
         ),
@@ -536,7 +536,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (candidates.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Belum ada kelompok dokumen lain sebagai tujuan.'),
+          content: Text('Belum ada dokumen lain sebagai tujuan.'),
         ),
       );
       return;
@@ -565,7 +565,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 14),
               Text(
-                'Tambahkan ke Kelompok Mana?',
+                'Pilih dokumen tujuan',
                 style: AppTheme.jakarta(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -574,7 +574,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 4),
               Text(
-                'Halaman akan masuk ke urutan akhir kelompok yang dipilih.',
+                'Halamannya masuk paling akhir di dokumen itu.',
                 style: AppTheme.jakarta(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
@@ -1177,7 +1177,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     color: pal.sage,
                   ),
                   title: Text(
-                    'Tambahkan ke Kelompok Lain',
+                    'Gabungkan ke dokumen lain',
                     style: AppTheme.jakarta(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
@@ -1185,7 +1185,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   subtitle: Text(
-                    'Jadikan halaman baru di kelompok foto/dokumen lain',
+                    'Halamannya masuk paling akhir di sana',
                     style: AppTheme.jakarta(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
@@ -2107,7 +2107,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           ),
                         ),
                         Text(
-                          'Seret ke kelompok tujuan (${doc.pageCount} hal)',
+                          'Seret ke dokumen tujuan (${doc.pageCount} hal)',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTheme.jakarta(
@@ -2175,7 +2175,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             if (canMoveIntoAnother)
               IconButton(
-                tooltip: 'Tambahkan ke kelompok lain',
+                tooltip: 'Gabungkan ke dokumen lain',
                 onPressed: () => _showMoveToAnotherGroupPicker(selectedDocs),
                 icon: Icon(LucideIcons.folderInput, color: pal.sage),
               ),

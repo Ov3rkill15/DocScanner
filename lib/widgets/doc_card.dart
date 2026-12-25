@@ -80,8 +80,10 @@ class DocCard extends StatelessWidget {
         (isDropTargetHighlighted || isSelected) ? 2.2 : 1.0;
 
     final bytes = document.computeApproxBytes();
-    final metaText =
-        '${formatShortDate(document.updatedAt)} · ${formatBytes(bytes)}';
+    final notes = document.issueNotes;
+    final metaText = notes.isNotEmpty
+        ? notes.join(', ')
+        : '${formatShortDate(document.updatedAt)} · ${formatBytes(bytes)}';
 
     return Material(
       color: isDropTargetHighlighted
@@ -217,7 +219,7 @@ class DocCard extends StatelessWidget {
                   style: AppTheme.jakarta(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
-                    color: pal.body,
+                    color: notes.isEmpty ? pal.body : pal.amberLabel,
                     tabular: true,
                   ),
                 ),
@@ -241,8 +243,15 @@ class DocCard extends StatelessWidget {
         (isDropTargetHighlighted || isSelected) ? 2.2 : 1.0;
 
     final bytes = document.computeApproxBytes();
-    final metaText =
-        '${document.pageCount} hal · ${formatShortDate(document.updatedAt)} · ${formatBytes(bytes)}';
+    final notes = document.issueNotes;
+    final metaText = [
+      '${document.pageCount} hal',
+      if (notes.isEmpty) ...[
+        formatShortDate(document.updatedAt),
+        formatBytes(bytes),
+      ] else
+        ...notes,
+    ].join(' · ');
 
     return Material(
       color: isDropTargetHighlighted
@@ -335,7 +344,9 @@ class DocCard extends StatelessWidget {
                             : FontWeight.w500,
                         color: isDropTargetHighlighted
                             ? pal.sageSoftText
-                            : pal.body,
+                            : notes.isEmpty
+                                ? pal.body
+                                : pal.amberLabel,
                         tabular: true,
                       ),
                     ),

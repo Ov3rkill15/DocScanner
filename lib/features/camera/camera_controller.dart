@@ -240,6 +240,7 @@ class CameraController extends ChangeNotifier {
                       ? PageIssue.outline
                       : null,
         );
+        ScanSession.setIssue(path, page.issue?.label);
         if (!_deliver(page)) {
           pages.add(page);
           if (_owner case final owner?) ScanSession.assign([path], owner);

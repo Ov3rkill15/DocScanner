@@ -30,6 +30,7 @@ class ScanSession {
 
   static final Map<String, ScanCrop> _crops = {};
   static final Map<String, ScanOwner> _owners = {};
+  static final Map<String, String> _issues = {};
   static final Map<String, Uint8List> _thumbnails = {};
   static Future<void>? _writing;
 
@@ -52,6 +53,19 @@ class ScanSession {
       _owners[path] = owner;
     }
     if (changed) _writeOutlines();
+  }
+
+  /// Why the user should look at [path] again ([PageIssue.label]), or null.
+  static String? issueOf(String path) => _issues[path];
+
+  static void setIssue(String path, String? issue) {
+    if (_issues[path] == issue) return;
+    if (issue == null) {
+      _issues.remove(path);
+    } else {
+      _issues[path] = issue;
+    }
+    _writeOutlines();
   }
 
   /// Picture of the page as cropped by [cropOf], shown until a sharper one is ready.
@@ -98,6 +112,7 @@ class ScanSession {
     for (final path in ours) {
       _crops.remove(path);
       _owners.remove(path);
+      _issues.remove(path);
       _thumbnails.remove(path);
       await _deletePhoto(path);
     }
@@ -108,7 +123,7 @@ class ScanSession {
   /// Pages left by an earlier run of the app, oldest first. Call before the camera is used.
   static Future<List<String>> unsaved() async {
     final dir = await folder();
-    final (outlines, owners) = await _readOutlines(dir);
+    final (outlines, owners, issues) = await _readOutlines(dir);
     final photos = <String>[];
     final names = <String>{
       await for (final entry in dir.list()) p.basename(entry.path),
@@ -125,6 +140,7 @@ class ScanSession {
           photos.add(path);
           _crops[path] = outlines[name] ?? (corners: null, quarterTurns: 0);
           if (owners[name] case final owner?) _owners[path] = owner;
+          if (issues[name] case final issue?) _issues[path] = issue;
         }
       } else if (name.startsWith(_photoPrefix) &&
           !names.any((n) => n.endsWith('.jpg') && name.startsWith('$n.'))) {
@@ -168,6 +184,7 @@ class ScanSession {
           for (final MapEntry(key: path, value: crop) in _crops.entries)
             p.basename(path): {
               'turns': crop.quarterTurns,
+              if (_issues.containsKey(path)) 'issue': _issues[path],
               if (_owners[path] case final owner?)
                 'owner': [owner.groupId, owner.name, owner.documentId],
               'corners': [
@@ -186,9 +203,9 @@ class ScanSession {
     _writing = null;
   }
 
-  static Future<(Map<String, ScanCrop>, Map<String, ScanOwner>)> _readOutlines(
-    Directory dir,
-  ) async {
+  static Future<
+          (Map<String, ScanCrop>, Map<String, ScanOwner>, Map<String, String>)>
+      _readOutlines(Directory dir) async {
     try {
       final text = await File(p.join(dir.path, 'outlines.json')).readAsString();
       final entries = (jsonDecode(text) as Map<String, dynamic>).entries;
@@ -210,16 +227,25 @@ class ScanSession {
       };
       final owners = <String, ScanOwner>{
         for (final MapEntry(key: path, value: crop) in entries)
-          if (crop['owner'] case [
-            final String groupId,
-            final String name,
-            final String documentId,
-          ])
+          if (crop['owner']
+              case [
+                final String groupId,
+                final String name,
+                final String documentId,
+              ])
             path: (groupId: groupId, name: name, documentId: documentId),
       };
-      return (crops, owners);
+      final issues = <String, String>{
+        for (final MapEntry(key: path, value: crop) in entries)
+          if (crop['issue'] case final String issue) path: issue,
+      };
+      return (crops, owners, issues);
     } catch (_) {
-      return (const <String, ScanCrop>{}, const <String, ScanOwner>{});
+      return (
+        const <String, ScanCrop>{},
+        const <String, ScanOwner>{},
+        const <String, String>{},
+      );
     }
   }
 }

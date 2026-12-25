@@ -544,7 +544,7 @@ class FileService {
     final allDocs = await loadDocuments();
     final targetIdx = allDocs.indexWhere((d) => d.id == targetDocumentId);
     if (targetIdx < 0) {
-      throw StateError('Kelompok dokumen tujuan tidak ditemukan');
+      throw StateError('Dokumen tujuan tidak ditemukan');
     }
 
     final targetDoc = allDocs[targetIdx];
@@ -619,6 +619,7 @@ class FileService {
       capturedAt: page.capturedAt,
       recipe: page.recipe.copyWith(sourcePath: copiedPath),
       cachedOcr: page.cachedOcr,
+      issue: page.issue,
     );
 
     final sanitizedTitle =

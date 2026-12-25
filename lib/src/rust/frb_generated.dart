@@ -158,7 +158,7 @@ abstract class RustLibApi extends BaseApi {
     required String outputPath,
   });
 
-  Future<void> crateApiImagingApiStoreMissingViews({
+  Future<List<String>> crateApiImagingApiStoreMissingViews({
     required List<String> paths,
   });
 }
@@ -770,7 +770,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiImagingApiStoreMissingViews({
+  Future<List<String>> crateApiImagingApiStoreMissingViews({
     required List<String> paths,
   }) {
     return handler.executeNormal(
@@ -786,7 +786,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_list_String,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiImagingApiStoreMissingViewsConstMeta,

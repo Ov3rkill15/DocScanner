@@ -1529,7 +1529,6 @@ class _InspectorScreenState extends State<InspectorScreen> {
                                     value: _strokeWidthPx,
                                     min: 1.0,
                                     max: 4.0,
-                                    divisions: 30,
                                     onChanged: (v) {
                                       setState(() {
                                         _strokeWidthPx =
