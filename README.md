@@ -1,90 +1,123 @@
 # DocScanner
 
-DocScanner adalah aplikasi Android untuk memindai, mengedit, mengatur, dan membagikan dokumen. Aplikasi menggunakan **Flutter** untuk UI, **Rust** sebagai core pemrosesan gambar dan PDF, serta **Kotlin** untuk integrasi fitur Android.
+DocScanner is an Android app for scanning, editing, organizing, and sharing documents. The interface is written in Flutter, the camera, image, and PDF work in Rust, and the Android integration in Kotlin.
 
-## Fitur
+The app's interface is in Indonesian.
 
-- Memindai dokumen multi-halaman dengan kamera sendiri yang ditulis di Rust. Pemindai Google ML Kit menjadi cadangan.
-- Mengimpor gambar dan PDF, serta menerima berkas melalui Android Share.
-- Mengedit halaman secara non-destruktif: potong perspektif, putar, atur gambar, dan pilih filter.
-- Filter dokumen: Asli, B&W Pro, Magic Color, Hapus Bayangan, dan Abu-abu.
-- OCR on-device dengan Google ML Kit Text Recognition.
-- Menyimpan tanda tangan dan menempatkannya pada halaman.
-- Membuat PDF dengan estimasi ukuran, kompresi, nomor halaman, watermark, dan teks OCR yang dapat dicari.
-- Menggabungkan dan mengurutkan halaman PDF tanpa merasterisasi ulang dokumen.
-- Mengelola dokumen, pencarian, serta ekspor gambar dan PDF.
+## Screenshots
 
-## Arsitektur
+<!-- TODO: add screenshots or a GIF here. Use sample documents, never real ones. -->
 
-| Lapisan | Teknologi | Tanggung jawab |
-| --- | --- | --- |
-| UI dan state | Flutter / Dart | Layar aplikasi, navigasi, interaksi, state editor, dan metadata dokumen |
-| Core engine | Rust + `flutter_rust_bridge` | Kamera scan (Camera2 NDK), deteksi tepi, pemrosesan gambar, crop perspektif, filter, thumbnail, estimasi ukuran, dan operasi PDF |
-| Integrasi Android | Kotlin | ML Kit Document Scanner, share intent, penyimpanan MediaStore/SAF, dan thumbnail PDF |
-| OCR | Google ML Kit | Pengenalan teks di perangkat dan penyediaan data untuk lapisan teks PDF |
+_Screenshots are not available yet._
 
-Perubahan editor disimpan sebagai resep edit; gambar sumber tidak ditimpa saat pengguna mengubah crop, rotasi, atau filter. Pemrosesan inti berjalan lokal di perangkat. Rust menjalankan kamera, pipeline gambar, dan PDF, sedangkan ML Kit menyediakan OCR dan pemindai cadangan.
+## Features
 
-## Persyaratan Pengembangan
+**Scanning**
 
-- Flutter SDK yang memenuhi batas di `pubspec.yaml` dan Android SDK.
-- Android NDK `28.2.13676358` (versi yang ditetapkan pada konfigurasi Gradle).
-- Rust stable, Cargo, dan Visual Studio C++ Build Tools untuk pengembangan di Windows.
-- `cargo-ndk` dan `flutter_rust_bridge_codegen` versi `2.13.0`.
-- Target Android Rust: `aarch64-linux-android`, `armv7-linux-androideabi`, dan `x86_64-linux-android`.
+- Multi-page scanning with the app's own camera, with edge detection and automatic capture. Google's ML Kit document scanner is the fallback and can be chosen in Settings.
+- A review screen after the scan, where pages can be checked, cropped, retaken, sorted, or deleted. Pages that look blurred, duplicated, or badly cropped are marked.
+- ID card mode, which places the front and back on one A4 page.
+- Import of photos and PDFs, including files shared from other apps.
 
-## Menyiapkan dan Menjalankan
+**Editing**
 
-Jalankan dari root repository:
+- Perspective crop, rotation, and image adjustments that never overwrite the original photo.
+- Filters: original, black and white, magic color, shadow removal, and grayscale.
+- Saved signatures that can be placed on a page or shared as PNG.
+- Text recognition (OCR) for Latin script.
 
-```powershell
+**Organizing**
+
+- Groups inside groups, each with an optional list of names.
+- Scanning many people in a row without leaving the camera, then exporting one PDF per person.
+- Search and tags, and a fingerprint or screen lock for single documents.
+
+**Exporting**
+
+- PDF with a target size, page numbers, a watermark, and searchable text.
+- Export of all pages or a range, as PDF or JPG.
+- Merging PDFs and reordering their pages without rasterizing them again.
+
+## Install
+
+Requires Android 7.0 (API 24) or newer.
+
+Download an APK from the [Releases page](https://github.com/Ov3rkill15/DocScanner/releases) if one is available, or build it yourself as described below.
+
+An APK you build is signed with your own debug key. Android will not install it over an APK from the Releases page, and uninstalling the app deletes the documents stored in it.
+
+## Use
+
+1. Tap **Scan**, then point the camera at the page.
+2. Check the pages, and fix the crop where needed.
+3. Edit the pages and save the document.
+4. Export it as PDF or JPG, or share it. Exported files go to `Download/DocScanner`.
+
+## Build from source
+
+You need:
+
+- Flutter 3.44.x (checked with 3.44.9)
+- JDK 17 or 21 (checked with 21)
+- Android SDK platform 36 and NDK `28.2.13676358`, with `ANDROID_HOME` pointing to the SDK
+- Rust stable, with `cargo-ndk`
+
+```bash
+git clone https://github.com/Ov3rkill15/DocScanner.git
+cd DocScanner
 flutter pub get
-flutter_rust_bridge_codegen generate
-flutter analyze
-flutter test
-```
 
-Jalankan pengujian Rust:
-
-```powershell
-cargo test --manifest-path rust/Cargo.toml
-```
-
-Sebelum build Android, pastikan target Rust sudah terpasang dan `ANDROID_NDK_HOME` menunjuk ke Android NDK yang sesuai. Dari folder `rust`, build library untuk ABI Android:
-
-```powershell
+# Rust libraries for Android
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 24 -o ..\android\app\src\main\jniLibs build --release
-```
+cargo install cargo-ndk
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+cd rust
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 24 -o ../android/app/src/main/jniLibs build --release
+cd ..
 
-Ulangi langkah ini setiap kali kode Rust atau versinya berubah. Build APK ditolak kalau library-nya lebih lama dari kodenya, karena aplikasi seperti itu berhenti di layar logo.
-
-Lalu, dari root repository, build APK:
-
-```powershell
 flutter build apk --release
 ```
 
-APK hasil build tersedia di `build\app\outputs\flutter-apk\app-release.apk`.
+The APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
 
-## Struktur Repository
+Run the `cargo ndk` step again after every change in `rust/`. Gradle refuses to build with libraries older than the Rust code.
 
-```text
-android/       Integrasi Android dan konfigurasi build
-assets/        Ikon dan aset aplikasi
-lib/           UI Flutter, model, state, dan service aplikasi
-lib/src/rust/  Binding Dart hasil codegen flutter_rust_bridge
-rust/          Core engine Rust, API FFI, pipeline gambar, dan PDF
-test/          Tes Flutter
-rust/tests/    Tes Rust untuk pemrosesan gambar dan PDF
-```
+These commands were checked on Linux. Windows notes and the test commands are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Kompatibilitas dan Data
+## How it is built
 
-- Minimum Android SDK: 24.
-- `documents.json` disimpan di direktori privat aplikasi `DocScanner` agar data dokumen lama dapat dipertahankan saat migrasi dari versi sebelumnya.
-- Izin akses penyimpanan luas tidak diperlukan untuk ekspor; penyimpanan publik menggunakan MediaStore atau pemilih dokumen sistem.
+| Part | Technology | Responsibility |
+| --- | --- | --- |
+| `lib/` | Flutter / Dart | Screens, navigation, editor state, document list |
+| `rust/` | Rust, `flutter_rust_bridge` | Camera (Camera2 NDK), edge detection, crop, filters, thumbnails, PDF |
+| `android/` | Kotlin | Google scanner, share intents, saving to Downloads, PDF thumbnails, screen lock |
 
-## Versi
+`lib/src/rust/` and `rust/src/frb_generated.rs` are generated. Do not edit them by hand.
 
-Versi aplikasi dan crate Rust saat ini adalah `2.2.0`. Lihat `pubspec.yaml` dan `rust/Cargo.toml` untuk detail versi dan dependensi.
+An `ios/` folder exists, but the native features are only implemented for Android. The app is Android only.
+
+## Privacy
+
+Documents are stored in the app's private folder, and DocScanner has no server or cloud sync. Two parts do use the network:
+
+- Google ML Kit recognizes text on the device, but it [sends usage metrics to Google](https://developers.google.com/ml-kit/terms).
+- The interface font is downloaded from Google Fonts at runtime.
+
+## Roadmap
+
+These are known gaps, not promises:
+
+- Bundle the font, so that the app does not download it.
+- Request fewer permissions.
+- Improve labels for screen readers.
+- Consistent formatting, checked in CI.
+
+Details are in [docs/issue-drafts.md](docs/issue-drafts.md). iOS is not planned for now.
+
+## Contributing
+
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+DocScanner is available under the [MIT License](LICENSE). Dependencies keep their own licenses. Google ML Kit is not open source, and its use falls under [Google's terms](https://developers.google.com/ml-kit/terms).

@@ -1,0 +1,55 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please do not attach real documents, ID cards, or signatures. Issues are public.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Also say what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: The version of the APK you installed, or the commit you built.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: Phone model, Android 14
+    validations:
+      required: true
+  - type: dropdown
+    id: scanner
+    attributes:
+      label: Which scanner was used?
+      description: See "Kamera DocScanner" in the app's settings.
+      options:
+        - Not related to scanning
+        - DocScanner camera
+        - Google scanner
+        - I do not know
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or logs
+      description: Hide personal data first.
