@@ -950,9 +950,6 @@ class FileService {
     }
   }
 
-  /// Backward-compatible alias for deleting an exported PDF/file.
-  Future<bool> deletePdf(String filePath) => deleteFile(filePath);
-
   Map<String, dynamic> getPdfInfo(File file) {
     try {
       final stat = file.statSync();
