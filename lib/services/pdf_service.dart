@@ -10,6 +10,9 @@ import 'file_service.dart';
 import 'native_scanner_channel.dart';
 import 'ocr_service.dart';
 
+/// What came of making a PDF smaller. Only [replaced] changes the file.
+enum RecompressResult { replaced, notSmaller, unreadable }
+
 /// Single-pass Rust PDF generation, size estimation, lossless merge, and lossless page reordering.
 class PdfService {
   final FileService _fileService;
@@ -152,57 +155,74 @@ class PdfService {
     );
   }
 
-  /// Recompresses an existing PDF to [targetSizeMb] by rendering high-res page frames via Android PdfRenderer
-  /// and running Rust's single-pass per-page RAM binary search PDF builder.
-  Future<({int before, int after})> recompressExistingPdf(
+  /// Makes an existing PDF smaller by drawing its pages again as pictures, so text in it can no
+  /// longer be searched. The original is only replaced once the new file is complete, has every
+  /// page, and is smaller.
+  Future<({int before, int after, RecompressResult result})>
+  recompressExistingPdf(
     String pdfPath, {
     CompressionLevel level = CompressionLevel.medium,
     double? targetSizeMb,
   }) async {
-    final file = File(pdfPath);
-    final beforeSize = await file.length();
+    final before = await File(pdfPath).length();
     final pageCount = await _nativeChannel.getPdfPageCount(pdfPath);
     if (pageCount <= 0) {
-      return (before: beforeSize, after: beforeSize);
+      return (
+        before: before,
+        after: before,
+        result: RecompressResult.unreadable,
+      );
     }
 
     final tempDir = await getTemporaryDirectory();
-    final renderedPaths = <String>[];
     final stamp = DateTime.now().microsecondsSinceEpoch;
+    final frames = [
+      for (int i = 0; i < pageCount; i++)
+        p.join(tempDir.path, 'recompress_${stamp}_$i.jpg'),
+    ];
+    // Beside the original, so that it can be renamed over it. Clearing the cache finds what a
+    // closed app left behind by the end of this name.
+    final smaller = '${p.withoutExtension(pdfPath)}_compressed.tmp';
     try {
-      for (int i = 0; i < pageCount; i++) {
-        final framePath = p.join(tempDir.path, 'recompress_${stamp}_$i.jpg');
+      for (final (i, frame) in frames.indexed) {
         final rendered = await _nativeChannel.renderPdfPageThumb(
           pdfPath: pdfPath,
           pageIndex: i,
           maxWidth: 1800,
-          outputPath: framePath,
+          outputPath: frame,
         );
-        if (rendered != null) {
-          renderedPaths.add(rendered);
+        if (rendered == null) {
+          return (
+            before: before,
+            after: before,
+            result: RecompressResult.unreadable,
+          );
         }
       }
-      if (renderedPaths.isEmpty) {
-        return (before: beforeSize, after: beforeSize);
-      }
-
       await generatePdfFromImagePaths(
-        imagePaths: renderedPaths,
+        imagePaths: frames,
         documentName: p.basenameWithoutExtension(pdfPath),
         targetSizeMb: targetSizeMb ?? level.targetMb,
-        outputPath: pdfPath,
+        outputPath: smaller,
       );
+      final after = await File(smaller).length();
+      if (after >= before) {
+        return (
+          before: before,
+          after: before,
+          result: RecompressResult.notSmaller,
+        );
+      }
+      await File(smaller).rename(pdfPath);
+      return (before: before, after: after, result: RecompressResult.replaced);
     } finally {
-      for (final path in renderedPaths) {
+      for (final path in [...frames, smaller]) {
         try {
-          final f = File(path);
-          if (await f.exists()) await f.delete();
+          final file = File(path);
+          if (await file.exists()) await file.delete();
         } catch (_) {}
       }
     }
-
-    final afterSize = await File(pdfPath).length();
-    return (before: beforeSize, after: afterSize);
   }
 
   Future<String> _resolvePrivatePdfPath(String title) async {

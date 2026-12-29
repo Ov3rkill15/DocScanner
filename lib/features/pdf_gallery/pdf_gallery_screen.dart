@@ -117,10 +117,21 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-          title: const Text('Kompres Selesai'),
-          content: Text(
-            '"$name"\n${_fileService.formatBytes(result.before)} -> ${_fileService.formatBytes(result.after)}',
+          title: Text(
+            result.result == RecompressResult.replaced
+                ? 'Kompres Selesai'
+                : 'PDF Tidak Diubah',
           ),
+          content: Text(switch (result.result) {
+            RecompressResult.replaced =>
+              '"$name"\n${_fileService.formatBytes(result.before)} -> ${_fileService.formatBytes(result.after)}',
+            RecompressResult.notSmaller =>
+              '"$name" tidak bisa dibuat lebih kecil lagi. '
+                  'File aslinya tetap dipakai.',
+            RecompressResult.unreadable =>
+              'Ada halaman "$name" yang tidak bisa dibaca. '
+                  'File aslinya tetap dipakai supaya tidak ada halaman yang hilang.',
+          }),
           actions: [
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx),
@@ -458,6 +469,10 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                   title: Text(
                     'Kompres Ukuran',
                     style: TextStyle(color: pal.ink),
+                  ),
+                  subtitle: Text(
+                    'Halaman jadi gambar, jadi teksnya tidak bisa dicari lagi',
+                    style: TextStyle(color: pal.body, fontSize: 12),
                   ),
                   onTap: () {
                     Navigator.pop(ctx);
