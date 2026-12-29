@@ -9,6 +9,8 @@ import 'package:coba_aplikasi_flutter/src/rust/pipeline/recipe.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import 'support/stores.dart';
+
 void main() {
   group('Phase 4: Deterministic v1 -> v2 JSON Migration', () {
     test(
@@ -102,102 +104,106 @@ void main() {
     );
   });
 
-  group('Phase 4: FileService Security, Atomic Writes & Full-Text Search', () {
-    test('rejects path-traversal identifiers in FileService', () async {
-      final tempDir = await Directory.systemTemp.createTemp('docscanner_fs_');
-      try {
-        final fs = FileService(baseDirOverride: () async => tempDir);
-        expect(() => FileService.validateSafeId(''), throwsArgumentError);
-        expect(
-          () => FileService.validateSafeId('../escape'),
-          throwsArgumentError,
-        );
-        expect(
-          () => FileService.validateSafeId('sub/dir'),
-          throwsArgumentError,
-        );
-        expect(
-          () => FileService.validateSafeId(r'sub\dir'),
-          throwsArgumentError,
-        );
-        await expectLater(
-          fs.createDocumentFolder('../outside'),
-          throwsArgumentError,
-        );
-      } finally {
-        await tempDir.delete(recursive: true);
-      }
-    });
-
-    test(
-      'atomically persists documents.json and settings.json and searches OCR text',
-      () async {
-        final tempDir = await Directory.systemTemp.createTemp(
-          'docscanner_atomic_',
-        );
+  forEachStore(() {
+    group('Phase 4: FileService Security, Atomic Writes & Full-Text Search', () {
+      test('rejects path-traversal identifiers in FileService', () async {
+        final tempDir = await Directory.systemTemp.createTemp('docscanner_fs_');
         try {
           final fs = FileService(baseDirOverride: () async => tempDir);
-          final ss = SettingsService(baseDirOverride: () async => tempDir);
-
-          final docFolder = await fs.createDocumentFolder('doc_2026_abc');
-          final doc = ScanDocument(
-            id: 'doc_2026_abc',
-            name: 'Kontrak Sewa Apartemen',
-            folderPath: docFolder,
-            smartTag: 'Legal',
-            pages: [
-              ScanPage(
-                id: 'page_1',
-                imagePath: p.join(docFolder, 'orig_page_1.jpg'),
-                cachedOcr: const OcrResult(
-                  fullText: 'PERJANJIAN SEWA MENYEWA PASAL DELAPAN',
-                  lines: [],
-                  imageWidth: 1200,
-                  imageHeight: 1600,
-                ),
-              ),
-            ],
-          );
-
-          await fs.saveDocuments([doc]);
+          expect(() => FileService.validateSafeId(''), throwsArgumentError);
           expect(
-            File(p.join(tempDir.path, 'documents.json.tmp')).existsSync(),
-            isFalse,
-          );
-
-          final reloaded = await fs.loadDocuments();
-          expect(reloaded.length, 1);
-          expect(reloaded.first.hasOcr, isTrue);
-          expect(reloaded.first.smartTag, 'Legal');
-
-          // Search matches both title and embedded cachedOcr text
-          expect(fs.searchDocuments(reloaded, 'apartemen').length, 1);
-          expect(fs.searchDocuments(reloaded, 'pasal delapan').length, 1);
-          expect(fs.searchDocuments(reloaded, 'tidak ada').isEmpty, isTrue);
-
-          await ss.saveSettings(
-            const AppSettings(
-              defaultTargetMb: 1.5,
-              defaultFilter: DocumentFilter.bwPro,
-              themePreference: 'dark',
-            ),
+            () => FileService.validateSafeId('../escape'),
+            throwsArgumentError,
           );
           expect(
-            File(p.join(tempDir.path, 'settings.json.tmp')).existsSync(),
-            isFalse,
+            () => FileService.validateSafeId('sub/dir'),
+            throwsArgumentError,
           );
-          final loadedSettings = await ss.loadSettings();
-          expect(loadedSettings.defaultTargetMb, closeTo(1.5, 0.001));
-          expect(loadedSettings.defaultFilter, DocumentFilter.bwPro);
-          expect(loadedSettings.themePreference, 'dark');
+          expect(
+            () => FileService.validateSafeId(r'sub\dir'),
+            throwsArgumentError,
+          );
+          await expectLater(
+            fs.createDocumentFolder('../outside'),
+            throwsArgumentError,
+          );
         } finally {
           await tempDir.delete(recursive: true);
         }
-      },
-    );
+      });
+
+      test(
+        'atomically persists documents and settings.json and searches OCR text',
+        () async {
+          final tempDir = await Directory.systemTemp.createTemp(
+            'docscanner_atomic_',
+          );
+          try {
+            final fs = FileService(baseDirOverride: () async => tempDir);
+            final ss = SettingsService(baseDirOverride: () async => tempDir);
+
+            final docFolder = await fs.createDocumentFolder('doc_2026_abc');
+            final doc = ScanDocument(
+              id: 'doc_2026_abc',
+              name: 'Kontrak Sewa Apartemen',
+              folderPath: docFolder,
+              smartTag: 'Legal',
+              pages: [
+                ScanPage(
+                  id: 'page_1',
+                  imagePath: p.join(docFolder, 'orig_page_1.jpg'),
+                  cachedOcr: const OcrResult(
+                    fullText: 'PERJANJIAN SEWA MENYEWA PASAL DELAPAN',
+                    lines: [],
+                    imageWidth: 1200,
+                    imageHeight: 1600,
+                  ),
+                ),
+              ],
+            );
+
+            await fs.saveDocuments([doc]);
+            expect(
+              File(p.join(tempDir.path, 'documents.json.tmp')).existsSync(),
+              isFalse,
+            );
+
+            final reloaded = await fs.loadDocuments();
+            expect(reloaded.length, 1);
+            expect(reloaded.first.hasOcr, isTrue);
+            expect(reloaded.first.smartTag, 'Legal');
+
+            // Search matches both title and embedded cachedOcr text
+            expect(fs.searchDocuments(reloaded, 'apartemen').length, 1);
+            expect(fs.searchDocuments(reloaded, 'pasal delapan').length, 1);
+            expect(fs.searchDocuments(reloaded, 'tidak ada').isEmpty, isTrue);
+
+            await ss.saveSettings(
+              const AppSettings(
+                defaultTargetMb: 1.5,
+                defaultFilter: DocumentFilter.bwPro,
+                themePreference: 'dark',
+              ),
+            );
+            expect(
+              File(p.join(tempDir.path, 'settings.json.tmp')).existsSync(),
+              isFalse,
+            );
+            final loadedSettings = await ss.loadSettings();
+            expect(loadedSettings.defaultTargetMb, closeTo(1.5, 0.001));
+            expect(loadedSettings.defaultFilter, DocumentFilter.bwPro);
+            expect(loadedSettings.themePreference, 'dark');
+          } finally {
+            await tempDir.delete(recursive: true);
+          }
+        },
+      );
+    });
   });
 
   group('Damaged documents.json never erases the library', () {
+    setUpAll(useJsonStore);
+    tearDownAll(useRustStore);
     late Directory dir;
     late FileService fs;
     File meta() => File(p.join(dir.path, 'documents.json'));

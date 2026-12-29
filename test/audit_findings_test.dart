@@ -5,9 +5,11 @@ import 'dart:io';
 
 import 'package:coba_aplikasi_flutter/features/home/home_screen.dart';
 import 'package:coba_aplikasi_flutter/features/pdf_gallery/pdf_gallery_screen.dart';
+import 'package:coba_aplikasi_flutter/models/doc_group.dart';
 import 'package:coba_aplikasi_flutter/models/scan_document.dart';
 import 'package:coba_aplikasi_flutter/models/scan_page.dart';
 import 'package:coba_aplikasi_flutter/services/file_service.dart';
+import 'package:coba_aplikasi_flutter/services/library/library_store.dart';
 import 'package:coba_aplikasi_flutter/services/native_scanner_channel.dart';
 import 'package:coba_aplikasi_flutter/services/pdf_service.dart';
 import 'package:coba_aplikasi_flutter/src/rust/frb_generated.dart';
@@ -16,20 +18,45 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import 'support/stores.dart';
+
 class _NoRust implements RustLibApi {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// The phone is full, or the app is closed, just when the list is written.
-class _FullDisk extends FileService {
-  bool isFull = false;
+/// The phone is full, or the app is closed, just when a change is written.
+class _FullDisk implements LibraryStore {
+  final LibraryStore _store;
+
+  _FullDisk(this._store);
 
   @override
-  Future<void> saveDocuments(List<ScanDocument> documents) async {
-    if (isFull) throw const FileSystemException('No space left on device');
-    await super.saveDocuments(documents);
-  }
+  Future<List<ScanDocument>> documents() => _store.documents();
+
+  @override
+  Future<ScanDocument?> document(String id) => _store.document(id);
+
+  @override
+  Future<List<ScanDocument>> places() => _store.places();
+
+  @override
+  Future<List<DocGroup>> groups() => _store.groups();
+
+  @override
+  Future<void> write({
+    List<ScanDocument> documents = const [],
+    Set<String> onTop = const {},
+    List<ScanDocument> places = const [],
+    Set<String> removed = const {},
+    List<DocGroup>? groups,
+  }) => throw const FileSystemException('No space left on device');
+
+  @override
+  Future<void> replace({
+    List<ScanDocument>? documents,
+    List<DocGroup>? groups,
+  }) => throw const FileSystemException('No space left on device');
 }
 
 /// A PDF of three pages of which the second cannot be drawn.
@@ -85,12 +112,12 @@ class _Locked extends NativeScannerChannel {
   }
 }
 
-void main() {
+void main() => forEachStore(() {
   late Directory dir;
 
   setUpAll(() {
     TestWidgetsFlutterBinding.ensureInitialized();
-    RustLib.initMock(api: _NoRust());
+    mockRust(_NoRust());
   });
 
   setUp(() {
@@ -158,10 +185,17 @@ void main() {
   });
 
   test('B-03 a merge that fails keeps the photos of both documents', () async {
-    final files = _FullDisk();
+    final files = FileService();
     final (a, b) = (await document(files, 'a'), await document(files, 'b'));
     await files.saveDocuments([a, b]);
-    files.isFull = true;
+    final open = FileService.openStore;
+    addTearDown(() {
+      FileService.openStore = open;
+      FileService.forgetStores();
+    });
+    FileService.openStore = (folder, onRepair) async =>
+        _FullDisk(await open(folder, onRepair));
+    FileService.forgetStores();
     await expectLater(
       files.appendPagesToDocument(
         targetDocumentId: 'a',
@@ -261,4 +295,4 @@ void main() {
       reason: 'deleted after asking for a fingerprint ${channel.asked} times',
     );
   });
-}
+});

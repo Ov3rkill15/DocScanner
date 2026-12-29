@@ -209,9 +209,7 @@ Future<void> savePerson(
   await PageDirection.checked(
     paths,
   ).timeout(const Duration(seconds: 8), onTimeout: () {});
-  final exists = (await files.loadDocuments()).any(
-    (doc) => doc.id == owner.documentId,
-  );
+  final exists = await files.hasDocument(owner.documentId);
   final editor = EditorController.fromImagePaths(
     paths,
     documentId: owner.documentId,

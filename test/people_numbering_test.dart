@@ -9,11 +9,14 @@ import 'package:coba_aplikasi_flutter/features/groups/people_export.dart';
 import 'package:coba_aplikasi_flutter/features/groups/people_scan.dart';
 import 'package:coba_aplikasi_flutter/models/doc_group.dart';
 import 'package:coba_aplikasi_flutter/services/file_service.dart';
+import 'package:coba_aplikasi_flutter/services/library/json_library_store.dart';
 import 'package:coba_aplikasi_flutter/services/page_direction.dart';
 import 'package:coba_aplikasi_flutter/src/rust/frb_generated.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import 'support/stores.dart';
 
 /// Thumbnails are not needed here, so every call into Rust may fail.
 class _NoRust implements RustLibApi {
@@ -25,7 +28,7 @@ final _pixel = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
 );
 
-void main() {
+void main() => forEachStore(() {
   late Directory dir;
   late FileService files;
   late DocGroup paper;
@@ -33,7 +36,7 @@ void main() {
 
   setUpAll(() {
     TestWidgetsFlutterBinding.ensureInitialized();
-    RustLib.initMock(api: _NoRust());
+    mockRust(_NoRust());
   });
 
   setUp(() async {
@@ -282,8 +285,19 @@ void main() {
     await visit(['scan A', 'scan B', 'scan C']);
     await delete('C');
     // As it was saved by 2.2.0: no numbers, and plain names for people without a scan.
+    final folder = p.join(dir.path, 'DocScanner');
+    final asSaved = JsonLibraryStore(folder, onRepair: fail);
+    await asSaved.replace(
+      documents: await files.loadDocuments(),
+      groups: await files.loadGroups(),
+    );
+    final database = File(p.join(folder, 'library.db'));
+    if (database.existsSync()) {
+      await realRust.crateApiLibraryApiLibraryDiscard(path: database.path);
+    }
+    FileService.forgetStores();
     for (final name in ['documents.json', 'groups.json']) {
-      final file = File(p.join(dir.path, 'DocScanner', name));
+      final file = File(p.join(folder, name));
       final entries = jsonDecode(file.readAsStringSync()) as List<dynamic>;
       for (final entry in entries.cast<Map<String, dynamic>>()) {
         entry.remove('number');
@@ -298,4 +312,4 @@ void main() {
     await visit(['scan C', 'scan A']);
     expect(await exported(), ['1. A', '2. B', '3. C']);
   });
-}
+});

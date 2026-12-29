@@ -14,7 +14,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-void main() {
+import 'support/stores.dart';
+
+void main() => forEachStore(() {
   late Directory dir;
   late FileService files;
   late DocGroup asdos;
@@ -321,13 +323,19 @@ void main() {
     });
   });
 
-  test('a damaged list of groups falls back to the one before it', () async {
-    await fill();
-    File(p.join(dir.path, 'groups.json')).writeAsStringSync('[{"id":');
-    expect((await files.loadGroups()).length, 4);
-    expect((await files.loadDocuments()).length, 4);
-    expect(FileService.takeRecoveryNotice(), contains('grup'));
-  });
+  test(
+    'a damaged JSON list of groups falls back to the one before it',
+    () async {
+      final open = FileService.openStore;
+      addTearDown(() => FileService.openStore = open);
+      useJsonStore();
+      await fill();
+      File(p.join(dir.path, 'groups.json')).writeAsStringSync('[{"id":');
+      expect((await files.loadGroups()).length, 4);
+      expect((await files.loadDocuments()).length, 4);
+      expect(FileService.takeRecoveryNotice(), contains('grup'));
+    },
+  );
 
   group('screens', () {
     /// Files are read outside the test's fake clock.
@@ -439,4 +447,4 @@ void main() {
       expect(left!.length, 4);
     });
   });
-}
+});

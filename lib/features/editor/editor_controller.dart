@@ -837,7 +837,7 @@ class EditorController extends ChangeNotifier {
   }
 
   /// Saves raw original captures into `<appDocs>/DocScanner/<docId>/orig_<pageId>.<ext>`,
-  /// generates recipe-hashed thumbnails via Rust, and atomically persists `documents.json`.
+  /// generates recipe-hashed thumbnails via Rust, and atomically saves the document in the library.
   Future<ScanDocument> persistToLibrary() async {
     const uuid = Uuid();
     final docId = (_documentId != null && _documentId!.trim().isNotEmpty)

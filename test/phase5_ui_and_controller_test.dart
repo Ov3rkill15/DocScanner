@@ -26,6 +26,16 @@ final RegExp _emojiRegex = RegExp(
   unicode: true,
 );
 
+/// The library is read in several steps outside the test's fake clock.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+}
+
 void _assertZeroEmojisInTree(WidgetTester tester) {
   for (final widget in tester.allWidgets) {
     if (widget is Text && widget.data != null) {
@@ -158,11 +168,7 @@ void main() {
             ),
           ),
         );
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
+        await _settle(tester);
 
         expect(find.byType(BrandMark), findsOneWidget);
         expect(find.text('DocScanner'), findsOneWidget);
@@ -222,11 +228,7 @@ void main() {
             ),
           ),
         );
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
+        await _settle(tester);
 
         expect(find.text('KTP Budi Santoso'), findsOneWidget);
         expect(find.text('Nota Pembelian Alat'), findsOneWidget);

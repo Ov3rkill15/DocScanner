@@ -9,16 +9,16 @@ import '../models/doc_group.dart';
 import '../models/recipe_extensions.dart';
 import '../models/scan_document.dart';
 import '../models/scan_page.dart';
+import 'library/library_store.dart';
+import 'library/open_library.dart';
 import 'signature_export_service.dart';
 
 /// App-private Scoped Storage manager rooted at `<appDocs>/DocScanner/`
 /// preserving v1 upgrade data while enforcing path-traversal safety and atomic .tmp writes.
 class FileService {
   static const String _docsDirName = 'DocScanner';
-  static const String _metaFileName = 'documents.json';
-  static const String _metaBackupFileName = 'documents.json.bak';
 
-  /// Set when [loadDocuments] had to repair the library; shown once by HomeScreen.
+  /// Set when the library had to be repaired; shown once by HomeScreen.
   static String? _pendingRecoveryNotice;
   static final RegExp _safeIdPattern = RegExp(r'^[a-zA-Z0-9_-]+$');
 
@@ -67,14 +67,47 @@ class FileService {
     return dir;
   }
 
-  Future<File> get _metaFile async {
-    final dir = await storageDir;
-    return File(p.join(dir.path, _metaFileName));
+  /// Opens the library in a folder. Tests put another one here.
+  @visibleForTesting
+  static Future<LibraryStore> Function(String folder, OnRepair onRepair)
+  openStore = openLibrary;
+
+  static final Map<String, LibraryStore> _stores = {};
+  static final Map<String, Future<LibraryStore>> _opening = {};
+
+  /// Opens every library again when it is next used, as after a restart of the app.
+  @visibleForTesting
+  static void forgetStores() {
+    _stores.clear();
+    _opening.clear();
   }
 
-  Future<File> get _metaBackupFile async {
-    final dir = await storageDir;
-    return File(p.join(dir.path, _metaBackupFileName));
+  /// Runs [action] on the library, which stays open for the next one. After a failure it is opened
+  /// again, because that is when damage is found and repaired.
+  Future<T> _use<T>(Future<T> Function(LibraryStore) action) async {
+    final folder = (await storageDir).path;
+    final store = _stores[folder] ??= await _open(folder);
+    try {
+      return await action(store);
+    } catch (_) {
+      if (_stores[folder] == store) _stores.remove(folder);
+      rethrow;
+    }
+  }
+
+  static Future<LibraryStore> _open(String folder) async {
+    final opening = _opening[folder] ??= openStore(folder, _noteRepair);
+    try {
+      return await opening;
+    } finally {
+      if (_opening[folder] == opening) _opening.remove(folder)?.ignore();
+    }
+  }
+
+  static void _noteRepair(String notice) {
+    final before = _pendingRecoveryNotice;
+    if (before != null && before.contains(notice)) return;
+    _pendingRecoveryNotice = before == null ? notice : '$before $notice';
   }
 
   /// Returns and clears the message describing the last library repair, if any.
@@ -144,37 +177,65 @@ class FileService {
   /// Saves one document: in its place when it is known, otherwise on top. Someone new in a group
   /// gets a number there.
   Future<void> saveDocument(ScanDocument document) => _exclusive(() async {
-    final documents = await loadDocuments();
-    final at = documents.indexWhere((known) => known.id == document.id);
-    if (at >= 0) {
-      if (documents[at].groupId == document.groupId) {
-        document.number ??= documents[at].number;
-      }
-      documents[at] = document;
+    final known = await _use((store) => store.document(document.id));
+    if (known != null && known.groupId == document.groupId) {
+      document.number ??= known.number;
+    }
+    if (document.groupId == null || document.number != null) {
+      await _use((store) => store.write(documents: [document]));
+      return;
+    }
+    final library = await _load();
+    final at = library.documents.indexWhere((other) => other.id == document.id);
+    if (at < 0) {
+      library.documents.insert(0, document);
     } else {
-      documents.insert(0, document);
+      library.documents[at] = document;
     }
-    if (document.groupId case final id? when document.number == null) {
-      final groups = await loadGroups();
-      final tree = GroupTree(groups, documents);
-      if (tree[id] != null) {
-        tree.keepNumbers(id);
-        await saveGroups(groups);
-      }
-    }
-    await saveDocuments(documents);
+    final tree = library.tree;
+    if (tree[document.groupId] != null) tree.keepNumbers(document.groupId!);
+    await _save(library, documents: [document]);
   });
+
+  /// The groups and everyone in them, without their pages.
+  Future<_Library> _load() => _use(
+    (store) async => _Library(await store.groups(), await store.places()),
+  );
+
+  /// Saves what changed in [library] in one go, together with whole [documents] from it.
+  Future<void> _save(
+    _Library library, {
+    List<ScanDocument> documents = const [],
+    Set<String> removed = const {},
+  }) {
+    final whole = {for (final document in documents) document.id};
+    final places = [
+      for (final document in library.changedPlaces)
+        if (!whole.contains(document.id) && !removed.contains(document.id))
+          document,
+    ];
+    return _use(
+      (store) => store.write(
+        documents: documents,
+        places: places,
+        removed: removed,
+        groups: library.changedGroups,
+      ),
+    );
+  }
+
+  Future<bool> hasDocument(String id) async =>
+      await _use((store) => store.document(id)) != null;
 
   /// Applies [change] to document [id] as it is saved now. Null when it is gone.
   Future<ScanDocument?> updateDocument(
     String id,
     void Function(ScanDocument) change,
   ) => _exclusive(() async {
-    final documents = await loadDocuments();
-    final document = documents.where((doc) => doc.id == id).firstOrNull;
+    final document = await _use((store) => store.document(id));
     if (document == null) return null;
     change(document);
-    await saveDocuments(documents);
+    await _use((store) => store.write(documents: [document]));
     return document;
   });
 
@@ -191,83 +252,22 @@ class FileService {
     });
   }
 
-  /// Atomically writes [documents] to documents.json via a flushed .tmp rename.
-  /// The previous list is kept as documents.json.bak so [loadDocuments] can recover it.
-  Future<void> saveDocuments(List<ScanDocument> documents) async {
-    await _replaceList(
-      await _metaFile,
-      await _metaBackupFile,
-      jsonEncode(documents.map((d) => d.toJson()).toList()),
-    );
-  }
+  /// Replaces the whole list of documents. The app itself only saves what changed.
+  @visibleForTesting
+  Future<void> saveDocuments(List<ScanDocument> documents) =>
+      _use((store) => store.replace(documents: documents));
 
-  Future<void> _replaceList(
-    File targetFile,
-    File backupFile,
-    String encoded,
-  ) async {
-    final tmpFile = File('${targetFile.path}.tmp');
+  /// Replaces all groups.
+  @visibleForTesting
+  Future<void> saveGroups(List<DocGroup> groups) =>
+      _use((store) => store.replace(groups: groups));
 
-    final raf = await tmpFile.open(mode: FileMode.write);
-    try {
-      await raf.writeString(encoded);
-      await raf.flush();
-    } finally {
-      await raf.close();
-    }
+  Future<List<DocGroup>> loadGroups() => _use((store) => store.groups());
 
-    // loadDocuments moves an unreadable list out of the way, so whatever still
-    // stands here is readable and safe to keep as the backup.
-    if (await targetFile.exists()) {
-      try {
-        await targetFile.copy(backupFile.path);
-      } catch (e) {
-        debugPrint('FileService: backup skipped: $e');
-      }
-    }
-
-    try {
-      await tmpFile.rename(targetFile.path);
-    } catch (_) {
-      await tmpFile.copy(targetFile.path);
-      if (await tmpFile.exists()) {
-        await tmpFile.delete();
-      }
-    }
-  }
-
-  Future<File> _groupFile(String suffix) async =>
-      File(p.join((await storageDir).path, 'groups.json$suffix'));
-
-  /// Saves the groups the same way as the documents: whole, and with the previous list kept.
-  Future<void> saveGroups(List<DocGroup> groups) async => _replaceList(
-    await _groupFile(''),
-    await _groupFile('.bak'),
-    jsonEncode(groups.map((group) => group.toJson()).toList()),
-  );
-
-  /// Loads the groups. A damaged list is set aside and the backup used instead; documents of a
-  /// group that is missing afterwards show on the home screen.
-  Future<List<DocGroup>> loadGroups() async {
-    final file = await _groupFile('');
-    final backup = await _groupFile('.bak');
-    for (final source in [file, backup]) {
-      if (!source.existsSync()) continue;
-      final bytes = source.readAsBytesSync();
-      try {
-        return [
-          for (final entry in jsonDecode(utf8.decode(bytes)) as List<dynamic>)
-            DocGroup.fromJson(entry as Map<String, dynamic>),
-        ];
-      } catch (e) {
-        debugPrint('FileService: groups unreadable: $e');
-        _keepDamagedCopy(source, move: true);
-        _pendingRecoveryNotice =
-            'Daftar grup rusak. Isinya tetap ada, tetapi mungkin muncul di beranda.';
-      }
-    }
-    return [];
-  }
+  /// All documents, the newest first. Read failures are thrown, so that a library that cannot be
+  /// read never looks like an empty one.
+  Future<List<ScanDocument>> loadDocuments() =>
+      _use((store) => store.documents());
 
   Future<DocGroup> createGroup(String name, {String? parentId}) =>
       _exclusive(() async {
@@ -276,7 +276,10 @@ class FileService {
           name: name.trim(),
           parentId: parentId,
         );
-        await saveGroups([...await loadGroups(), group]);
+        await _use(
+          (store) async =>
+              store.write(groups: [...await store.groups(), group]),
+        );
         return group;
       });
 
@@ -287,28 +290,26 @@ class FileService {
         for (final group in groups) {
           if (group.id == id) change(group);
         }
-        await saveGroups(groups);
+        await _use((store) => store.write(groups: groups));
       });
 
   /// Gives everyone from before people had a number of their own the one they have now. Before
   /// that it repairs, once per group, the names like "Orang 03" that were given twice.
   Future<void> repairNumbers() => _exclusive(() async {
-    final groups = await loadGroups();
-    final documents = await loadDocuments();
-    final tree = GroupTree(groups, documents);
-    final old = groups.where((group) => !group.isNumbered).toList();
-    final names = {for (final group in old) ...tree.renumbered(group.id)};
-    for (final document in documents) {
+    final library = await _load();
+    final tree = library.tree;
+    final names = {
+      for (final group in library.groups)
+        if (!group.isNumbered) ...tree.renumbered(group.id),
+    };
+    for (final document in library.documents) {
       document.name = names[document.id] ?? document.name;
     }
-    var changed = old.isNotEmpty;
-    for (final group in groups) {
+    for (final group in library.groups) {
       group.isNumbered = true;
-      if (tree.keepNumbers(group.id)) changed = true;
+      tree.keepNumbers(group.id);
     }
-    if (!changed) return;
-    await saveDocuments(documents);
-    await saveGroups(groups);
+    await _save(library);
   });
 
   /// Runs [change] on the lists of names or the place of group [id], and lets the people in it and
@@ -327,28 +328,25 @@ class FileService {
 
   /// Puts group [id] into [parentId], or on the home screen for null.
   Future<void> moveGroup(String id, String? parentId) => _exclusive(() async {
-    final groups = await loadGroups();
-    final documents = await loadDocuments();
-    final tree = GroupTree(groups, documents);
+    final library = await _load();
+    final tree = library.tree;
     final group = tree[id];
     if (group == null) return;
     _changeLists(tree, id, () => group.parentId = parentId);
-    await saveDocuments(documents);
-    await saveGroups(groups);
+    await _save(library);
   });
 
   /// Puts documents into [groupId], or on the home screen for null.
   Future<void> moveToGroup(Set<String> documentIds, String? groupId) =>
       _exclusive(() async {
-        final documents = await loadDocuments();
-        final groups = await loadGroups();
+        final library = await _load();
         final moving = [
-          for (final document in documents)
+          for (final document in library.documents)
             if (documentIds.contains(document.id) &&
                 document.groupId != groupId)
               document,
         ];
-        final before = GroupTree(groups, documents);
+        final before = library.tree;
         for (final id in {for (final document in moving) document.groupId}) {
           if (before[id] != null) before.keepNumbers(id!);
         }
@@ -357,23 +355,22 @@ class FileService {
             ..groupId = groupId
             ..number = null;
         }
-        if (groupId != null) GroupTree(groups, documents).keepNumbers(groupId);
-        await saveDocuments(documents);
-        await saveGroups(groups);
+        if (groupId != null) library.tree.keepNumbers(groupId);
+        await _save(library);
       });
 
   /// Removes only the group itself. What was inside moves up to where the group was.
   Future<void> dissolveGroup(String id) => _exclusive(() async {
-    final groups = await loadGroups();
+    final library = await _load();
+    final groups = library.groups;
     final at = groups.indexWhere((group) => group.id == id);
     if (at < 0) return;
     final parentId = groups[at].parentId;
-    final documents = await loadDocuments();
-    final before = GroupTree(groups, documents)..keepNumbers(id);
+    final before = library.tree..keepNumbers(id);
     // Numbers can only stay where nobody else has them.
     final parent = before[parentId];
     final isEmpty = parent != null && before.peopleIn(parent.id).isEmpty;
-    for (final document in documents) {
+    for (final document in library.documents) {
       if (document.groupId != id) continue;
       document.groupId = parentId;
       if (!isEmpty) document.number = null;
@@ -385,25 +382,20 @@ class FileService {
       group.parentId = parentId;
       if (group.names.isEmpty) group.names = gone.names;
     }
-    if (parent != null) GroupTree(groups, documents).keepNumbers(parent.id);
-    // The documents first: if this stops halfway, nothing points to a missing group.
-    await saveDocuments(documents);
-    await saveGroups(groups);
+    if (parent != null) library.tree.keepNumbers(parent.id);
+    await _save(library);
   });
 
   /// Deletes a group with every group and document in it.
   Future<void> deleteGroupWithContents(String id) => _exclusive(() async {
-    final groups = await loadGroups();
-    final documents = await loadDocuments();
-    final gone = GroupTree(groups, documents).withDescendants(id);
-    final deleted = [
-      for (final document in documents)
+    final library = await _load();
+    final gone = library.tree.withDescendants(id);
+    final deleted = {
+      for (final document in library.documents)
         if (gone.contains(document.groupId)) document.id,
-    ];
-    documents.removeWhere((document) => gone.contains(document.groupId));
-    await saveDocuments(documents);
-    groups.removeWhere((group) => gone.contains(group.id));
-    await saveGroups(groups);
+    };
+    library.groups.removeWhere((group) => gone.contains(group.id));
+    await _save(library, removed: deleted);
     for (final documentId in deleted) {
       await deleteDocument(documentId);
     }
@@ -421,13 +413,14 @@ class FileService {
   }) => _exclusive(() async {
     final name = to.trim();
     if (name.isEmpty) return;
-    final groups = await loadGroups();
-    final documents = await loadDocuments();
-    final saved = documents.where((doc) => doc.id == document.id).firstOrNull;
+    final library = await _load();
+    final saved = library.documents
+        .where((doc) => doc.id == document.id)
+        .firstOrNull;
     if (saved == null) return;
     // The editor may have saved the new name already, but their place goes by the old one.
     saved.name = from;
-    final tree = GroupTree(groups, documents);
+    final tree = library.tree;
     final id = saved.groupId;
     if (tree[id] != null) {
       tree.keepNumbers(id!);
@@ -449,17 +442,15 @@ class FileService {
       ..name = name
       ..updatedAt = DateTime.now();
     if (tree[id] != null) tree.keepNumbers(id!);
-    await saveGroups(groups);
-    await saveDocuments(documents);
+    await _save(library);
   });
 
   /// Replaces the list of names of a group. Names corrected in their place are corrected on the
   /// documents of those people too, so that they stay matched.
   Future<void> saveNames(String groupId, List<String> names) =>
       _exclusive(() async {
-        final groups = await loadGroups();
-        final documents = await loadDocuments();
-        final tree = GroupTree(groups, documents);
+        final library = await _load();
+        final tree = library.tree;
         final group = tree[groupId];
         if (group == null) return;
         final before = List.of(group.names);
@@ -473,8 +464,7 @@ class FileService {
           }
         }
         _changeLists(tree, groupId, () => group.names = names);
-        await saveDocuments(documents);
-        await saveGroups(groups);
+        await _save(library);
       });
 
   /// Notes that someone on the list handed in nothing in this group, or that they did after all.
@@ -535,80 +525,6 @@ class FileService {
       ];
     }
     owner.names = List.of(owner.names)..[place - 1] = name;
-  }
-
-  /// Loads all saved documents from documents.json, running deterministic v1 -> v2 migration.
-  ///
-  /// An unreadable list is never reported as an empty library while its data can still be saved:
-  /// the damaged file is kept beside the original and the last backup is used instead.
-  /// Read failures (as opposed to damaged content) are thrown, so callers that load, change and
-  /// save the list cannot overwrite it with an empty one.
-  Future<List<ScanDocument>> loadDocuments() async {
-    final file = await _metaFile;
-    if (file.existsSync()) {
-      final parsed = _parseDocuments(file.readAsBytesSync());
-      if (parsed != null) {
-        if (parsed.skipped > 0) {
-          final isNew = _keepDamagedCopy(file, move: false);
-          if (isNew) {
-            _pendingRecoveryNotice =
-                '${parsed.skipped} dokumen tidak terbaca. Salinan datanya tetap disimpan.';
-          }
-        }
-        return parsed.documents;
-      }
-      _keepDamagedCopy(file, move: true);
-      _pendingRecoveryNotice =
-          'Daftar dokumen rusak. Salinan datanya tetap disimpan.';
-    }
-
-    final backup = await _metaBackupFile;
-    if (!backup.existsSync()) return [];
-    final restored = _parseDocuments(backup.readAsBytesSync());
-    if (restored == null) return [];
-    _pendingRecoveryNotice =
-        'Daftar dokumen dipulihkan dari cadangan terakhir. Perubahan paling baru mungkin belum masuk.';
-    backup.copySync(file.path);
-    return restored.documents;
-  }
-
-  /// Returns null when the content as a whole is unreadable. Entries that fail on their own
-  /// are counted in `skipped` so one bad document cannot hide the others.
-  ({List<ScanDocument> documents, int skipped})? _parseDocuments(
-    List<int> bytes,
-  ) {
-    final List<dynamic> entries;
-    try {
-      entries = jsonDecode(utf8.decode(bytes)) as List<dynamic>;
-    } catch (e) {
-      debugPrint('FileService: documents list unreadable: $e');
-      return null;
-    }
-    final documents = <ScanDocument>[];
-    int skipped = 0;
-    for (final entry in entries) {
-      try {
-        documents.add(ScanDocument.fromJson(entry as Map<String, dynamic>));
-      } catch (e) {
-        debugPrint('FileService: skipped unreadable document: $e');
-        skipped++;
-      }
-    }
-    return (documents: documents, skipped: skipped);
-  }
-
-  /// Keeps [file] as `documents.damaged-<mtime>.json` (or `groups.`...). Returns false if that copy already exists.
-  bool _keepDamagedCopy(File file, {required bool move}) {
-    final stamp = file.lastModifiedSync().millisecondsSinceEpoch;
-    final kind = p.basename(file.path).split('.').first;
-    final keepPath = p.join(p.dirname(file.path), '$kind.damaged-$stamp.json');
-    if (move) {
-      file.renameSync(keepPath);
-      return true;
-    }
-    if (File(keepPath).existsSync()) return false;
-    file.copySync(keepPath);
-    return true;
   }
 
   /// Creates an app-private folder for [documentId] after verifying path-traversal safety.
@@ -672,11 +588,10 @@ class FileService {
   /// Takes documents off the list and then deletes their files. Someone in a group stays there
   /// without a scan.
   Future<void> removeDocuments(Set<String> documentIds) => _exclusive(() async {
-    final documents = await loadDocuments();
-    final groups = await loadGroups();
-    final tree = GroupTree(groups, documents);
+    final library = await _load();
+    final tree = library.tree;
     final leaving = [
-      for (final document in documents)
+      for (final document in library.documents)
         if (documentIds.contains(document.id) && tree[document.groupId] != null)
           document,
     ];
@@ -692,9 +607,7 @@ class FileService {
         number: document.number,
       ));
     }
-    if (leaving.isNotEmpty) await saveGroups(groups);
-    documents.removeWhere((document) => documentIds.contains(document.id));
-    await saveDocuments(documents);
+    await _save(library, removed: documentIds);
     for (final id in documentIds) {
       await deleteDocument(id);
     }
@@ -721,17 +634,17 @@ class FileService {
       );
     }
 
-    final allDocs = await loadDocuments();
-    final targetIdx = allDocs.indexWhere((d) => d.id == targetDocumentId);
-    if (targetIdx < 0) {
+    final targetDoc = await _use((store) => store.document(targetDocumentId));
+    if (targetDoc == null) {
       throw StateError('Dokumen tujuan tidak ditemukan');
     }
-
-    final targetDoc = allDocs[targetIdx];
-    if (isLocked ||
-        allDocs.any((d) => d.id == removeSourceDocumentId && d.isLocked)) {
-      targetDoc.isLocked = true;
-    }
+    final sourceId = (removeSourceDocumentId?.trim() ?? '').isEmpty
+        ? null
+        : removeSourceDocumentId;
+    final source = sourceId == null
+        ? null
+        : await _use((store) => store.document(sourceId));
+    if (isLocked || (source?.isLocked ?? false)) targetDoc.isLocked = true;
     const uuid = Uuid();
 
     for (final srcPage in sourcePages) {
@@ -753,7 +666,7 @@ class FileService {
           orderIndex: targetDoc.pages.length,
           capturedAt: srcPage.capturedAt,
           recipe: updatedRecipe,
-          cachedOcr: srcPage.cachedOcr,
+          storedText: srcPage.storedText,
           issue: srcPage.issue,
         ),
       );
@@ -762,24 +675,20 @@ class FileService {
     targetDoc.syncMetadataFlags();
     targetDoc.updatedAt = DateTime.now();
 
-    if (removeSourceDocumentId != null &&
-        removeSourceDocumentId.trim().isNotEmpty) {
-      allDocs.removeWhere((d) => d.id == removeSourceDocumentId);
-    }
-
     // Move updated target group to the top of Recent
-    allDocs.removeWhere((d) => d.id == targetDocumentId);
-    allDocs.insert(0, targetDoc);
-    await saveDocuments(allDocs);
+    await _use(
+      (store) => store.write(
+        documents: [targetDoc],
+        onTop: {targetDoc.id},
+        removed: {?sourceId},
+      ),
+    );
     // Last, so that a list that could not be saved still finds these photos.
-    if (removeSourceDocumentId != null &&
-        removeSourceDocumentId.trim().isNotEmpty) {
-      await deleteDocument(removeSourceDocumentId);
-    }
+    if (sourceId != null) await deleteDocument(sourceId);
     return targetDoc;
   });
 
-  /// Extracts a single [page] into a standalone new document group persisted at the top of `documents.json`.
+  /// Extracts a single [page] into a standalone new document group saved at the top of the library.
   Future<ScanDocument> extractPageToNewDocument({
     required ScanPage page,
     required String newName,
@@ -807,7 +716,7 @@ class FileService {
       orderIndex: 0,
       capturedAt: page.capturedAt,
       recipe: page.recipe.copyWith(sourcePath: copiedPath),
-      cachedOcr: page.cachedOcr,
+      storedText: page.storedText,
       issue: page.issue,
     );
 
@@ -1095,4 +1004,35 @@ class FileService {
     }
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
   }
+}
+
+/// All groups and documents as they are saved, and what an action changes in them.
+class _Library {
+  final List<DocGroup> groups;
+
+  /// Without their pages; see [LibraryStore.places].
+  final List<ScanDocument> documents;
+
+  final Map<String, Object> _placesBefore;
+  final String _groupsBefore;
+
+  _Library(this.groups, this.documents)
+    : _placesBefore = {
+        for (final document in documents) document.id: _placeOf(document),
+      },
+      _groupsBefore = jsonEncode(groups);
+
+  /// The tree of what is in the lists now. It does not notice documents that move later.
+  GroupTree get tree => GroupTree(groups, documents);
+
+  static Object _placeOf(ScanDocument document) =>
+      (document.name, document.groupId, document.number, document.updatedAt);
+
+  List<ScanDocument> get changedPlaces => [
+    for (final document in documents)
+      if (_placesBefore[document.id] != _placeOf(document)) document,
+  ];
+
+  List<DocGroup>? get changedGroups =>
+      jsonEncode(groups) == _groupsBefore ? null : groups;
 }
