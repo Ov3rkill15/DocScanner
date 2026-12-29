@@ -22,7 +22,7 @@ dependencies:
   signature: ^5.4.1
 
   # OCR (on-device via Google Play Services)
-  google_mlkit_text_recognition: ^0.16.0
+  google_mlkit_text_recognition: ^1.0.3
 
   # Rust FFI & UI
   flutter_rust_bridge: ^2.13.0
