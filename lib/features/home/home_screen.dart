@@ -2811,11 +2811,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         final res = await FilePicker.pickFiles(
                           type: FileType.custom,
                           allowedExtensions: ['pdf'],
-                          allowMultiple: true,
                         );
-                        if (res == null) return;
                         int count = 0;
-                        for (final f in res.files) {
+                        for (final f in res) {
                           if (f.path != null) {
                             await _fileService.importExternalPdf(f.path!);
                             count++;
