@@ -74,3 +74,50 @@ fn p03_a_black_and_white_page_is_stored_without_color() {
         .collect();
     assert_eq!(colors, ["DeviceGray"]);
 }
+
+/// A photo fills its page, whatever its shape: no white border around it.
+#[test]
+fn a_page_has_the_shape_of_its_photo() {
+    for (w, h) in [(600, 800), (800, 600), (300, 1500), (1240, 1754)] {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("page.jpg").to_string_lossy().into_owned();
+        RgbImage::from_pixel(w, h, Rgb([90, 120, 160]))
+            .save(&photo)
+            .unwrap();
+        let recipe = PageEditRecipe {
+            source_path: photo,
+            crop_quad: None,
+            rotation_quarters: 0,
+            fine_angle_deg: 0.0,
+            filter: DocumentFilter::Original,
+            brightness: 0.0,
+            contrast: 1.0,
+            signatures: vec![],
+        };
+        let options = PdfExportOptions {
+            title: "Foto".into(),
+            target_size_mb: 2.0,
+            show_page_numbers: true,
+            watermark_text: Some("SALINAN".into()),
+            make_searchable: false,
+        };
+        let out = dir.path().join("out.pdf").to_string_lossy().into_owned();
+        build_pdf(vec![recipe], None, options, out.clone()).unwrap();
+        let document = Document::load(out).unwrap();
+        let page = *document.get_pages().get(&1).unwrap();
+        let media = document.get_dictionary(page).unwrap();
+        let side = |i: usize| {
+            media.get(b"MediaBox").unwrap().as_array().unwrap()[i]
+                .as_float()
+                .unwrap()
+        };
+        let (page_w, page_h) = (side(2), side(3));
+        assert!((page_w / page_h - w as f32 / h as f32).abs() < 0.01);
+        assert!(page_w.max(page_h) <= 842.0 && page_w.min(page_h) <= 595.5);
+        let content = String::from_utf8(document.get_page_content(page)).unwrap();
+        assert!(
+            content.contains(&format!("{page_w:.2} 0 0 {page_h:.2} 0 0 cm")),
+            "{content}"
+        );
+    }
+}

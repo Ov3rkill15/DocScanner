@@ -10,8 +10,21 @@ use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
-const A4_WIDTH_PT: f32 = 595.28;
-const A4_HEIGHT_PT: f32 = 841.89;
+const A4_SHORT_PT: f32 = 595.28;
+const A4_LONG_PT: f32 = 841.89;
+
+/// The size of the page for a picture: as large as fits on A4, upright or on its side, and in the
+/// shape of the picture. That leaves no white border around it.
+fn page_size(img_w: u32, img_h: u32) -> (f32, f32) {
+    let (w, h) = (img_w.max(1) as f32, img_h.max(1) as f32);
+    let (sheet_w, sheet_h) = if w > h {
+        (A4_LONG_PT, A4_SHORT_PT)
+    } else {
+        (A4_SHORT_PT, A4_LONG_PT)
+    };
+    let scale = (sheet_w / w).min(sheet_h / h);
+    (w * scale, h * scale)
+}
 
 fn save_lopdf_atomic(doc: &mut Document, output_path: &str) -> Result<u64, DocError> {
     let out_path = Path::new(output_path);
@@ -45,33 +58,25 @@ fn page_content(
     watermark: Option<&(String, usize)>,
     page_number: Option<(usize, usize)>,
 ) -> Stream {
-    let scale = (A4_WIDTH_PT / img_w as f32).min(A4_HEIGHT_PT / img_h as f32);
-    let draw_w = img_w as f32 * scale;
-    let draw_h = img_h as f32 * scale;
-    let draw_x = (A4_WIDTH_PT - draw_w) * 0.5;
-    let draw_y = (A4_HEIGHT_PT - draw_h) * 0.5;
+    let (page_w, page_h) = page_size(img_w, img_h);
 
     let mut ops = String::with_capacity(1024);
-    // White page background + BoxFit.contain scanned image
-    let _ = writeln!(
-        ops,
-        "q\n1 1 1 rg\n0 0 {:.2} {:.2} re f\n{:.2} 0 0 {:.2} {:.2} {:.2} cm\n/Im0 Do\nQ",
-        A4_WIDTH_PT, A4_HEIGHT_PT, draw_w, draw_h, draw_x, draw_y
-    );
+    let _ = writeln!(ops, "q\n{page_w:.2} 0 0 {page_h:.2} 0 0 cm\n/Im0 Do\nQ");
 
     // Invisible searchable OCR layer (3 Tr)
     if let Some(ocr) = ocr {
-        append_invisible_ocr_stream(&mut ops, ocr, draw_x, draw_y, draw_w, draw_h);
+        append_invisible_ocr_stream(&mut ops, ocr, 0.0, 0.0, page_w, page_h);
     }
 
     // Translucent diagonal watermark
     if let Some(&(ref wm, letters)) = watermark {
-        let font_sz = 42.0f32;
+        // Smaller on a narrow page, such as a receipt.
+        let font_sz = 42.0 * (page_w / A4_SHORT_PT).min(1.0);
         let approx_w = (letters as f32) * font_sz * 0.52;
         let cos_a = 0.81915f32;
         let sin_a = 0.57358f32;
-        let cx = A4_WIDTH_PT * 0.5 - (approx_w * 0.5 * cos_a);
-        let cy = A4_HEIGHT_PT * 0.5 - (approx_w * 0.5 * sin_a);
+        let cx = page_w * 0.5 - (approx_w * 0.5 * cos_a);
+        let cy = page_h * 0.5 - (approx_w * 0.5 * sin_a);
         let _ = writeln!(
             ops,
             "q\n/GS1 gs\n0.22 0.20 0.18 rg\nBT\n/F1 {:.1} Tf\n0 Tr\n100 Tz\n{:.4} {:.4} -{:.4} {:.4} {:.2} {:.2} Tm\n({}) Tj\nET\nQ",
@@ -85,8 +90,8 @@ fn page_content(
         let font_sz = 9.5f32;
         let text_w = (label.len() as f32) * font_sz * 0.52;
         let pill_w = text_w + 18.0;
-        let pill_x = (A4_WIDTH_PT - pill_w) * 0.5;
-        let txt_x = (A4_WIDTH_PT - text_w) * 0.5;
+        let pill_x = (page_w - pill_w) * 0.5;
+        let txt_x = (page_w - text_w) * 0.5;
         let _ = writeln!(
             ops,
             "q\n1 1 1 rg\n{:.2} 14.0 {:.2} 16.0 re f\n0.15 0.13 0.12 rg\nBT\n/F1 {:.1} Tf\n0 Tr\n100 Tz\n1 0 0 1 {:.2} 18.8 Tm\n({}) Tj\nET\nQ",
@@ -181,6 +186,7 @@ pub fn build_pdf_impl(
         let img_id = doc.add_object(img_stream);
 
         let content_id = doc.add_object(content(idx, img_w, img_h));
+        let (page_w, page_h) = page_size(img_w, img_h);
 
         let mut resources = dictionary! {
             "XObject" => dictionary! { "Im0" => img_id },
@@ -193,7 +199,7 @@ pub fn build_pdf_impl(
         let page_id = doc.add_object(dictionary! {
             "Type" => "Page",
             "Parent" => pages_id,
-            "MediaBox" => vec![0.into(), 0.into(), A4_WIDTH_PT.into(), A4_HEIGHT_PT.into()],
+            "MediaBox" => vec![0.into(), 0.into(), page_w.into(), page_h.into()],
             "Resources" => resources,
             "Contents" => content_id,
         });
