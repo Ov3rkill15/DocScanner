@@ -4,9 +4,7 @@ use crate::imaging::codec::{
     encode_jpeg_bytes, has_stored_view, load_view, store_view, write_jpeg_to_path, VIEW_SIDE,
 };
 use crate::imaging::geometry::downscale_to_max_dim;
-use crate::pipeline::executor::{
-    execute_geometry_stage, execute_recipe, FULL_PHOTOS_AT_ONCE,
-};
+use crate::pipeline::executor::{execute_geometry_stage, execute_recipe, FULL_PHOTOS_AT_ONCE};
 pub use crate::pipeline::recipe::{
     DocumentFilter, PageEditRecipe, Point2D, SignaturePlacement, ThumbnailJob,
 };
@@ -63,7 +61,7 @@ pub fn render_filter_thumbnails(
     all_filters
         .par_iter()
         .map(|&flt| {
-            let mut filtered = crate::imaging::filters::apply_document_filter(&geo_img, flt);
+            let mut filtered = crate::imaging::filters::apply_document_filter(geo_img.clone(), flt);
             crate::imaging::filters::apply_brightness_contrast(
                 &mut filtered,
                 recipe.brightness,
@@ -123,7 +121,8 @@ pub fn store_missing_views(paths: Vec<String>) -> Vec<String> {
         if has_stored_view(&path) {
             continue;
         }
-        let too_small = get_image_dimensions(path.clone()).map_or(true, |(w, h)| w.max(h) <= VIEW_SIDE);
+        let too_small =
+            get_image_dimensions(path.clone()).map_or(true, |(w, h)| w.max(h) <= VIEW_SIDE);
         if too_small {
             continue;
         }
@@ -155,44 +154,45 @@ pub fn compose_id_card_a4(
 
     let mut canvas: RgbImage = ImageBuffer::from_pixel(A4_W, A4_H, Rgb([255u8, 255u8, 255u8]));
 
-    let place_card = |canvas: &mut RgbImage, recipe: &PageEditRecipe, top_y: u32| -> Result<(), DocError> {
-        let rendered = execute_recipe(recipe, Some(1100))?;
-        let sw = rendered.width().max(1);
-        let sh = rendered.height().max(1);
+    let place_card =
+        |canvas: &mut RgbImage, recipe: &PageEditRecipe, top_y: u32| -> Result<(), DocError> {
+            let rendered = execute_recipe(recipe, Some(1100))?;
+            let sw = rendered.width().max(1);
+            let sh = rendered.height().max(1);
 
-        let scale_w = BOX_W as f64 / sw as f64;
-        let scale_h = BOX_H as f64 / sh as f64;
-        let scale = scale_w.min(scale_h);
+            let scale_w = BOX_W as f64 / sw as f64;
+            let scale_h = BOX_H as f64 / sh as f64;
+            let scale = scale_w.min(scale_h);
 
-        let dw = ((sw as f64 * scale).round() as u32).clamp(1, BOX_W);
-        let dh = ((sh as f64 * scale).round() as u32).clamp(1, BOX_H);
+            let dw = ((sw as f64 * scale).round() as u32).clamp(1, BOX_W);
+            let dh = ((sh as f64 * scale).round() as u32).clamp(1, BOX_H);
 
-        let fitted = if dw == sw && dh == sh {
-            rendered
-        } else {
-            imageops::resize(&rendered, dw, dh, imageops::FilterType::Triangle)
-        };
+            let fitted = if dw == sw && dh == sh {
+                rendered
+            } else {
+                imageops::resize(&rendered, dw, dh, imageops::FilterType::Triangle)
+            };
 
-        let left_x = (A4_W - dw) / 2;
-        let box_top = top_y + (BOX_H - dh) / 2;
+            let left_x = (A4_W - dw) / 2;
+            let box_top = top_y + (BOX_H - dh) / 2;
 
-        // Draw 2px hairline border Rgb([214, 207, 196]) around card frame
-        let border_color = Rgb([214u8, 207u8, 196u8]);
-        let b_left = left_x.saturating_sub(2);
-        let b_top = box_top.saturating_sub(2);
-        let b_right = (left_x + dw + 2).min(A4_W);
-        let b_bottom = (box_top + dh + 2).min(A4_H);
-        for y in b_top..b_bottom {
-            for x in b_left..b_right {
-                if x < left_x || x >= left_x + dw || y < box_top || y >= box_top + dh {
-                    canvas.put_pixel(x, y, border_color);
+            // Draw 2px hairline border Rgb([214, 207, 196]) around card frame
+            let border_color = Rgb([214u8, 207u8, 196u8]);
+            let b_left = left_x.saturating_sub(2);
+            let b_top = box_top.saturating_sub(2);
+            let b_right = (left_x + dw + 2).min(A4_W);
+            let b_bottom = (box_top + dh + 2).min(A4_H);
+            for y in b_top..b_bottom {
+                for x in b_left..b_right {
+                    if x < left_x || x >= left_x + dw || y < box_top || y >= box_top + dh {
+                        canvas.put_pixel(x, y, border_color);
+                    }
                 }
             }
-        }
 
-        imageops::replace(canvas, &fitted, left_x as i64, box_top as i64);
-        Ok(())
-    };
+            imageops::replace(canvas, &fitted, left_x as i64, box_top as i64);
+            Ok(())
+        };
 
     place_card(&mut canvas, &front_recipe, FRONT_TOP)?;
     if let Some(ref back) = back_recipe {

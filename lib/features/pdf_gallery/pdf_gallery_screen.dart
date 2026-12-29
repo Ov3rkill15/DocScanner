@@ -8,11 +8,13 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../config/app_theme.dart';
+import '../../services/exported_files.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../services/pdf_service.dart';
 import '../../services/settings_service.dart';
 import '../../widgets/gallery_selection_callback.dart';
+import '../../widgets/rename_file_dialog.dart';
 import 'pdf_page_editor_screen.dart';
 
 /// Displays exported and imported PDFs from app-private storage, with native PdfRenderer thumbnails,
@@ -33,6 +35,7 @@ class PdfGalleryScreen extends StatefulWidget {
 
 class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
   final FileService _fileService = FileService();
+  late final _exports = ExportedFiles(_fileService);
   final NativeScannerChannel _nativeChannel = NativeScannerChannel();
   List<File> _pdfFiles = [];
   bool _isLoading = true;
@@ -47,8 +50,9 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
   static final Map<String, Future<Uint8List?>> _thumbnailJobs = {};
 
   Future<Uint8List?> _generatePdfThumbnail(File file) =>
-      _thumbnailJobs[file.path] ??= _drawPdfThumbnail(file)
-          .whenComplete(() => _thumbnailJobs.remove(file.path));
+      _thumbnailJobs[file.path] ??= _drawPdfThumbnail(
+        file,
+      ).whenComplete(() => _thumbnailJobs.remove(file.path));
 
   Future<Uint8List?> _drawPdfThumbnail(File file) async {
     if (_thumbnailCache.containsKey(file.path)) {
@@ -116,10 +120,21 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-          title: const Text('Kompres Selesai'),
-          content: Text(
-            '"$name"\n${_fileService.formatBytes(result.before)} -> ${_fileService.formatBytes(result.after)}',
+          title: Text(
+            result.result == RecompressResult.replaced
+                ? 'Kompres Selesai'
+                : 'PDF Tidak Diubah',
           ),
+          content: Text(switch (result.result) {
+            RecompressResult.replaced =>
+              '"$name"\n${_fileService.formatBytes(result.before)} -> ${_fileService.formatBytes(result.after)}',
+            RecompressResult.notSmaller =>
+              '"$name" tidak bisa dibuat lebih kecil lagi. '
+                  'File aslinya tetap dipakai.',
+            RecompressResult.unreadable =>
+              'Ada halaman "$name" yang tidak bisa dibaca. '
+                  'File aslinya tetap dipakai supaya tidak ada halaman yang hilang.',
+          }),
           actions: [
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx),
@@ -189,7 +204,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
     );
 
     if (confirmed == true) {
-      await _fileService.deleteFile(file.path);
+      await _exports.delete(file.path);
       _thumbnailCache.remove(file.path);
       _loadPdfs();
       if (mounted) {
@@ -277,7 +292,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
     if (confirmed == true) {
       setState(() => _isLoading = true);
       for (final path in _selectedPaths) {
-        await _fileService.deleteFile(path);
+        await _exports.delete(path);
         _thumbnailCache.remove(path);
       }
       _cancelSelection();
@@ -298,48 +313,26 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
     });
   }
 
-  Future<void> _renamePdf(File file, String currentName) async {
-    final controller = TextEditingController(text: currentName);
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-        title: const Text('Ganti Nama PDF'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Nama baru'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
+  Future<void> _renamePdf(File file) async {
+    final newPath = await askNewFilePath(
+      context,
+      file,
+      title: 'Ganti Nama PDF',
     );
-
-    if (newName != null && newName.isNotEmpty && newName != currentName) {
-      final dir = p.dirname(file.path);
-      final safeName = FileService.sanitizeFileName(newName);
-      final newPath = p.join(dir, '$safeName.pdf');
-      try {
-        await file.rename(newPath);
-        _thumbnailCache.remove(file.path);
-        _loadPdfs();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Gagal mengganti nama: $e'),
-              backgroundColor: AppColors.error,
-            ),
-          );
-        }
+    if (newPath == null) return;
+    try {
+      await _exports.rename(file, newPath);
+      _thumbnailCache.remove(file.path);
+      _thumbnailCache.remove(newPath);
+      _loadPdfs();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal mengganti nama: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
       }
     }
   }
@@ -417,7 +410,11 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                 const SizedBox(height: 12),
                 Divider(color: pal.border, height: 1),
                 ListTile(
-                  leading: Icon(LucideIcons.externalLink, size: 20, color: pal.ink),
+                  leading: Icon(
+                    LucideIcons.externalLink,
+                    size: 20,
+                    color: pal.ink,
+                  ),
                   title: Text('Buka PDF', style: TextStyle(color: pal.ink)),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -445,15 +442,30 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                   },
                 ),
                 ListTile(
-                  leading: Icon(LucideIcons.minimize2, size: 20, color: pal.ink),
-                  title: Text('Kompres Ukuran', style: TextStyle(color: pal.ink)),
+                  leading: Icon(
+                    LucideIcons.minimize2,
+                    size: 20,
+                    color: pal.ink,
+                  ),
+                  title: Text(
+                    'Kompres Ukuran',
+                    style: TextStyle(color: pal.ink),
+                  ),
+                  subtitle: Text(
+                    'Halaman jadi gambar, jadi teksnya tidak bisa dicari lagi',
+                    style: TextStyle(color: pal.body, fontSize: 12),
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     _compressPdf(file, info['name'] as String);
                   },
                 ),
                 ListTile(
-                  leading: Icon(LucideIcons.download, size: 20, color: pal.accent),
+                  leading: Icon(
+                    LucideIcons.download,
+                    size: 20,
+                    color: pal.accent,
+                  ),
                   title: Text(
                     'Simpan ke Download/DocScanner/PDF',
                     style: TextStyle(color: pal.ink),
@@ -468,15 +480,11 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                   title: Text('Ganti Nama', style: TextStyle(color: pal.ink)),
                   onTap: () {
                     Navigator.pop(ctx);
-                    _renamePdf(file, info['name'] as String);
+                    _renamePdf(file);
                   },
                 ),
                 ListTile(
-                  leading: Icon(
-                    LucideIcons.share2,
-                    size: 20,
-                    color: pal.sage,
-                  ),
+                  leading: Icon(LucideIcons.share2, size: 20, color: pal.sage),
                   title: Text('Bagikan', style: TextStyle(color: pal.ink)),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -566,11 +574,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                 color: pal.tray,
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                LucideIcons.fileText,
-                size: 32,
-                color: pal.ink,
-              ),
+              child: Icon(LucideIcons.fileText, size: 32, color: pal.ink),
             ),
             const SizedBox(height: 16),
             Text(
@@ -595,8 +599,9 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
       width: 26,
       height: 26,
       decoration: BoxDecoration(
-        color:
-            isSelected ? AppColors.accent2 : Colors.black.withValues(alpha: 0.3),
+        color: isSelected
+            ? AppColors.accent2
+            : Colors.black.withValues(alpha: 0.3),
         shape: BoxShape.circle,
         border: Border.all(
           color: isSelected ? AppColors.accent2 : Colors.white,
@@ -665,11 +670,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                   top: 6,
                   right: 6,
                   child: IconButton(
-                    icon: Icon(
-                      LucideIcons.ellipsis,
-                      size: 18,
-                      color: pal.ink,
-                    ),
+                    icon: Icon(LucideIcons.ellipsis, size: 18, color: pal.ink),
                     style: IconButton.styleFrom(
                       backgroundColor: pal.surface.withValues(alpha: 0.92),
                       minimumSize: const Size(36, 36),
@@ -702,10 +703,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                         const SizedBox(height: 2),
                         Text(
                           '$dateStr · ${info['sizeFormatted']}',
-                          style: TextStyle(
-                            color: pal.body,
-                            fontSize: 11,
-                          ),
+                          style: TextStyle(color: pal.body, fontSize: 11),
                         ),
                       ],
                     ),
@@ -807,10 +805,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                       const SizedBox(height: 4),
                       Text(
                         '$dateStr · ${info['sizeFormatted']}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: pal.body,
-                        ),
+                        style: TextStyle(fontSize: 12, color: pal.body),
                       ),
                     ],
                   ),

@@ -60,8 +60,9 @@ class PageDirection {
     final turned = ScanSession.cropOf(path);
     _turned.add(path);
     try {
-      final thumbnail =
-          await _render(PageEditRecipeExt.defaultsForSource(path));
+      final thumbnail = await _render(
+        PageEditRecipeExt.defaultsForSource(path),
+      );
       // Turned again or dropped while the picture was made.
       if (ScanSession.cropOf(path) != turned) return;
       ScanSession.setThumbnail(path, thumbnail);

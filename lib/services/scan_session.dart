@@ -13,7 +13,12 @@ import '../src/rust/pipeline/recipe.dart';
 typedef ScanCrop = ({Point2DArray4? corners, int quarterTurns});
 
 /// Who a scanned page belongs to when several people are scanned in a row.
-typedef ScanOwner = ({String groupId, String name, String documentId});
+typedef ScanOwner = ({
+  String groupId,
+  String name,
+  int? number,
+  String documentId,
+});
 
 /// Photos from the in-app camera that are not saved in the library yet.
 ///
@@ -120,8 +125,34 @@ class ScanSession {
     await _writing;
   }
 
+  static Future<void>? _searching;
+
   /// Pages left by an earlier run of the app, oldest first. Call before the camera is used.
   static Future<List<String>> unsaved() async {
+    final search = _findUnsaved();
+    _searching = search.then((_) {}, onError: (_) {});
+    try {
+      return await search;
+    } finally {
+      _searching = null;
+    }
+  }
+
+  /// The pages in [paths] that [unsaved] did not find yet, because Google's scanner delivered them
+  /// later. Unlike [unsaved] this leaves the pages of a scan in progress alone.
+  static Future<List<String>> addRecovered(List<String> paths) async {
+    await _searching;
+    final added = [
+      for (final path in paths)
+        if (!_crops.containsKey(path) && File(path).existsSync()) path,
+    ];
+    for (final path in added) {
+      remember(path);
+    }
+    return added;
+  }
+
+  static Future<List<String>> _findUnsaved() async {
     final dir = await folder();
     final (outlines, owners, issues) = await _readOutlines(dir);
     final photos = <String>[];
@@ -130,7 +161,8 @@ class ScanSession {
     };
     for (final name in names.toList()..sort()) {
       final path = p.join(dir.path, name);
-      final isPhoto = name.startsWith(_photoPrefix) &&
+      final isPhoto =
+          name.startsWith(_photoPrefix) &&
           name.endsWith('.jpg') &&
           !name.endsWith(_viewSuffix);
       if (isPhoto) {
@@ -186,7 +218,12 @@ class ScanSession {
               'turns': crop.quarterTurns,
               if (_issues.containsKey(path)) 'issue': _issues[path],
               if (_owners[path] case final owner?)
-                'owner': [owner.groupId, owner.name, owner.documentId],
+                'owner': [
+                  owner.groupId,
+                  owner.name,
+                  owner.documentId,
+                  owner.number,
+                ],
               'corners': [
                 for (final c in crop.corners ?? const <Point2D>[]) [c.x, c.y],
               ],
@@ -204,8 +241,9 @@ class ScanSession {
   }
 
   static Future<
-          (Map<String, ScanCrop>, Map<String, ScanOwner>, Map<String, String>)>
-      _readOutlines(Directory dir) async {
+    (Map<String, ScanCrop>, Map<String, ScanOwner>, Map<String, String>)
+  >
+  _readOutlines(Directory dir) async {
     try {
       final text = await File(p.join(dir.path, 'outlines.json')).readAsString();
       final entries = (jsonDecode(text) as Map<String, dynamic>).entries;
@@ -214,12 +252,9 @@ class ScanSession {
           name: (
             corners: switch (crop['corners'] as List) {
               final List c when c.length == 4 => Point2DArray4([
-                  for (final [x, y] in c.cast<List>())
-                    Point2D(
-                      x: (x as num).toDouble(),
-                      y: (y as num).toDouble(),
-                    ),
-                ]),
+                for (final [x, y] in c.cast<List>())
+                  Point2D(x: (x as num).toDouble(), y: (y as num).toDouble()),
+              ]),
               _ => null,
             },
             quarterTurns: crop['turns'] as int,
@@ -227,13 +262,18 @@ class ScanSession {
       };
       final owners = <String, ScanOwner>{
         for (final MapEntry(key: path, value: crop) in entries)
-          if (crop['owner']
-              case [
-                final String groupId,
-                final String name,
-                final String documentId,
-              ])
-            path: (groupId: groupId, name: name, documentId: documentId),
+          if (crop['owner'] case [
+            final String groupId,
+            final String name,
+            final String documentId,
+            ...final rest,
+          ])
+            path: (
+              groupId: groupId,
+              name: name,
+              number: rest.firstOrNull as int?,
+              documentId: documentId,
+            ),
       };
       final issues = <String, String>{
         for (final MapEntry(key: path, value: crop) in entries)

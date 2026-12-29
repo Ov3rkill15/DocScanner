@@ -5,7 +5,9 @@ use crate::error::DocError;
 use crate::frb_generated::StreamSink;
 
 fn unsupported<T>() -> Result<T, DocError> {
-    Err(DocError::CameraFailed("Kamera hanya tersedia di Android".to_string()))
+    Err(DocError::CameraFailed(
+        "Kamera hanya tersedia di Android".to_string(),
+    ))
 }
 
 pub fn info() -> Result<CameraInfo, DocError> {

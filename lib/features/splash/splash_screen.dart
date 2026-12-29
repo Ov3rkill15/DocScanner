@@ -39,23 +39,28 @@ class _SplashScreenState extends State<SplashScreen>
         curve: const Interval(0.0, 0.45, curve: Curves.easeOutQuart),
       ),
     );
-    _scanProgress = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(begin: 0.18, end: 0.82)
-            .chain(CurveTween(curve: Curves.easeInOutCubic)),
-        weight: 60,
-      ),
-      TweenSequenceItem(
-        tween: Tween(begin: 0.82, end: BrandMark.restScanProgress)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 40,
-      ),
-    ]).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.15, 0.85),
-      ),
-    );
+    _scanProgress =
+        TweenSequence<double>([
+          TweenSequenceItem(
+            tween: Tween(
+              begin: 0.18,
+              end: 0.82,
+            ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+            weight: 60,
+          ),
+          TweenSequenceItem(
+            tween: Tween(
+              begin: 0.82,
+              end: BrandMark.restScanProgress,
+            ).chain(CurveTween(curve: Curves.easeOutCubic)),
+            weight: 40,
+          ),
+        ]).animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0.15, 0.85),
+          ),
+        );
     _wordmarkOpacity = CurvedAnimation(
       parent: _controller,
       curve: const Interval(0.40, 0.90, curve: Curves.easeOut),

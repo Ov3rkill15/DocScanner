@@ -1,55 +1,46 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 
 import '../../config/app_routes.dart';
 import '../../config/app_theme.dart';
 import '../../models/doc_group.dart';
-import '../../models/recipe_extensions.dart';
 import '../../models/scan_document.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../services/pdf_service.dart';
 import '../../services/rust_imaging_service.dart';
 import '../../services/scan_session.dart';
-import '../../widgets/app_logo.dart';
+import '../../widgets/dialogs.dart';
 import '../../widgets/doc_card.dart';
+import '../../widgets/notice.dart';
 import '../../widgets/scan_progress.dart';
 import '../../widgets/unlock_document.dart';
 import '../camera/scan_pages.dart';
 import '../export/export_sheet.dart';
 import '../groups/group_dialogs.dart';
 import '../groups/group_screen.dart';
-import '../groups/group_tile.dart';
-import '../image_gallery/image_gallery_screen.dart';
 import '../inspector/inspector_screen.dart';
 import '../pdf_gallery/merge_pdf_sheet.dart';
-import '../pdf_gallery/pdf_gallery_screen.dart';
-import '../signature/signature_actions_sheet.dart';
-import '../signature/signature_library_screen.dart';
-import '../signature/signature_screen.dart';
-
-enum DocumentSortBy { date, name, size }
-
-extension DocumentSortByExt on DocumentSortBy {
-  String get label {
-    switch (this) {
-      case DocumentSortBy.date:
-        return 'Tanggal';
-      case DocumentSortBy.name:
-        return 'Nama';
-      case DocumentSortBy.size:
-        return 'Ukuran';
-    }
-  }
-}
+import 'document_actions_sheet.dart';
+import 'document_cards.dart';
+import 'draggable_document.dart';
+import 'empty_library.dart';
+import 'files_tab.dart';
+import 'group_section.dart';
+import 'home_dock.dart';
+import 'home_header.dart';
+import 'home_sheets.dart';
+import 'library_filter.dart';
+import 'library_filter_bars.dart';
+import 'library_operations.dart';
+import 'library_search.dart';
+import 'quick_tools.dart';
+import 'signature_tool.dart';
+import 'tag_sheet.dart';
 
 /// Screen 01: Beranda & Pustaka + Alat & File.
 /// Features 100% consistent Light/Dark contrast, Drag-and-Drop page grouping between document cards,
@@ -77,8 +68,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final FileService _fileService;
   late final NativeScannerChannel _scannerChannel;
-  late final PdfService _pdfService;
-  late final RustImagingService _imagingService;
+  late final LibraryOperations _library;
   final ImagePicker _imagePicker = ImagePicker();
 
   final TextEditingController _searchController = TextEditingController();
@@ -98,31 +88,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// holds the scan in progress.
   bool _checkedUnsavedScan = false;
 
-  String _selectedCategory = DocumentCategories.all;
-  String? _selectedTag;
-  DocumentSortBy _sortBy = DocumentSortBy.date;
-  String _searchQuery = '';
+  final LibraryFilter _filter = LibraryFilter();
 
   // Multi-select state for Beranda library
   bool _isSelectMode = false;
   final Set<String> _selectedDocIds = {};
 
-  // Multi-select state forwarded from embedded PdfGallery / ImageGallery
-  bool _subGallerySelectMode = false;
-  int _subGallerySelectedCount = 0;
-  VoidCallback? _subGallerySelectAll;
-  VoidCallback? _subGalleryDelete;
-  VoidCallback? _subGalleryShare;
-  VoidCallback? _subGalleryClear;
-  VoidCallback? _subGalleryCombinePdf;
+  /// What is picked in the gallery inside Alat & File; null while nothing is.
+  GallerySelection? _gallerySelection;
 
   @override
   void initState() {
     super.initState();
     _fileService = widget.fileService ?? FileService();
     _scannerChannel = widget.scannerChannel ?? NativeScannerChannel();
-    _pdfService = widget.pdfService ?? PdfService();
-    _imagingService = widget.imagingService ?? RustImagingService();
+    _library = LibraryOperations(
+      files: _fileService,
+      channel: _scannerChannel,
+      pdfs: widget.pdfService ?? PdfService(),
+      imaging: widget.imagingService ?? RustImagingService(),
+    );
 
     WidgetsBinding.instance.addObserver(this);
     _loadDocuments();
@@ -157,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      _showLibraryNotice('Daftar dokumen gagal dibaca: $e');
+      _showLibraryNotice('Daftar dokumen gagal dibaca.', error: e);
       return;
     }
     if (!mounted) return;
@@ -176,15 +161,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
-  void _showLibraryNotice(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.crimson,
-        duration: const Duration(seconds: 8),
-        content: Text(message, style: const TextStyle(color: Colors.white)),
-      ),
-    );
-  }
+  void _showLibraryNotice(String message, {Object? error}) => showFailure(
+    context,
+    message,
+    error: error,
+    duration: const Duration(seconds: 8),
+  );
+
+  void _stopSelecting() => setState(() {
+    _isSelectMode = false;
+    _selectedDocIds.clear();
+  });
+
+  /// Opens the list of PDFs and reads it again.
+  void _showPdfFiles() => setState(() {
+    _activeDockTab = 1;
+    _activeFilesSubTab = 0;
+    _galleryRefreshNonce++;
+  });
 
   Future<void> _checkIncomingIntentsAndQuickScan() async {
     final firstCheck = !_checkedUnsavedScan;
@@ -196,114 +190,107 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return;
       }
 
-      final sharedImages = await _scannerChannel.getSharedImages();
-      if (sharedImages.isNotEmpty && mounted) {
-        await _openEditorWithImages(sharedImages, fromScan: false);
-        return;
-      }
+      if (await _openSharedFiles()) return;
 
-      final sharedPdfs = await _scannerChannel.getSharedPdfs();
-      if (sharedPdfs.isNotEmpty && mounted) {
-        for (final path in sharedPdfs) {
-          await _fileService.importExternalPdf(path);
-        }
-        if (!mounted) return;
-        setState(() {
-          _activeDockTab = 1;
-          _activeFilesSubTab = 0;
-          _galleryRefreshNonce++;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.sage,
-            content: Text(
-              '${sharedPdfs.length} PDF berhasil diimpor ke Alat & File',
-              style: const TextStyle(color: Colors.white),
-            ),
-          ),
+      // Asked at every check: this waits until the pages are copied, and Google's scanner may
+      // deliver them only after the first one.
+      final recovered = await _scannerChannel.getRecoveredScan();
+      if ((firstCheck || recovered.isNotEmpty) && mounted) {
+        final paths = await resumeUnsavedScan(
+          context,
+          _scannerChannel,
+          _fileService,
+          recovered: firstCheck ? null : recovered,
         );
-        return;
-      }
-
-      if (firstCheck && mounted) {
-        final paths =
-            await resumeUnsavedScan(context, _scannerChannel, _fileService);
         await _loadDocuments();
         await _editScannedPages(paths);
       }
-    } catch (_) {}
+    } catch (e) {
+      // Pages that are not saved yet are offered again at the next start.
+      debugPrint('HomeScreen._checkIncomingIntentsAndQuickScan: $e');
+    }
   }
 
-  Future<void> _startNewScan({
-    String initialCategory = DocumentCategories.document,
-    InspectorTab? autoOpenInspectorTab,
-  }) async {
+  /// Takes in what another app shared with this one. Returns whether there was anything.
+  Future<bool> _openSharedFiles() async {
+    try {
+      final images = await _scannerChannel.getSharedImages();
+      if (images.isNotEmpty && mounted) {
+        await _openEditorWithImages(images);
+        return true;
+      }
+      final pdfs = await _scannerChannel.getSharedPdfs();
+      if (pdfs.isEmpty || !mounted) return false;
+      final count = await _importPdfs(pdfs);
+      if (count == pdfs.length && mounted) {
+        showDone(context, '$count PDF berhasil diimpor ke Alat & File');
+      }
+    } catch (e) {
+      if (mounted) {
+        showFailure(context, 'File dari aplikasi lain gagal dibuka.', error: e);
+      }
+    }
+    return true;
+  }
+
+  /// Copies PDFs into the app and shows them. Says so when some of them could not be read.
+  Future<int> _importPdfs(List<String> paths) async {
+    final count = await _library.importPdfs(paths);
+    if (!mounted) return count;
+    if (count > 0) _showPdfFiles();
+    if (count < paths.length) {
+      showFailure(
+        context,
+        '${paths.length - count} dari ${paths.length} PDF gagal diimpor.',
+      );
+    }
+    return count;
+  }
+
+  Future<void> _startNewScan({InspectorTab? autoOpenInspectorTab}) async {
     try {
       final scannedPaths = await scanPages(context, _scannerChannel);
       await _editScannedPages(
         scannedPaths,
-        initialCategory: initialCategory,
         autoOpenInspectorTab: autoOpenInspectorTab,
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.crimson,
-          content: Text(
-            'Pemindai tidak dapat dibuka: $e',
-            style: const TextStyle(color: Colors.white),
-          ),
-        ),
-      );
+      showFailure(context, 'Pemindai tidak dapat dibuka.', error: e);
     }
   }
 
   Future<void> _editScannedPages(
     List<String> paths, {
-    String initialCategory = DocumentCategories.document,
     InspectorTab? autoOpenInspectorTab,
   }) async {
     if (paths.isEmpty || !mounted) return;
     await _openEditorWithImages(
       paths,
       fromScan: true,
-      initialCategory: initialCategory,
       autoOpenInspectorTab: autoOpenInspectorTab,
     );
     // The editor is closed, so the pages are either saved or thrown away.
     await ScanSession.release(paths);
   }
 
-  Future<void> _importFromGallery({
-    InspectorTab? autoOpenInspectorTab,
-  }) async {
+  Future<void> _importFromGallery({InspectorTab? autoOpenInspectorTab}) async {
     try {
       final picked = await _imagePicker.pickMultiImage();
       if (picked.isEmpty || !mounted) return;
       await _openEditorWithImages(
         picked.map((x) => x.path).toList(),
-        fromScan: false,
         autoOpenInspectorTab: autoOpenInspectorTab,
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.crimson,
-          content: Text(
-            'Gagal memilih foto: $e',
-            style: const TextStyle(color: Colors.white),
-          ),
-        ),
-      );
+      showFailure(context, 'Gagal memilih foto.', error: e);
     }
   }
 
   Future<void> _openEditorWithImages(
     List<String> paths, {
     bool fromScan = false,
-    String initialCategory = DocumentCategories.document,
     InspectorTab? autoOpenInspectorTab,
   }) async {
     await Navigator.push<dynamic>(
@@ -314,21 +301,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           arguments: <String, dynamic>{
             'imagePaths': paths,
             'fromScan': fromScan,
-            'category': initialCategory,
+            'category': DocumentCategories.document,
             'autoOpenInspectorTab': autoOpenInspectorTab,
           },
         ),
       ),
     );
-    if (autoOpenInspectorTab != null && mounted && _allDocuments.isNotEmpty) {
-      await _loadDocuments();
-    } else {
-      await _loadDocuments();
-    }
+    await _loadDocuments();
   }
 
   Future<bool> _unlockIfLocked(ScanDocument doc) =>
       unlockDocument(context, _scannerChannel, doc);
+
+  Future<bool> _unlockAll(Iterable<ScanDocument> docs) =>
+      unlockDocuments(context, _scannerChannel, docs);
+
+  List<ScanDocument> _documentsOf(Set<String> ids) => [
+    for (final doc in _allDocuments)
+      if (ids.contains(doc.id)) doc,
+  ];
 
   Future<void> _openGroup(String id) async {
     await Navigator.push<dynamic>(
@@ -345,26 +336,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _createGroup() async {
-    final name = await askName(
-      context,
-      title: 'Grup baru',
-      hint: 'Misalnya Asdos',
-      action: 'Buat',
-    );
+    final name = await askName(context, title: 'Grup baru', action: 'Buat');
     if (name == null) return;
     final group = await _fileService.createGroup(name);
     if (mounted) await _openGroup(group.id);
   }
 
   Future<void> _moveToGroup(Set<String> documentIds) async {
+    if (!await _unlockAll(_documentsOf(documentIds)) || !mounted) return;
     final target = await pickGroup(context, _fileService, _groups);
     if (target == null) return;
     await _fileService.moveToGroup(documentIds, target.id);
     if (!mounted) return;
-    setState(() {
-      _isSelectMode = false;
-      _selectedDocIds.clear();
-    });
+    _stopSelecting();
     await _loadDocuments();
   }
 
@@ -373,14 +357,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final saved = await Navigator.push<dynamic>(
       context,
       AppRoutes.generateRoute(
-        RouteSettings(
-          name: AppRoutes.editor,
-          arguments: doc,
-        ),
+        RouteSettings(name: AppRoutes.editor, arguments: doc),
       ),
     );
     // A person's name is also on the list of their class.
-    if (saved is ScanDocument && saved.name != doc.name) {
+    if (saved is ScanDocument && saved.id == doc.id && saved.name != doc.name) {
       await _fileService.renamePerson(saved, from: doc.name, to: saved.name);
     }
     await _loadDocuments();
@@ -404,637 +385,147 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (result == null) return;
-
-    doc.pages[0] = page.copyWith(
-      recipe: page.recipe.copyWith(signatures: result.updatedSignatures),
-      cachedOcr: result.updatedOcr,
-    );
-    doc.syncMetadataFlags();
-    doc.updatedAt = DateTime.now();
-    try {
-      await _imagingService.refreshDocumentThumbnails(doc);
-    } catch (_) {}
-    await _fileService.saveDocuments(_allDocuments);
+    await _library.saveInspection(doc, page, result);
     await _loadDocuments();
   }
 
-  /// Merges [sourceDoc] pages into [targetDoc] (triggered via Drag-and-Drop or Menu).
-  Future<void> _confirmAndMergeDocumentIntoTarget({
-    required ScanDocument sourceDoc,
-    required ScanDocument targetDoc,
-  }) async {
-    if (sourceDoc.id == targetDoc.id) return;
-    final pal = AppPalette.of(context);
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: pal.sheet,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-        title: Text(
-          'Gabungkan ke "${targetDoc.name}"?',
-          style: AppTheme.jakarta(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: pal.ink,
-          ),
-        ),
-        content: Text(
-          '${sourceDoc.pageCount} halaman dari "${sourceDoc.name}" akan ditambahkan sebagai halaman baru di "${targetDoc.name}".',
-          style: AppTheme.jakarta(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w500,
-            color: pal.body,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: pal.sage),
-            child: const Text('Gabungkan'),
-          ),
-        ],
-      ),
+  /// Merges the pages of [source] into [target], on whose card it was dropped.
+  Future<void> _confirmAndMerge(
+    ScanDocument source,
+    ScanDocument target,
+  ) async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Gabungkan ke "${target.name}"?',
+      message:
+          '${source.pageCount} halaman dari "${source.name}" akan ditambahkan sebagai halaman baru di "${target.name}".',
+      messageSize: 13.5,
+      action: 'Gabungkan',
+      color: AppPalette.of(context).sage,
     );
-
-    if (confirmed != true || !mounted) return;
-    await _executeDocumentGroupAppend(
-      sources: [sourceDoc],
-      targetDoc: targetDoc,
-    );
+    if (!confirmed || !mounted) return;
+    if (!await _unlockAll([source, target]) || !mounted) return;
+    await _mergeInto(target, [source]);
   }
 
-  Future<void> _executeDocumentGroupAppend({
-    required List<ScanDocument> sources,
-    required ScanDocument targetDoc,
-  }) async {
+  Future<void> _mergeInto(
+    ScanDocument target,
+    List<ScanDocument> sources,
+  ) async {
     try {
-      ScanDocument latestTarget = targetDoc;
-      for (final src in sources) {
-        if (src.id == targetDoc.id) continue;
-        latestTarget = await _fileService.appendPagesToDocument(
-          targetDocumentId: targetDoc.id,
-          sourcePages: src.pages,
-          removeSourceDocumentId: src.id,
-        );
-      }
-
-      try {
-        await _imagingService.refreshDocumentThumbnails(latestTarget);
-        final refreshed = await _fileService.loadDocuments();
-        final idx = refreshed.indexWhere((d) => d.id == latestTarget.id);
-        if (idx >= 0) {
-          refreshed[idx] = latestTarget;
-          await _fileService.saveDocuments(refreshed);
-        }
-      } catch (_) {}
-
+      final merged = await _library.mergeInto(target, sources);
       await _loadDocuments();
       if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.sage,
-          persist: false,
-          action: SnackBarAction(
-            label: 'Buka',
-            textColor: Colors.white,
-            onPressed: () => _openDocumentInEditor(latestTarget),
-          ),
-          content: Text(
-            'Halaman digabungkan ke "${latestTarget.name}" (${latestTarget.pageCount} halaman)',
-            style: const TextStyle(color: Colors.white),
-          ),
-        ),
+      showDone(
+        context,
+        'Halaman digabungkan ke "${merged.name}" (${merged.pageCount} halaman)'
+        '${merged.isLocked && !target.isLocked ? '. Dokumen itu sekarang terkunci' : ''}',
+        action: (label: 'Buka', onPressed: () => _openDocumentInEditor(merged)),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.crimson,
-          content: Text(
-            'Gagal menggabungkan dokumen: $e',
-            style: const TextStyle(color: Colors.white),
-          ),
-        ),
-      );
+      showFailure(context, 'Gagal menggabungkan dokumen.', error: e);
     }
   }
 
-  Future<void> _showMoveToAnotherGroupPicker(
-    List<ScanDocument> sourceDocs,
-  ) async {
-    final sourceIds = sourceDocs.map((d) => d.id).toSet();
-    final candidates =
-        _allDocuments.where((d) => !sourceIds.contains(d.id)).toList();
-    final pal = AppPalette.of(context);
-
+  Future<void> _pickTargetAndMerge(List<ScanDocument> sources) async {
+    final sourceIds = sources.map((d) => d.id).toSet();
+    final candidates = _allDocuments
+        .where((d) => !sourceIds.contains(d.id))
+        .toList();
     if (candidates.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Belum ada dokumen lain sebagai tujuan.'),
-        ),
+        const SnackBar(content: Text('Belum ada dokumen lain sebagai tujuan.')),
       );
       return;
     }
 
-    final pickedTarget = await showModalBottomSheet<ScanDocument>(
-      context: context,
-      backgroundColor: pal.sheet,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetRadius),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: pal.handle,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Pilih dokumen tujuan',
-                style: AppTheme.jakarta(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: pal.ink,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Halamannya masuk paling akhir di dokumen itu.',
-                style: AppTheme.jakarta(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: pal.body,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: candidates.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (_, idx) {
-                    final target = candidates[idx];
-                    final thumb = target.displayThumbnail;
-                    return Material(
-                      color: pal.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () => Navigator.pop(ctx, target),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: pal.border),
-                          ),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: SizedBox(
-                                  width: 40,
-                                  height: 48,
-                                  child: thumb != null
-                                      ? Image.file(
-                                          File(thumb),
-                                          fit: BoxFit.cover,
-                                          cacheWidth: 120,
-                                        )
-                                      : Container(
-                                          color: pal.tray,
-                                          child: Icon(
-                                            LucideIcons.fileText,
-                                            size: 18,
-                                            color: pal.mute,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      target.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTheme.jakarta(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: pal.ink,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${target.pageCount} halaman',
-                                      style: AppTheme.jakarta(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
-                                        color: pal.body,
-                                        tabular: true,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                LucideIcons.folderInput,
-                                size: 18,
-                                color: pal.sage,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (pickedTarget == null || !mounted) return;
-    setState(() {
-      _isSelectMode = false;
-      _selectedDocIds.clear();
-    });
-    await _executeDocumentGroupAppend(
-      sources: sourceDocs,
-      targetDoc: pickedTarget,
-    );
+    final target = await pickMergeTarget(context, candidates);
+    if (target == null || !mounted) return;
+    if (!await _unlockAll([...sources, target]) || !mounted) return;
+    _stopSelecting();
+    await _mergeInto(target, sources);
   }
 
   Future<void> _handleQuickOcrTool() async {
-    final pal = AppPalette.of(context);
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: pal.sheet,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetRadius),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: pal.handle,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Ekstrak Teks (OCR)',
-                style: AppTheme.jakarta(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: pal.ink,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Kenali teks Bahasa Indonesia & Latin langsung di perangkat.',
-                style: AppTheme.jakarta(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: pal.body,
-                ),
-              ),
-              const SizedBox(height: 16),
-              _ThemedActionTile(
-                pal: pal,
-                icon: LucideIcons.scanLine,
-                accent: pal.accent,
-                title: 'Scan Dokumen Baru',
-                subtitle: 'Pindai dengan kamera lalu jalankan OCR',
-                onTap: () => Navigator.pop(ctx, 'scan'),
-              ),
-              const SizedBox(height: 8),
-              _ThemedActionTile(
-                pal: pal,
-                icon: LucideIcons.imagePlus,
-                accent: pal.sage,
-                title: 'Pilih Foto dari Galeri',
-                subtitle: 'Ekstrak teks dari foto yang sudah ada',
-                onTap: () => Navigator.pop(ctx, 'gallery'),
-              ),
-              if (_allDocuments.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                _ThemedActionTile(
-                  pal: pal,
-                  icon: LucideIcons.fileText,
-                  accent: pal.ink,
-                  title: 'Pilih dari Pustaka (${_allDocuments.length})',
-                  subtitle: 'Buka Inspektur OCR pada dokumen tersimpan',
-                  onTap: () => Navigator.pop(ctx, 'library'),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+    final source = await askOcrSource(
+      context,
+      documentCount: _allDocuments.length,
     );
-
-    if (!mounted || choice == null) return;
-    if (choice == 'scan') {
-      await _startNewScan(autoOpenInspectorTab: InspectorTab.ocr);
-    } else if (choice == 'gallery') {
-      await _importFromGallery(autoOpenInspectorTab: InspectorTab.ocr);
-    } else if (choice == 'library') {
-      await _pickLibraryDocAndInspect(InspectorTab.ocr);
+    if (!mounted) return;
+    switch (source) {
+      case OcrSource.scan:
+        await _startNewScan(autoOpenInspectorTab: InspectorTab.ocr);
+      case OcrSource.gallery:
+        await _importFromGallery(autoOpenInspectorTab: InspectorTab.ocr);
+      case OcrSource.library:
+        await _pickLibraryDocAndInspect(InspectorTab.ocr);
+      case null:
     }
   }
 
   Future<void> _handleQuickSignatureTool() async {
-    final pal = AppPalette.of(context);
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: pal.sheet,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetRadius),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: pal.handle,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Tanda Tangan Digital',
-                style: AppTheme.jakarta(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: pal.ink,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Gambar tanda tangan baru atau bubuhkan ke dokumen.',
-                style: AppTheme.jakarta(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: pal.body,
-                ),
-              ),
-              const SizedBox(height: 16),
-              _ThemedActionTile(
-                pal: pal,
-                icon: LucideIcons.penTool,
-                accent: pal.accent,
-                title: 'Buat Tanda Tangan Baru',
-                subtitle: 'Kanvas pena vektor transparan dengan pilihan tinta',
-                onTap: () => Navigator.pop(ctx, 'create'),
-              ),
-              const SizedBox(height: 8),
-              _ThemedActionTile(
-                pal: pal,
-                icon: LucideIcons.share2,
-                accent: pal.sage,
-                title: 'Tanda Tangan Tersimpan',
-                subtitle: 'Bagikan atau simpan sebagai PNG',
-                onTap: () => Navigator.pop(ctx, 'library'),
-              ),
-              if (_allDocuments.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                _ThemedActionTile(
-                  pal: pal,
-                  icon: LucideIcons.fileCheck,
-                  accent: pal.sage,
-                  title: 'Bubuhkan ke Dokumen Pustaka',
-                  subtitle: 'Pilih dokumen untuk ditempatkan tanda tangan',
-                  onTap: () => Navigator.pop(ctx, 'sign_doc'),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+    final wantsToSign = await openSignatureTool(
+      context,
+      _fileService,
+      hasDocuments: _allDocuments.isNotEmpty,
     );
-
-    if (!mounted || choice == null) return;
-    if (choice == 'create') {
-      final createdPath = await Navigator.push<String>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SignatureScreen(fileService: _fileService),
-        ),
-      );
-      if (createdPath != null && mounted) {
-        await showSignatureActionsSheet(
-          context,
-          file: File(createdPath),
-          fileService: _fileService,
-        );
-      }
-    } else if (choice == 'library') {
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SignatureLibraryScreen(fileService: _fileService),
-        ),
-      );
-    } else if (choice == 'sign_doc') {
+    if (wantsToSign && mounted) {
       await _pickLibraryDocAndInspect(InspectorTab.sign);
     }
   }
 
   Future<void> _pickLibraryDocAndInspect(InspectorTab tab) async {
-    final pal = AppPalette.of(context);
-    final picked = await showModalBottomSheet<ScanDocument>(
-      context: context,
-      backgroundColor: pal.sheet,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetRadius),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: pal.handle,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Pilih Dokumen',
-                style: AppTheme.jakarta(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: pal.ink,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: _allDocuments.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (_, idx) {
-                    final doc = _allDocuments[idx];
-                    return Material(
-                      color: pal.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      child: ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        leading: Icon(LucideIcons.fileText, color: pal.ink),
-                        title: Text(
-                          doc.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.jakarta(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: pal.ink,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${doc.pageCount} halaman',
-                          style: AppTheme.jakarta(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: pal.body,
-                            tabular: true,
-                          ),
-                        ),
-                        onTap: () => Navigator.pop(ctx, doc),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (picked != null && mounted) {
-      await _openDocumentInInspector(picked, tab);
-    }
+    final picked = await pickDocument(context, _allDocuments);
+    if (picked != null && mounted) await _openDocumentInInspector(picked, tab);
   }
 
   Future<void> _handleQuickMergePdfTool() async {
     final paths = await showMergePdfSheet(context, _fileService);
-    if (paths != null && mounted) await _executePdfMerge(paths);
-  }
-
-  Future<void> _executePdfMerge(List<String> inputPaths) async {
+    if (paths == null || !mounted) return;
     try {
-      final stamp = DateFormat('ddMMM_HHmmss').format(DateTime.now());
-      final (mergedPath, publicLoc) =
-          await runWithProgress(context, 'Menggabungkan PDF', () async {
-        final merged = await _pdfService.mergePdfs(
-          inputPdfPaths: inputPaths,
-          title: 'Gabungan_$stamp',
-        );
-        final saved = await _scannerChannel.saveToDownloads(
-          sourcePath: merged.outputPath,
-          fileName: p.basename(merged.outputPath),
-          mimeType: 'application/pdf',
-        );
-        return (merged.outputPath, saved);
-      });
+      final merged = await runWithProgress(
+        context,
+        'Menggabungkan PDF',
+        () => _library.mergePdfs(paths),
+      );
       if (!mounted) return;
-      setState(() {
-        _activeDockTab = 1;
-        _activeFilesSubTab = 0;
-        _galleryRefreshNonce++;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.sage,
-          persist: false,
-          action: SnackBarAction(
-            label: 'Bagikan',
-            textColor: Colors.white,
-            onPressed: () {
-              SharePlus.instance.share(
-                ShareParams(files: [XFile(mergedPath)]),
-              );
-            },
-          ),
-          content: Text(
-            'PDF digabung ke $publicLoc',
-            style: const TextStyle(color: Colors.white),
+      _showPdfFiles();
+      showDone(
+        context,
+        'PDF digabung ke ${merged.location}',
+        action: (
+          label: 'Bagikan',
+          onPressed: () => SharePlus.instance.share(
+            ShareParams(files: [XFile(merged.path)]),
           ),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.crimson,
-          content: Text(
-            'Gagal menggabungkan PDF: $e',
-            style: const TextStyle(color: Colors.white),
-          ),
-        ),
-      );
+      showFailure(context, 'Gagal menggabungkan PDF.', error: e);
     }
   }
 
-  Future<void> _mergeSelectedLibraryDocumentsToExport() async {
-    final selectedDocs =
-        _allDocuments.where((d) => _selectedDocIds.contains(d.id)).toList();
+  Future<void> _importPdfFromDevice() async {
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+    );
+    if (picked.isEmpty) return;
+    await _importPdfs([for (final file in picked) ?file.path]);
+  }
+
+  Future<void> _exportSelected() async {
+    final selectedDocs = _documentsOf(_selectedDocIds);
     if (selectedDocs.isEmpty) return;
-    final combinedPages = [
-      for (final d in selectedDocs) ...d.pages,
-    ];
+    final combinedPages = [for (final d in selectedDocs) ...d.pages];
     if (combinedPages.isEmpty) return;
+    if (!await _unlockAll(selectedDocs) || !mounted) return;
 
     final initialTitle =
         'Gabungan_${DateFormat('ddMMM_HHmm').format(DateTime.now())}';
-    setState(() {
-      _isSelectMode = false;
-      _selectedDocIds.clear();
-    });
+    _stopSelecting();
     await showExportDocumentSheet(
       context,
       pages: combinedPages,
@@ -1042,377 +533,75 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _deleteSelectedLibraryDocuments() async {
-    final count = _selectedDocIds.length;
-    if (count == 0) return;
-
-    final pal = AppPalette.of(context);
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: pal.sheet,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-        title: Text(
-          'Hapus $count dokumen?',
-          style: AppTheme.jakarta(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: pal.ink,
-            tabular: true,
-          ),
-        ),
-        content: Text(
-          'Dokumen yang dihapus tidak dapat dikembalikan.',
-          style: AppTheme.jakarta(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: pal.body,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.crimson),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
+  Future<void> _deleteSelected() async {
+    // What was confirmed is deleted, whatever is selected by then.
+    final ids = {..._selectedDocIds};
+    if (ids.isEmpty) return;
+    if (!await _unlockAll(_documentsOf(ids)) || !mounted) return;
+    final confirmed = await confirmAction(
+      context,
+      title: 'Hapus ${ids.length} dokumen?',
+      isTitleTabular: true,
+      message: 'Dokumen yang dihapus tidak dapat dikembalikan.',
+      action: 'Hapus',
     );
-
-    if (confirm != true) return;
-    for (final id in List<String>.from(_selectedDocIds)) {
-      await _fileService.deleteDocument(id);
-      _allDocuments.removeWhere((d) => d.id == id);
-    }
-    await _fileService.saveDocuments(_allDocuments);
+    if (!confirmed) return;
+    await _fileService.removeDocuments(ids);
     if (!mounted) return;
-    setState(() {
-      _selectedDocIds.clear();
-      _isSelectMode = false;
-    });
+    _stopSelecting();
+    await _loadDocuments();
   }
 
-  void _showDocumentActionsSheet(ScanDocument doc) {
-    final pal = AppPalette.of(context);
-    final hasOtherGroups = _allDocuments.any((d) => d.id != doc.id);
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: pal.sheet,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetRadius),
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: pal.handle,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  doc.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.jakarta(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w800,
-                    color: pal.ink,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Divider(color: pal.border, height: 1),
-              ListTile(
-                leading: Icon(
-                  LucideIcons.slidersHorizontal,
-                  size: 20,
-                  color: pal.ink,
-                ),
-                title: Text(
-                  'Buka Editor Pro',
-                  style: AppTheme.jakarta(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.ink,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _openDocumentInEditor(doc);
-                },
-              ),
-              ListTile(
-                leading: Icon(LucideIcons.folder, size: 20, color: pal.sage),
-                title: Text(
-                  'Pindahkan ke Grup',
-                  style: AppTheme.jakarta(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.ink,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _moveToGroup({doc.id});
-                },
-              ),
-              if (hasOtherGroups)
-                ListTile(
-                  leading: Icon(
-                    LucideIcons.folderInput,
-                    size: 20,
-                    color: pal.sage,
-                  ),
-                  title: Text(
-                    'Gabungkan ke dokumen lain',
-                    style: AppTheme.jakarta(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: pal.ink,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Halamannya masuk paling akhir di sana',
-                    style: AppTheme.jakarta(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: pal.body,
-                    ),
-                  ),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    if (!await _unlockIfLocked(doc) || !mounted) return;
-                    _showMoveToAnotherGroupPicker([doc]);
-                  },
-                ),
-              ListTile(
-                leading: Icon(
-                  LucideIcons.download,
-                  size: 20,
-                  color: pal.accent,
-                ),
-                title: Text(
-                  'Ekspor & Kompresi (PDF / Foto)',
-                  style: AppTheme.jakarta(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.ink,
-                  ),
-                ),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  if (!await _unlockIfLocked(doc) || !mounted) return;
-                  await showExportDocumentSheet(
-                    context,
-                    pages: doc.pages,
-                    initialTitle: doc.name,
-                    persistedDocument: doc,
-                  );
-                  await _loadDocuments();
-                },
-              ),
-              ListTile(
-                leading: Icon(
-                  LucideIcons.scanText,
-                  size: 20,
-                  color: pal.sage,
-                ),
-                title: Text(
-                  'Jalankan Inspektur OCR',
-                  style: AppTheme.jakarta(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.ink,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _openDocumentInInspector(doc, InspectorTab.ocr);
-                },
-              ),
-              ListTile(
-                leading: Icon(
-                  LucideIcons.penTool,
-                  size: 20,
-                  color: pal.sage,
-                ),
-                title: Text(
-                  'Bubuhkan Tanda Tangan',
-                  style: AppTheme.jakarta(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.ink,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _openDocumentInInspector(doc, InspectorTab.sign);
-                },
-              ),
-              ListTile(
-                leading: Icon(
-                  LucideIcons.tag,
-                  size: 20,
-                  color: pal.amberLabel,
-                ),
-                title: Text(
-                  'Kelola Kategori & Tag',
-                  style: AppTheme.jakarta(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.ink,
-                  ),
-                ),
-                subtitle: doc.tags.isNotEmpty
-                    ? Text(
-                        doc.tags.join(', '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTheme.jakarta(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: pal.body,
-                        ),
-                      )
-                    : null,
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  if (!await _unlockIfLocked(doc) || !mounted) return;
-                  _showManageTagsSheet(doc);
-                },
-              ),
-              ListTile(
-                leading: Icon(
-                  doc.isLocked ? LucideIcons.lockOpen : LucideIcons.lock,
-                  size: 20,
-                  color: doc.isLocked ? pal.sage : pal.accent,
-                ),
-                title: Text(
-                  doc.isLocked
-                      ? 'Buka Kunci Biometrik'
-                      : 'Kunci Dokumen (Sidik Jari)',
-                  style: AppTheme.jakarta(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.ink,
-                  ),
-                ),
-                subtitle: Text(
-                  doc.isLocked
-                      ? 'Dokumen saat ini tersembunyi & terlindungi sidik jari'
-                      : 'Sembunyikan pratinjau & wajibkan sidik jari saat dibuka',
-                  style: AppTheme.jakarta(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: pal.body,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _toggleDocumentLock(doc);
-                },
-              ),
-              ListTile(
-                leading: Icon(LucideIcons.pencil, size: 20, color: pal.ink),
-                title: Text(
-                  'Ganti Nama',
-                  style: AppTheme.jakarta(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.ink,
-                  ),
-                ),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  if (!await _unlockIfLocked(doc) || !mounted) return;
-                  _showRenameDocumentDialog(doc);
-                },
-              ),
-              ListTile(
-                leading: Icon(
-                  LucideIcons.trash2,
-                  size: 20,
-                  color: pal.danger,
-                ),
-                title: Text(
-                  'Hapus Dokumen',
-                  style: AppTheme.jakarta(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.danger,
-                  ),
-                ),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  if (!await _unlockIfLocked(doc) || !mounted) return;
-                  _confirmDeleteSingleDocument(doc);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
+  Future<void> _showDocumentActionsSheet(ScanDocument doc) async {
+    final action = await showDocumentActions(
+      context,
+      doc,
+      hasOtherDocuments: _allDocuments.any((d) => d.id != doc.id),
     );
-  }
-
-  Future<void> _showRenameDocumentDialog(ScanDocument doc) async {
-    final pal = AppPalette.of(context);
-    final ctrl = TextEditingController(text: doc.name);
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: pal.sheet,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-        title: Text(
-          'Ganti Nama Dokumen',
-          style: AppTheme.jakarta(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: pal.ink,
-          ),
-        ),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          style: AppTheme.jakarta(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: pal.ink,
-          ),
-          decoration: const InputDecoration(
-            hintText: 'Masukkan nama dokumen',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-
-    if (newName != null && newName.isNotEmpty) {
-      await _fileService.renamePerson(doc, from: doc.name, to: newName);
-      await _loadDocuments();
+    if (!mounted) return;
+    switch (action) {
+      case DocumentAction.edit:
+        await _openDocumentInEditor(doc);
+      case DocumentAction.moveToGroup:
+        await _moveToGroup({doc.id});
+      case DocumentAction.mergeInto:
+        await _pickTargetAndMerge([doc]);
+      case DocumentAction.export:
+        if (!await _unlockIfLocked(doc) || !mounted) return;
+        await showExportDocumentSheet(
+          context,
+          pages: doc.pages,
+          initialTitle: doc.name,
+          persistedDocument: doc,
+        );
+        await _loadDocuments();
+      case DocumentAction.recognizeText:
+        await _openDocumentInInspector(doc, InspectorTab.ocr);
+      case DocumentAction.sign:
+        await _openDocumentInInspector(doc, InspectorTab.sign);
+      case DocumentAction.editTags:
+        await _editTags(doc);
+      case DocumentAction.toggleLock:
+        await _toggleDocumentLock(doc);
+      case DocumentAction.rename:
+        await _renameDocument(doc);
+      case DocumentAction.delete:
+        await _deleteDocument(doc);
+      case null:
     }
+  }
+
+  Future<void> _renameDocument(ScanDocument doc) async {
+    if (!await _unlockIfLocked(doc) || !mounted) return;
+    final newName = await askDocumentName(
+      context,
+      title: 'Ganti Nama Dokumen',
+      initial: doc.name,
+      action: 'Simpan',
+    );
+    if (newName == null) return;
+    await _fileService.renamePerson(doc, from: doc.name, to: newName);
+    await _loadDocuments();
   }
 
   Future<void> _toggleDocumentLock(ScanDocument doc) async {
@@ -1423,407 +612,95 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           : 'Verifikasi sidik jari untuk mengunci "${doc.name}"',
     );
     if (!authed || !mounted) return;
-    doc.isLocked = !doc.isLocked;
-    doc.updatedAt = DateTime.now();
-    await _fileService.saveDocuments(_allDocuments);
+    final isLocked = !doc.isLocked;
+    await _library.setLocked(doc, isLocked);
     await _loadDocuments();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.sage,
-        content: Text(
-          doc.isLocked
-              ? '"${doc.name}" sekarang dikunci dengan biometrik'
-              : 'Kunci biometrik pada "${doc.name}" dinonaktifkan',
-          style: const TextStyle(color: Colors.white),
-        ),
-      ),
+    showDone(
+      context,
+      isLocked
+          ? '"${doc.name}" sekarang dikunci dengan biometrik'
+          : 'Kunci biometrik pada "${doc.name}" dinonaktifkan',
     );
   }
 
-  Future<void> _showManageTagsSheet(ScanDocument doc) async {
-    final pal = AppPalette.of(context);
-    String selectedCat = doc.category;
-    final tagInputCtrl = TextEditingController();
-    const editableCategories = [
-      DocumentCategories.document,
-      DocumentCategories.pdf,
-      DocumentCategories.idCard,
-      DocumentCategories.receipt,
-    ];
-    const builtInTagPresets = [
-      'Penting',
-      'Kuliah',
-      'Kerja',
-      'Identitas',
-      'Pajak',
-      'Keuangan',
-      'Kontrak',
-      'Nota',
-      'Arsip',
-    ];
-    final existingCustomTags = _fileService.collectAllTags(_allDocuments);
-    final suggestedTags = <String>[
-      ...builtInTagPresets,
-      for (final t in existingCustomTags)
-        if (!builtInTagPresets.any((b) => b.toLowerCase() == t.toLowerCase()))
-          t,
-    ];
-
-    Future<void> persistChanges() async {
-      doc.category = selectedCat;
-      doc.updatedAt = DateTime.now();
-      await _fileService.saveDocuments(_allDocuments);
-      if (mounted) {
+  Future<void> _editTags(ScanDocument doc) async {
+    if (!await _unlockIfLocked(doc) || !mounted) return;
+    await showTagSheet(
+      context,
+      _fileService,
+      doc,
+      tagsInUse: _fileService.collectAllTags(_allDocuments),
+      onSaved: () {
+        if (!mounted) return;
         setState(() {
-          if (_selectedTag != null &&
-              !_allDocuments.any((d) => d.hasTag(_selectedTag!))) {
-            _selectedTag = null;
+          final tag = _filter.tag;
+          if (tag != null && !_allDocuments.any((d) => d.hasTag(tag))) {
+            _filter.tag = null;
           }
         });
-      }
-    }
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          void addTagFromInput() {
-            final raw = tagInputCtrl.text.trim();
-            if (raw.isEmpty) return;
-            setSheetState(() {
-              doc.addTag(raw);
-              if (!suggestedTags.any(
-                (t) => t.toLowerCase() == raw.toLowerCase(),
-              )) {
-                suggestedTags.insert(0, raw);
-              }
-              tagInputCtrl.clear();
-            });
-            persistChanges();
-          }
-
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(ctx).viewInsets.bottom,
-            ),
-            child: Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(ctx).size.height * 0.85,
-              ),
-              decoration: BoxDecoration(
-                color: pal.sheet,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
-                border: Border(top: BorderSide(color: pal.border)),
-              ),
-              child: SafeArea(
-                top: false,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 38,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: pal.handle,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Kategori & Tag Dinamis',
-                              style: AppTheme.jakarta(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: pal.ink,
-                              ),
-                            ),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(ctx),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: pal.accent,
-                              minimumSize: const Size(76, 40),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                            ),
-                            child: const Text('Selesai'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Kategori',
-                        style: AppTheme.jakarta(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: pal.body,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final cat in editableCategories)
-                            ChoiceChip(
-                              label: Text(
-                                cat,
-                                style: AppTheme.jakarta(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color:
-                                      selectedCat == cat ? pal.canvas : pal.ink,
-                                ),
-                              ),
-                              selected: selectedCat == cat,
-                              selectedColor: pal.ink,
-                              onSelected: (_) {
-                                setSheetState(() => selectedCat = cat);
-                                persistChanges();
-                              },
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Tag Aktif (ketuk x untuk langsung hapus)',
-                        style: AppTheme.jakarta(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: pal.body,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (doc.tags.isEmpty)
-                        Text(
-                          'Belum ada tag. Tambah tag baru atau pilih saran cepat di bawah.',
-                          style: AppTheme.jakarta(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: pal.mute,
-                          ),
-                        )
-                      else
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final tag in doc.tags)
-                              InputChip(
-                                label: Text(
-                                  tag,
-                                  style: AppTheme.jakarta(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: pal.ink,
-                                  ),
-                                ),
-                                deleteIcon: Icon(
-                                  LucideIcons.x,
-                                  size: 14,
-                                  color: pal.body,
-                                ),
-                                deleteButtonTooltipMessage: 'Hapus tag $tag',
-                                onDeleted: () {
-                                  setSheetState(() => doc.removeTag(tag));
-                                  persistChanges();
-                                },
-                              ),
-                          ],
-                        ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: tagInputCtrl,
-                              style: AppTheme.jakarta(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: pal.ink,
-                              ),
-                              textInputAction: TextInputAction.done,
-                              onSubmitted: (_) => addTagFromInput(),
-                              decoration: const InputDecoration(
-                                labelText: 'Tambah Tag Baru',
-                                hintText: 'Contoh: Pajak 2026, Skripsi',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            height: 50,
-                            child: FilledButton(
-                              onPressed: addTagFromInput,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: pal.sage,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 16),
-                              ),
-                              child: const Icon(LucideIcons.plus, size: 19),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Saran Tag Cepat (ketuk untuk aktif/nonaktif)',
-                        style: AppTheme.jakarta(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: pal.body,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final preset in suggestedTags)
-                            FilterChip(
-                              label: Text(
-                                preset,
-                                style: AppTheme.jakarta(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color:
-                                      doc.hasTag(preset) ? pal.canvas : pal.ink,
-                                ),
-                              ),
-                              selected: doc.hasTag(preset),
-                              selectedColor: pal.ink,
-                              onSelected: (checked) {
-                                setSheetState(() {
-                                  if (checked) {
-                                    doc.addTag(preset);
-                                  } else {
-                                    doc.removeTag(preset);
-                                  }
-                                });
-                                persistChanges();
-                              },
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+      },
     );
     await _loadDocuments();
   }
 
-  Future<void> _confirmDeleteSingleDocument(ScanDocument doc) async {
-    final pal = AppPalette.of(context);
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: pal.sheet,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-        title: Text(
-          'Hapus "${doc.name}"?',
-          style: AppTheme.jakarta(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: pal.ink,
-          ),
-        ),
-        content: Text(
-          'Seluruh halaman dokumen ini akan dihapus dari pustaka.',
-          style: AppTheme.jakarta(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: pal.body,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.crimson),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
+  Future<void> _deleteDocument(ScanDocument doc) async {
+    if (!await _unlockIfLocked(doc) || !mounted) return;
+    final confirmed = await confirmAction(
+      context,
+      title: 'Hapus "${doc.name}"?',
+      message: 'Seluruh halaman dokumen ini akan dihapus dari pustaka.',
+      action: 'Hapus',
     );
-    if (confirm == true) {
-      await _fileService.deleteDocument(doc.id);
-      _allDocuments.removeWhere((d) => d.id == doc.id);
-      await _fileService.saveDocuments(_allDocuments);
-      await _loadDocuments();
-    }
+    if (!confirmed) return;
+    await _fileService.removeDocument(doc.id);
+    await _loadDocuments();
   }
 
-  bool _matchesCategory(ScanDocument doc, String category) {
-    if (category == DocumentCategories.all) return true;
-    if (category == DocumentCategories.pdf) {
-      return doc.category == DocumentCategories.pdf ||
-          (doc.pdfPath != null && doc.pdfPath!.isNotEmpty);
-    }
-    return doc.category == category;
+  String get _totalSize {
+    final bytes = _allDocuments.fold(
+      0,
+      (total, doc) => total + doc.computeApproxBytes(),
+    );
+    return bytes <= 0 ? '0.0 MB' : DocCard.formatBytes(bytes);
   }
 
-  int _countForCategory(List<ScanDocument> searchedDocs, String category) {
-    return searchedDocs.where((d) => _matchesCategory(d, category)).length;
+  void _openTab(int tab) {
+    if (tab == _activeDockTab) return;
+    setState(() {
+      _activeDockTab = tab;
+      if (tab == 0) {
+        _gallerySelection = null;
+      } else {
+        _isSelectMode = false;
+        _selectedDocIds.clear();
+      }
+    });
+    if (tab == 0) _loadDocuments();
   }
 
-  /// Whether the library is narrowed down. That looks inside the groups too; otherwise only the
-  /// documents outside them are listed.
-  bool get _isFiltered =>
-      _searchQuery.trim().isNotEmpty ||
-      _selectedCategory != DocumentCategories.all ||
-      _selectedTag != null;
-
-  List<ScanDocument> _computeVisibleDocuments() {
-    final searched = _fileService.searchDocuments(_allDocuments, _searchQuery);
-    final filtered = searched.where((d) {
-      if (!_isFiltered && _groups.holds(d)) return false;
-      if (!_matchesCategory(d, _selectedCategory)) return false;
-      if (_selectedTag != null && !d.hasTag(_selectedTag!)) return false;
-      return true;
-    }).toList();
-
-    switch (_sortBy) {
-      case DocumentSortBy.date:
-        filtered.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      case DocumentSortBy.name:
-        filtered.sort(
-          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-        );
-      case DocumentSortBy.size:
-        filtered.sort(
-          (a, b) => b.computeApproxBytes().compareTo(a.computeApproxBytes()),
-        );
-    }
-    return filtered;
-  }
-
-  String _computeTotalLibrarySizeFormatted() {
-    int totalBytes = 0;
-    for (final doc in _allDocuments) {
-      totalBytes += doc.computeApproxBytes();
-    }
-    if (totalBytes <= 0) return '0.0 MB';
-    return DocCard.formatBytes(totalBytes);
+  void _handleSubGallerySelection(
+    bool isSelectMode,
+    int count,
+    VoidCallback onSelectAll,
+    VoidCallback onDelete,
+    VoidCallback onShare,
+    VoidCallback onCancel, [
+    VoidCallback? onCombinePdf,
+  ]) {
+    if (!mounted) return;
+    setState(() {
+      _gallerySelection = isSelectMode
+          ? GallerySelection(
+              count: count,
+              onSelectAll: onSelectAll,
+              onDelete: onDelete,
+              onShare: onShare,
+              onCancel: onCancel,
+              onCombinePdf: onCombinePdf,
+            )
+          : null;
+    });
   }
 
   @override
@@ -1836,7 +713,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: PopScope(
         canPop: _activeDockTab == 0,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) setState(() => _activeDockTab = 0);
+          if (!didPop) _openTab(0);
         },
         child: Scaffold(
           backgroundColor: pal.canvas,
@@ -1847,9 +724,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Positioned.fill(
                   child: _activeDockTab == 0
                       ? _buildLibraryTab(pal)
-                      : _buildToolsAndFilesTab(pal),
+                      : FilesTab(
+                          header: _buildHeader(),
+                          activePart: _activeFilesSubTab,
+                          onPart: (part) => setState(() {
+                            _activeFilesSubTab = part;
+                            _gallerySelection = null;
+                          }),
+                          isGrid: _isGridView,
+                          onToggleView: _toggleView,
+                          refreshCount: _galleryRefreshNonce,
+                          onSelectionChange: _handleSubGallerySelection,
+                          onImportPdf: _importPdfFromDevice,
+                          onMerge: _handleQuickMergePdfTool,
+                          onSign: _handleQuickSignatureTool,
+                        ),
                 ),
-                _buildBottomFadeAndFloatingDock(pal),
+                HomeDock(
+                  activeTab: _activeDockTab,
+                  onTab: _openTab,
+                  onScan: _startNewScan,
+                ),
               ],
             ),
           ),
@@ -1858,14 +753,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  void _toggleView() => setState(() => _isGridView = !_isGridView);
+
+  Widget _buildHeader() {
+    if (_activeDockTab == 0 && _isSelectMode) {
+      final selectedDocs = _documentsOf(_selectedDocIds);
+      return LibrarySelectionBar(
+        count: _selectedDocIds.length,
+        canMergeInto:
+            selectedDocs.isNotEmpty &&
+            _allDocuments.length > selectedDocs.length,
+        onCancel: _stopSelecting,
+        onMoveToGroup: () => _moveToGroup({..._selectedDocIds}),
+        onMergeInto: () => _pickTargetAndMerge(selectedDocs),
+        onExport: _exportSelected,
+        onDelete: _deleteSelected,
+      );
+    }
+    if (_gallerySelection case final selection? when _activeDockTab == 1) {
+      return GallerySelectionBar(selection);
+    }
+    return HomeTitleBar(
+      onSettings: () async {
+        await Navigator.pushNamed(context, AppRoutes.settings);
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
   Widget _buildLibraryTab(AppPalette pal) {
-    final searchedDocs =
-        _fileService.searchDocuments(_allDocuments, _searchQuery);
-    final allCustomTags = _fileService.collectAllTags(_allDocuments);
-    final visibleDocs = _computeVisibleDocuments();
+    final found = _fileService.searchDocuments(_allDocuments, _filter.query);
+    final tags = _fileService.collectAllTags(_allDocuments);
+    final visibleDocs = _filter.visibleOf(found, _groups);
     final groups = _groups.inside(null);
     // With everything in groups there is nothing to say about the documents outside them.
-    final onlyGroups = !_isFiltered && visibleDocs.isEmpty && groups.isNotEmpty;
+    final onlyGroups =
+        !_filter.isActive && visibleDocs.isEmpty && groups.isNotEmpty;
 
     return RefreshIndicator(
       color: pal.accent,
@@ -1879,39 +802,88 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildHeader(pal),
+                  _buildHeader(),
                   const SizedBox(height: 12),
-                  _buildSearchAndViewToggleRow(pal),
+                  LibrarySearchRow(
+                    controller: _searchController,
+                    query: _filter.query,
+                    onChanged: (text) => setState(() => _filter.query = text),
+                    onClear: () {
+                      _searchController.clear();
+                      setState(() => _filter.query = '');
+                    },
+                    isGrid: _isGridView,
+                    onToggleView: _toggleView,
+                  ),
                   const SizedBox(height: 10),
-                  _buildPrivacyStatusRow(pal),
+                  LibraryStatusRow(
+                    documentCount: _allDocuments.length,
+                    totalSize: _totalSize,
+                  ),
                   const SizedBox(height: 16),
                 ],
               ),
             ),
           ),
           SliverToBoxAdapter(
-            child: _buildQuickToolsBentoStrip(pal),
+            child: QuickTools(
+              onScan: _startNewScan,
+              onIdCard: () async {
+                await Navigator.pushNamed(context, AppRoutes.idCardMode);
+                await _loadDocuments();
+              },
+              onImport: _importFromGallery,
+              onOcr: _handleQuickOcrTool,
+              onMerge: _handleQuickMergePdfTool,
+              onSign: _handleQuickSignatureTool,
+            ),
           ),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: 18),
-              child: _buildCategoryPills(searchedDocs, pal),
+              child: CategoryPills(
+                selected: _filter.category,
+                countOf: (category) => found
+                    .where((d) => LibraryFilter.isInCategory(d, category))
+                    .length,
+                onSelected: (category) =>
+                    setState(() => _filter.category = category),
+              ),
             ),
           ),
-          if (allCustomTags.isNotEmpty)
+          if (tags.isNotEmpty)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.only(top: 10),
-                child: _buildDynamicTagFilterStrip(allCustomTags, pal),
+                child: TagStrip(
+                  tags: tags,
+                  selected: _filter.tag,
+                  countOf: (tag) =>
+                      _allDocuments.where((d) => d.hasTag(tag)).length,
+                  onSelected: (tag) => setState(() => _filter.tag = tag),
+                ),
               ),
             ),
-          if (!_isFiltered && !_isSelectMode && !_isLoading)
-            ..._buildGroupSection(pal, groups),
+          if (!_filter.isActive && !_isSelectMode && !_isLoading)
+            GroupSection(
+              groups: groups,
+              tree: _groups,
+              onCreate: _createGroup,
+              onOpen: _openGroup,
+            ),
           if (!onlyGroups)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
-                child: _buildSortBar(pal, visibleDocs.length),
+                child: SortBar(
+                  visibleCount: visibleDocs.length,
+                  isSelecting: _isSelectMode,
+                  onToggleSelecting: _isSelectMode
+                      ? _stopSelecting
+                      : () => setState(() => _isSelectMode = true),
+                  sortBy: _filter.sortBy,
+                  onSort: (sortBy) => setState(() => _filter.sortBy = sortBy),
+                ),
               ),
             ),
           if (onlyGroups)
@@ -1927,1431 +899,66 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 148),
-                child: _buildEmptyState(pal),
-              ),
-            )
-          else if (_isGridView)
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 140),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 14,
-                  crossAxisSpacing: 14,
-                  mainAxisExtent: 282,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) =>
-                      _buildInteractiveDocItem(visibleDocs[index], pal),
-                  childCount: visibleDocs.length,
+                child: EmptyLibrary(
+                  isFiltered: _filter.isActive,
+                  onResetFilter: () {
+                    _searchController.clear();
+                    setState(_filter.reset);
+                  },
+                  onScan: _startNewScan,
                 ),
               ),
             )
           else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 140),
-              sliver: SliverList.separated(
-                itemCount: visibleDocs.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) =>
-                    _buildInteractiveDocItem(visibleDocs[index], pal),
-              ),
+            DocumentCards(
+              documents: visibleDocs,
+              isGrid: _isGridView,
+              buildCard: _buildDocument,
             ),
         ],
       ),
     );
   }
 
-  List<Widget> _buildGroupSection(AppPalette pal, List<DocGroup> groups) => [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Grup',
-                    style: AppTheme.jakarta(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: pal.ink,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: _createGroup,
-                  child: Text(
-                    'Grup baru',
-                    style: AppTheme.jakarta(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: pal.accent,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          sliver: SliverList.builder(
-            itemCount: groups.length,
-            itemBuilder: (_, i) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: LibraryTile.group(
-                groups[i],
-                _groups,
-                onTap: () => _openGroup(groups[i].id),
-              ),
-            ),
-          ),
-        ),
-      ];
-
-  /// Wraps each DocCard in DragTarget + LongPressDraggable (when >= 2 docs & not in batch select mode)
-  /// so users can drag any photo/scan card directly onto another document card to merge pages!
-  Widget _buildInteractiveDocItem(ScanDocument doc, AppPalette pal) {
+  /// A card that can also be dropped on another one, unless several documents are being picked.
+  Widget _buildDocument(ScanDocument doc) {
     final isSelected = _selectedDocIds.contains(doc.id);
-    final enableDragMerge = !_isSelectMode && _allDocuments.length >= 2;
+    final canDrag = !_isSelectMode && _allDocuments.length >= 2;
 
-    Widget buildCard({bool isDropHighlighted = false}) {
-      return DocCard(
-        document: doc,
-        isGridView: _isGridView,
-        isSelectMode: _isSelectMode,
-        isSelected: isSelected,
-        isDropTargetHighlighted: isDropHighlighted,
-        onTap: () {
-          if (_isSelectMode) {
-            setState(() {
-              if (isSelected) {
-                _selectedDocIds.remove(doc.id);
-                if (_selectedDocIds.isEmpty) _isSelectMode = false;
-              } else {
-                _selectedDocIds.add(doc.id);
-              }
-            });
+    Widget buildCard(bool isHovered) => DocCard(
+      document: doc,
+      isGridView: _isGridView,
+      isSelectMode: _isSelectMode,
+      isSelected: isSelected,
+      isDropTargetHighlighted: isHovered,
+      onTap: () {
+        if (!_isSelectMode) {
+          _openDocumentInEditor(doc);
+          return;
+        }
+        setState(() {
+          if (isSelected) {
+            _selectedDocIds.remove(doc.id);
+            if (_selectedDocIds.isEmpty) _isSelectMode = false;
           } else {
-            _openDocumentInEditor(doc);
+            _selectedDocIds.add(doc.id);
           }
-        },
-        onLongPress: enableDragMerge
-            ? null
-            : () {
-                setState(() {
-                  _isSelectMode = true;
-                  _selectedDocIds.add(doc.id);
-                });
-              },
-        onMoreTap: () => _showDocumentActionsSheet(doc),
-      );
-    }
-
-    if (!enableDragMerge) {
-      return buildCard();
-    }
-
-    return DragTarget<ScanDocument>(
-      onWillAcceptWithDetails: (details) => details.data.id != doc.id,
-      onAcceptWithDetails: (details) {
-        HapticFeedback.mediumImpact();
-        _confirmAndMergeDocumentIntoTarget(
-          sourceDoc: details.data,
-          targetDoc: doc,
-        );
+        });
       },
-      builder: (context, candidateData, _) {
-        final isHovered = candidateData.isNotEmpty;
-        final cardWidget = buildCard(isDropHighlighted: isHovered);
-
-        return LongPressDraggable<ScanDocument>(
-          data: doc,
-          delay: const Duration(milliseconds: 340),
-          onDragStarted: () => HapticFeedback.selectionClick(),
-          feedback: Material(
-            color: Colors.transparent,
-            child: Container(
-              width: 196,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: pal.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: pal.accent, width: 2),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x38000000),
-                    blurRadius: 18,
-                    offset: Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(LucideIcons.layers, size: 18, color: pal.accent),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          doc.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.jakarta(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: pal.ink,
-                          ),
-                        ),
-                        Text(
-                          'Seret ke dokumen tujuan (${doc.pageCount} hal)',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.jakarta(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: pal.body,
-                            tabular: true,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          childWhenDragging: Opacity(
-            opacity: 0.35,
-            child: cardWidget,
-          ),
-          child: cardWidget,
-        );
-      },
-    );
-  }
-
-  Widget _buildHeader(AppPalette pal) {
-    if (_activeDockTab == 0 && _isSelectMode) {
-      final selectedDocs = _allDocuments
-          .where((d) => _selectedDocIds.contains(d.id))
-          .toList(growable: false);
-      final canMoveIntoAnother =
-          selectedDocs.isNotEmpty && _allDocuments.length > selectedDocs.length;
-
-      return SizedBox(
-        height: 56,
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: 'Batal pilih',
-              onPressed: () => setState(() {
-                _isSelectMode = false;
-                _selectedDocIds.clear();
-              }),
-              icon: Icon(LucideIcons.x, color: pal.ink),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                '${_selectedDocIds.length} dipilih',
-                style: AppTheme.jakarta(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: pal.ink,
-                  tabular: true,
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Pindahkan ke grup',
-              onPressed: _selectedDocIds.isNotEmpty
-                  ? () => _moveToGroup({..._selectedDocIds})
-                  : null,
-              icon: Icon(LucideIcons.folder, color: pal.sage),
-            ),
-            if (canMoveIntoAnother)
-              IconButton(
-                tooltip: 'Gabungkan ke dokumen lain',
-                onPressed: () => _showMoveToAnotherGroupPicker(selectedDocs),
-                icon: Icon(LucideIcons.folderInput, color: pal.sage),
-              ),
-            IconButton(
-              tooltip: 'Ekspor Gabungan',
-              onPressed: _selectedDocIds.isNotEmpty
-                  ? _mergeSelectedLibraryDocumentsToExport
-                  : null,
-              icon: Icon(LucideIcons.merge, color: pal.accent),
-            ),
-            IconButton(
-              tooltip: 'Hapus pilihan',
-              onPressed: _selectedDocIds.isNotEmpty
-                  ? _deleteSelectedLibraryDocuments
-                  : null,
-              icon: Icon(LucideIcons.trash2, color: pal.danger),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_activeDockTab == 1 && _subGallerySelectMode) {
-      return SizedBox(
-        height: 56,
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: 'Batal pilih',
-              onPressed: _subGalleryClear,
-              icon: Icon(LucideIcons.x, color: pal.ink),
-            ),
-            Expanded(
-              child: Text(
-                '$_subGallerySelectedCount file dipilih',
-                style: AppTheme.jakarta(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: pal.ink,
-                  tabular: true,
-                ),
-              ),
-            ),
-            if (_subGallerySelectAll != null)
-              IconButton(
-                tooltip: 'Pilih semua',
-                onPressed: _subGallerySelectAll,
-                icon: Icon(LucideIcons.checkCheck, color: pal.ink),
-              ),
-            if (_subGalleryCombinePdf != null)
-              IconButton(
-                tooltip: 'Gabung ke PDF',
-                onPressed: _subGalleryCombinePdf,
-                icon: Icon(LucideIcons.filePlus2, color: pal.accent),
-              ),
-            if (_subGalleryShare != null)
-              IconButton(
-                tooltip: 'Bagikan',
-                onPressed: _subGalleryShare,
-                icon: Icon(LucideIcons.share2, color: pal.sage),
-              ),
-            if (_subGalleryDelete != null)
-              IconButton(
-                tooltip: 'Hapus',
-                onPressed: _subGalleryDelete,
-                icon: Icon(LucideIcons.trash2, color: pal.danger),
-              ),
-          ],
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: 56,
-      child: Row(
-        children: [
-          const BrandMark(size: 30),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'DocScanner',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.jakarta(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                color: pal.ink,
-              ),
-            ),
-          ),
-          Semantics(
-            button: true,
-            label: 'Pengaturan',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () async {
-                await Navigator.pushNamed(context, AppRoutes.settings);
-                if (mounted) setState(() {});
-              },
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: Icon(
-                  LucideIcons.settings,
-                  size: 22,
-                  color: pal.ink,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSearchAndViewToggleRow(AppPalette pal) {
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            height: 48,
-            decoration: BoxDecoration(
-              color: pal.track,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Icon(LucideIcons.search, size: 18, color: pal.mute),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                    style: AppTheme.jakarta(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: pal.ink,
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
-                      hintText: 'Cari dokumen atau teks',
-                      hintStyle: AppTheme.jakarta(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        color: pal.mute,
-                      ),
-                    ),
-                  ),
-                ),
-                if (_searchQuery.isNotEmpty)
-                  GestureDetector(
-                    onTap: () {
-                      _searchController.clear();
-                      setState(() => _searchQuery = '');
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(LucideIcons.x, size: 16, color: pal.mute),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        _buildGridListToggle(pal),
-      ],
-    );
-  }
-
-  Widget _buildGridListToggle(AppPalette pal) {
-    return IconButton(
-      tooltip: _isGridView ? 'Tampilan Daftar' : 'Tampilan Grid',
-      onPressed: () => setState(() => _isGridView = !_isGridView),
-      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      style: IconButton.styleFrom(backgroundColor: pal.track),
-      icon: Icon(
-        _isGridView ? LucideIcons.list : LucideIcons.layoutGrid,
-        size: 20,
-        color: pal.ink,
-      ),
-    );
-  }
-
-  Widget _buildPrivacyStatusRow(AppPalette pal) {
-    final count = _allDocuments.length;
-    final totalSize = _computeTotalLibrarySizeFormatted();
-
-    return Row(
-      children: [
-        Icon(
-          LucideIcons.shieldCheck,
-          size: 14,
-          color: pal.sage,
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            'Diproses di perangkat | $count dokumen · $totalSize',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTheme.jakarta(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: pal.body,
-              tabular: true,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildQuickToolsBentoStrip(AppPalette pal) {
-    return SizedBox(
-      height: 118,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        children: [
-          Semantics(
-            button: true,
-            label: 'Scan Baru, Deteksi tepi otomatis',
-            child: Material(
-              color: pal.accent,
-              borderRadius: BorderRadius.circular(20),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: _startNewScan,
-                child: SizedBox(
-                  width: 132,
-                  height: 116,
-                  child: Stack(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 14, 12, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              LucideIcons.scanLine,
-                              size: 26,
-                              color: Colors.white,
-                            ),
-                            const Spacer(),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'Scan Baru',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTheme.jakarta(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          _SecondaryBentoToolCard(
-            icon: LucideIcons.idCard,
-            title: 'KTP 2 Sisi (A4)',
-            pal: pal,
-            onTap: () async {
-              await Navigator.pushNamed(context, AppRoutes.idCardMode);
-              await _loadDocuments();
-            },
-          ),
-          const SizedBox(width: 10),
-          _SecondaryBentoToolCard(
-            icon: LucideIcons.imagePlus,
-            title: 'Import Foto',
-            pal: pal,
-            onTap: _importFromGallery,
-          ),
-          const SizedBox(width: 10),
-          _SecondaryBentoToolCard(
-            icon: LucideIcons.scanText,
-            title: 'Ekstrak Teks (OCR)',
-            pal: pal,
-            onTap: _handleQuickOcrTool,
-          ),
-          const SizedBox(width: 10),
-          _SecondaryBentoToolCard(
-            icon: LucideIcons.merge,
-            title: 'Gabung PDF',
-            pal: pal,
-            onTap: _handleQuickMergePdfTool,
-          ),
-          const SizedBox(width: 10),
-          _SecondaryBentoToolCard(
-            icon: LucideIcons.penTool,
-            title: 'Tanda Tangan',
-            pal: pal,
-            onTap: _handleQuickSignatureTool,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCategoryPills(
-    List<ScanDocument> searchedDocs,
-    AppPalette pal,
-  ) {
-    final activeBg = pal.ink;
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        itemCount: DocumentCategories.filterOrder.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, idx) {
-          final cat = DocumentCategories.filterOrder[idx];
-          final count = _countForCategory(searchedDocs, cat);
-          final isSelected = _selectedCategory == cat;
-
-          return Semantics(
-            button: true,
-            selected: isSelected,
-            label: '$cat $count',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _selectedCategory = cat),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? activeBg : pal.track,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                alignment: Alignment.center,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      cat,
-                      style: AppTheme.jakarta(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: isSelected ? pal.canvas : pal.ink,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '$count',
-                      style: AppTheme.jakarta(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: isSelected
-                            ? pal.canvas.withValues(alpha: 0.78)
-                            : pal.body,
-                        tabular: true,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildDynamicTagFilterStrip(List<String> tags, AppPalette pal) {
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        itemCount: tags.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, idx) {
-          final tag = tags[idx];
-          final isSelected = _selectedTag?.toLowerCase() == tag.toLowerCase();
-          final tagCount = _allDocuments.where((d) => d.hasTag(tag)).length;
-
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              setState(() {
-                _selectedTag = isSelected ? null : tag;
-              });
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-              decoration: BoxDecoration(
-                color:
-                    isSelected ? pal.amber : pal.amber.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '$tag  $tagCount',
-                    style: AppTheme.jakarta(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: isSelected ? Colors.white : pal.amberLabel,
-                      tabular: true,
-                    ),
-                  ),
-                  if (isSelected) ...[
-                    const SizedBox(width: 4),
-                    const Icon(
-                      LucideIcons.x,
-                      size: 12,
-                      color: Colors.white,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildSortBar(AppPalette pal, int visibleCount) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Terbaru',
-                style: AppTheme.jakarta(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: pal.ink,
-                ),
-              ),
-              if (visibleCount >= 2 && !_isSelectMode)
-                Text(
-                  'Tahan & seret kartu ke kartu lain untuk gabung halaman',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.jakarta(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: pal.mute,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (visibleCount > 0)
-          TextButton(
-            onPressed: () => setState(() {
-              _isSelectMode = !_isSelectMode;
-              if (!_isSelectMode) _selectedDocIds.clear();
+      onLongPress: canDrag
+          ? null
+          : () => setState(() {
+              _isSelectMode = true;
+              _selectedDocIds.add(doc.id);
             }),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: const Size(44, 36),
-            ),
-            child: Text(
-              _isSelectMode ? 'Selesai' : 'Pilih',
-              style: AppTheme.jakarta(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: pal.accent,
-              ),
-            ),
-          ),
-        PopupMenuButton<DocumentSortBy>(
-          initialValue: _sortBy,
-          onSelected: (next) => setState(() => _sortBy = next),
-          color: pal.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: pal.border),
-          ),
-          itemBuilder: (_) => [
-            for (final mode in DocumentSortBy.values)
-              PopupMenuItem<DocumentSortBy>(
-                value: mode,
-                child: Row(
-                  children: [
-                    Icon(
-                      mode == _sortBy
-                          ? LucideIcons.check
-                          : LucideIcons.arrowUpDown,
-                      size: 15,
-                      color: mode == _sortBy ? pal.accent : pal.body,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      mode.label,
-                      style: AppTheme.jakarta(
-                        fontSize: 13.5,
-                        fontWeight:
-                            mode == _sortBy ? FontWeight.w700 : FontWeight.w500,
-                        color: pal.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 40),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _sortBy.label,
-                    style: AppTheme.jakarta(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: pal.body,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    LucideIcons.chevronDown,
-                    size: 15,
-                    color: pal.body,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
+      onMoreTap: () => _showDocumentActionsSheet(doc),
     );
-  }
 
-  Widget _buildEmptyState(AppPalette pal) {
-    final hasActiveFilter = _isFiltered;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 34),
-      decoration: BoxDecoration(
-        color: pal.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: pal.border),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            hasActiveFilter ? LucideIcons.fileSearch : LucideIcons.scanLine,
-            size: 32,
-            color: pal.ink,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            hasActiveFilter
-                ? 'Tidak ada dokumen yang cocok'
-                : 'Pustaka dokumen masih kosong',
-            textAlign: TextAlign.center,
-            style: AppTheme.jakarta(
-              fontSize: 16.5,
-              fontWeight: FontWeight.w800,
-              color: pal.ink,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            hasActiveFilter
-                ? 'Coba kata kunci lain atau tampilkan semua kategori dokumen.'
-                : 'Pindai dokumen kertas, KTP, atau nota dengan deteksi tepi otomatis.',
-            textAlign: TextAlign.center,
-            style: AppTheme.jakarta(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: pal.body,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: hasActiveFilter
-                ? () {
-                    _searchController.clear();
-                    setState(() {
-                      _searchQuery = '';
-                      _selectedCategory = DocumentCategories.all;
-                      _selectedTag = null;
-                    });
-                  }
-                : _startNewScan,
-            style: FilledButton.styleFrom(
-              backgroundColor: pal.accent,
-              foregroundColor: Colors.white,
-            ),
-            child: Text(hasActiveFilter ? 'Reset Filter' : 'Mulai Scan'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildToolsAndFilesTab(AppPalette pal) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(pal),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _UtilityActionChip(
-                      icon: LucideIcons.folderPlus,
-                      label: 'Impor PDF Perangkat',
-                      pal: pal,
-                      onTap: () async {
-                        final res = await FilePicker.pickFiles(
-                          type: FileType.custom,
-                          allowedExtensions: ['pdf'],
-                          allowMultiple: true,
-                        );
-                        if (res == null) return;
-                        int count = 0;
-                        for (final f in res.files) {
-                          if (f.path != null) {
-                            await _fileService.importExternalPdf(f.path!);
-                            count++;
-                          }
-                        }
-                        if (!mounted || count == 0) return;
-                        setState(() {
-                          _activeFilesSubTab = 0;
-                          _galleryRefreshNonce++;
-                        });
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    _UtilityActionChip(
-                      icon: LucideIcons.merge,
-                      label: 'Gabung PDF',
-                      pal: pal,
-                      onTap: _handleQuickMergePdfTool,
-                    ),
-                    const SizedBox(width: 8),
-                    _UtilityActionChip(
-                      icon: LucideIcons.penTool,
-                      label: 'Tanda Tangan',
-                      pal: pal,
-                      onTap: _handleQuickSignatureTool,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 48,
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: pal.track,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => setState(() {
-                                _activeFilesSubTab = 0;
-                                _subGallerySelectMode = false;
-                                _subGallerySelectedCount = 0;
-                              }),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: _activeFilesSubTab == 0
-                                      ? pal.surface
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                alignment: Alignment.center,
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      LucideIcons.fileText,
-                                      size: 15,
-                                      color: _activeFilesSubTab == 0
-                                          ? pal.ink
-                                          : pal.body,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'File PDF',
-                                      style: AppTheme.jakarta(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: _activeFilesSubTab == 0
-                                            ? pal.ink
-                                            : pal.body,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => setState(() {
-                                _activeFilesSubTab = 1;
-                                _subGallerySelectMode = false;
-                                _subGallerySelectedCount = 0;
-                              }),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: _activeFilesSubTab == 1
-                                      ? pal.surface
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                alignment: Alignment.center,
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      LucideIcons.image,
-                                      size: 15,
-                                      color: _activeFilesSubTab == 1
-                                          ? pal.ink
-                                          : pal.body,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'File Gambar',
-                                      style: AppTheme.jakarta(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: _activeFilesSubTab == 1
-                                            ? pal.ink
-                                            : pal.body,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  _buildGridListToggle(pal),
-                ],
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: _activeFilesSubTab == 0
-              ? PdfGalleryScreen(
-                  key: ValueKey('pdf_gal_$_galleryRefreshNonce'),
-                  isGridView: _isGridView,
-                  onSelectionChange: _handleSubGallerySelection,
-                )
-              : ImageGalleryScreen(
-                  key: ValueKey('img_gal_$_galleryRefreshNonce'),
-                  isGridView: _isGridView,
-                  onSelectionChange: _handleSubGallerySelection,
-                ),
-        ),
-      ],
-    );
-  }
-
-  void _handleSubGallerySelection(
-    bool isSelectMode,
-    int count,
-    VoidCallback onSelectAll,
-    VoidCallback onDelete,
-    VoidCallback onShare,
-    VoidCallback onCancel, [
-    VoidCallback? onCombinePdf,
-  ]) {
-    if (!mounted) return;
-    setState(() {
-      _subGallerySelectMode = isSelectMode;
-      _subGallerySelectedCount = count;
-      _subGallerySelectAll = onSelectAll;
-      _subGalleryDelete = onDelete;
-      _subGalleryShare = onShare;
-      _subGalleryClear = onCancel;
-      _subGalleryCombinePdf = onCombinePdf;
-    });
-  }
-
-  /// Floating bottom navigation dock (no GPU-blocking BackdropFilter blur).
-  Widget _buildBottomFadeAndFloatingDock(AppPalette pal) {
-    final bgColor = pal.canvas;
-    final pillBg = pal.surface.withValues(alpha: 0.97);
-
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
-      child: RepaintBoundary(
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          clipBehavior: Clip.none,
-          children: [
-            IgnorePointer(
-              child: Container(
-                height: 112,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      bgColor.withValues(alpha: 0.0),
-                      bgColor.withValues(alpha: 0.88),
-                      bgColor,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: 22 + MediaQuery.paddingOf(context).bottom * 0.4,
-              ),
-              child: SizedBox(
-                width: 330,
-                height: 72,
-                child: Stack(
-                  alignment: Alignment.bottomCenter,
-                  clipBehavior: Clip.none,
-                  children: [
-                    Container(
-                      width: 330,
-                      height: 72,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: BoxDecoration(
-                        color: pillBg,
-                        borderRadius: BorderRadius.circular(999),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: pal.isDark ? 0.36 : 0.10,
-                            ),
-                            blurRadius: 20,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _FloatingDockTabButton(
-                              icon: LucideIcons.house,
-                              label: 'Beranda',
-                              isSelected: _activeDockTab == 0,
-                              pal: pal,
-                              onTap: () {
-                                if (_activeDockTab != 0) {
-                                  setState(() {
-                                    _activeDockTab = 0;
-                                    _subGallerySelectMode = false;
-                                    _subGallerySelectedCount = 0;
-                                  });
-                                  _loadDocuments();
-                                }
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 124),
-                          Expanded(
-                            child: _FloatingDockTabButton(
-                              icon: LucideIcons.folderOpen,
-                              label: 'Alat & File',
-                              isSelected: _activeDockTab == 1,
-                              pal: pal,
-                              onTap: () {
-                                if (_activeDockTab != 1) {
-                                  setState(() {
-                                    _activeDockTab = 1;
-                                    _isSelectMode = false;
-                                    _selectedDocIds.clear();
-                                  });
-                                }
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Positioned(
-                      top: 8,
-                      child: Semantics(
-                        button: true,
-                        label: 'Pindai dokumen baru',
-                        child: GestureDetector(
-                          onTap: _startNewScan,
-                          child: Container(
-                            width: 116,
-                            height: 56,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: pal.accent,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              'Scan',
-                              style: AppTheme.jakarta(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SecondaryBentoToolCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final AppPalette pal;
-  final VoidCallback onTap;
-
-  const _SecondaryBentoToolCard({
-    required this.icon,
-    required this.title,
-    required this.pal,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: title,
-      child: Material(
-        color: pal.surface,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Container(
-            width: 104,
-            height: 116,
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(icon, size: 24, color: pal.ink),
-                const Spacer(),
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.jakarta(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: pal.ink,
-                    height: 1.2,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _UtilityActionChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final AppPalette pal;
-  final VoidCallback onTap;
-
-  const _UtilityActionChip({
-    required this.icon,
-    required this.label,
-    required this.pal,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: pal.track,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 15, color: pal.ink),
-                const SizedBox(width: 7),
-                Text(
-                  label,
-                  style: AppTheme.jakarta(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.ink,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FloatingDockTabButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool isSelected;
-  final AppPalette pal;
-  final VoidCallback onTap;
-
-  const _FloatingDockTabButton({
-    required this.icon,
-    required this.label,
-    required this.isSelected,
-    required this.pal,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = isSelected ? pal.ink : pal.mute;
-
-    return Semantics(
-      button: true,
-      selected: isSelected,
-      label: label,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 22,
-                color: color,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.jakarta(
-                  fontSize: 10.5,
-                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ThemedActionTile extends StatelessWidget {
-  final AppPalette pal;
-  final IconData icon;
-  final Color accent;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _ThemedActionTile({
-    required this.pal,
-    required this.icon,
-    required this.accent,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: pal.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          child: Row(
-            children: [
-              Icon(icon, color: accent, size: 24),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: AppTheme.jakarta(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: pal.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: AppTheme.jakarta(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: pal.body,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                LucideIcons.chevronRight,
-                size: 18,
-                color: pal.mute,
-              ),
-            ],
-          ),
-        ),
-      ),
+    if (!canDrag) return buildCard(false);
+    return DraggableDocument(
+      document: doc,
+      buildCard: buildCard,
+      onDropped: (source) => _confirmAndMerge(source, doc),
     );
   }
 }

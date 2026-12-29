@@ -4,7 +4,7 @@ DocScanner is an Android app for scanning, editing, organizing, and sharing docu
 
 The app's interface is in Indonesian.
 
-Current version: **2.2.0** ([download](https://github.com/Ov3rkill15/DocScanner/releases/latest), [what changed](https://github.com/Ov3rkill15/DocScanner/releases/tag/v2.2.0))
+Current version: **2.3.0** ([download](https://github.com/Ov3rkill15/DocScanner/releases/latest), [what changed](https://github.com/Ov3rkill15/DocScanner/releases/tag/v2.3.0))
 
 ## Screenshots
 
@@ -37,7 +37,8 @@ _Screenshots are not available yet._
 
 **Exporting**
 
-- PDF with a target size, page numbers, a watermark, and searchable text.
+- PDF pages in the shape of the photo, without a white border around it.
+- PDF with page numbers, a watermark, searchable text, and a target size. It is only exceeded when the text would become unreadable.
 - Export of all pages or a range, as PDF or JPG.
 - Merging PDFs and reordering their pages without rasterizing them again.
 
@@ -69,6 +70,7 @@ You need:
 - JDK 17 or 21 (checked with 21)
 - Android SDK platform 36 and NDK `28.2.13676358`, with `ANDROID_HOME` pointing to the SDK
 - Rust stable, with `cargo-ndk`
+- CMake and Ninja on your `PATH`, for the JPEG encoder. The Android package `cmake;3.22.1` has both
 
 ```bash
 git clone https://github.com/Ov3rkill15/DocScanner.git
@@ -76,17 +78,17 @@ cd DocScanner
 flutter pub get
 
 # Rust libraries for Android
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+rustup target add aarch64-linux-android armv7-linux-androideabi
 cargo install cargo-ndk
-export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.2.13676358"
 cd rust
-cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 24 -o ../android/app/src/main/jniLibs build --release
+cargo ndk -t arm64-v8a -t armeabi-v7a -P 24 -o ../android/app/src/main/jniLibs build --release
 cd ..
 
 flutter build apk --release
 ```
 
-The APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
+The APK is written to `build/app/outputs/flutter-apk/app-release.apk`. It has libraries for `arm64-v8a` and `armeabi-v7a`, the processors of phones. An emulator needs [one more library](CONTRIBUTING.md#emulator).
 
 Run the `cargo ndk` step again after every change in `rust/`. Gradle refuses to build with libraries older than the Rust code.
 
@@ -106,19 +108,19 @@ An `ios/` folder exists, but the native features are only implemented for Androi
 
 ## Privacy
 
-Documents are stored in the app's private folder, and DocScanner has no server or cloud sync. Two parts do use the network:
+Documents are stored in the app's private folder, and DocScanner has no server or cloud sync. The release build has no internet permission, so the app itself cannot send or download anything. Google ML Kit recognizes text inside the app, and cannot send its [usage metrics](https://developers.google.com/ml-kit/terms) from there either.
 
-- Google ML Kit recognizes text on the device, but it [sends usage metrics to Google](https://developers.google.com/ml-kit/terms).
-- The interface font is downloaded from Google Fonts at runtime.
+Two things are outside the app's control:
+
+- Google's document scanner, if you use it instead of the app's own camera, runs in Google Play services, under [Google's terms](https://developers.google.com/ml-kit/terms).
+- What you share or save to Downloads can be read by the apps you choose. The app's private folder is left out of the cloud backup of the phone, but can move along when you set up a new phone from the old one.
 
 ## Roadmap
 
 These are known gaps, not promises:
 
-- Bundle the font, so that the app does not download it.
-- Request fewer permissions.
 - Improve labels for screen readers.
-- Consistent formatting, checked in CI.
+- A formatting check in CI.
 
 Details are in [docs/issue-drafts.md](docs/issue-drafts.md). iOS is not planned for now.
 

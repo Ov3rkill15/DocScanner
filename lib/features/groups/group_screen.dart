@@ -77,12 +77,7 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Future<void> _addGroup() async {
-    final name = await askName(
-      context,
-      title: 'Grup baru',
-      hint: 'Misalnya Dokumen 1',
-      action: 'Buat',
-    );
+    final name = await askName(context, title: 'Grup baru', action: 'Buat');
     if (name != null) {
       await _change(() => _files.createGroup(name, parentId: _id));
     }
@@ -143,20 +138,24 @@ class _GroupScreenState extends State<GroupScreen> {
     );
   }
 
+  /// Whether [document] may be changed: it is not locked, or the fingerprint was right.
+  Future<bool> _unlock(ScanDocument document) async =>
+      await unlockDocument(context, widget.scannerChannel, document) && mounted;
+
   Future<void> _open(ScanDocument document) async {
-    if (!await unlockDocument(context, widget.scannerChannel, document) ||
-        !mounted) {
-      return;
-    }
-    await _afterEditing(await _edit(document), document.name);
+    if (!await _unlock(document)) return;
+    final saved = await _edit(document);
+    // Pages that all went to someone else come back as that other document.
+    final isSame = saved is ScanDocument && saved.id == document.id;
+    await _afterEditing(isSame ? saved : null, document.name);
   }
 
   Future<dynamic> _edit(Object what) => Navigator.push<dynamic>(
-        context,
-        AppRoutes.generateRoute(
-          RouteSettings(name: AppRoutes.editor, arguments: what),
-        ),
-      );
+    context,
+    AppRoutes.generateRoute(
+      RouteSettings(name: AppRoutes.editor, arguments: what),
+    ),
+  );
 
   Future<void> _afterEditing(dynamic saved, String name) async {
     if (saved is ScanDocument && saved.groupId == _id && saved.name != name) {
@@ -210,12 +209,7 @@ class _GroupScreenState extends State<GroupScreen> {
             except: tree.withDescendants(group.id),
           );
           if (target == null) return;
-          await _change(
-            () => _files.updateGroup(
-              group.id,
-              (saved) => saved.parentId = target.id,
-            ),
-          );
+          await _change(() => _files.moveGroup(group.id, target.id));
         },
       ),
       (
@@ -224,8 +218,13 @@ class _GroupScreenState extends State<GroupScreen> {
         () async {
           var isGone = false;
           await _change(
-            () async =>
-                isGone = await deleteGroup(context, _files, tree, group),
+            () async => isGone = await deleteGroup(
+              context,
+              _files,
+              widget.scannerChannel,
+              tree,
+              group,
+            ),
           );
           if (isGone && isThis && mounted) Navigator.pop(context);
         },
@@ -234,30 +233,45 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Future<void> _showMissingActions(Person person) => _showActions(person.name, [
-        (LucideIcons.scanLine, 'Scan', () => _scan(person)),
-        if (person.isListed)
-          (
-            LucideIcons.userX,
-            person.isAbsent ? 'Batalkan tidak hadir' : 'Tandai tidak hadir',
-            () => _change(
-                  () => _files.setAbsent(_id, person.name, !person.isAbsent),
-                ),
-          )
-        else
-          (
-            LucideIcons.trash2,
-            'Hapus nama dari grup',
-            () => _change(() => _files.forgetPerson(_id, person.name)),
-          ),
-      ]);
+    (LucideIcons.scanLine, 'Scan', () => _scan(person)),
+    if (person.isListed)
+      (
+        LucideIcons.userX,
+        person.isAbsent ? 'Batalkan tidak hadir' : 'Tandai tidak hadir',
+        () => _change(
+          () => _files.setAbsent(_id, (
+            name: person.name,
+            number: person.number,
+          ), !person.isAbsent),
+        ),
+      )
+    else
+      (
+        LucideIcons.trash2,
+        'Hapus nama dari grup',
+        () => _change(
+          () => _files.forgetPerson(_id, (
+            name: person.name,
+            number: person.number,
+          )),
+        ),
+      ),
+  ]);
 
   Future<void> _showPersonActions(Person person, ScanDocument document) =>
       _showActions(document.name, [
-        (LucideIcons.scanLine, 'Tambah lembar', () => _scan(person)),
+        (
+          LucideIcons.scanLine,
+          'Tambah lembar',
+          () async {
+            if (await _unlock(document)) await _scan(person);
+          },
+        ),
         (
           LucideIcons.pencil,
           'Ganti nama',
           () async {
+            if (!await _unlock(document) || !mounted) return;
             final name = await askName(
               context,
               title: 'Ganti nama',
@@ -265,11 +279,8 @@ class _GroupScreenState extends State<GroupScreen> {
             );
             if (name == null) return;
             await _change(
-              () => _files.renamePerson(
-                document,
-                from: document.name,
-                to: name,
-              ),
+              () =>
+                  _files.renamePerson(document, from: document.name, to: name),
             );
           },
         ),
@@ -277,9 +288,7 @@ class _GroupScreenState extends State<GroupScreen> {
           LucideIcons.download,
           'Ekspor',
           () async {
-            final mayOpen =
-                await unlockDocument(context, widget.scannerChannel, document);
-            if (!mayOpen || !mounted) return;
+            if (!await _unlock(document) || !mounted) return;
             await showExportDocumentSheet(
               context,
               pages: document.pages,
@@ -293,6 +302,7 @@ class _GroupScreenState extends State<GroupScreen> {
           LucideIcons.folderInput,
           'Pindahkan',
           () async {
+            if (!await _unlock(document) || !mounted) return;
             final target = await pickGroup(context, _files, _tree!);
             if (target == null) return;
             await _change(() => _files.moveToGroup({document.id}, target.id));
@@ -302,10 +312,12 @@ class _GroupScreenState extends State<GroupScreen> {
           LucideIcons.trash2,
           'Hapus',
           () async {
+            if (!await _unlock(document) || !mounted) return;
             final confirmed = await confirmDelete(
               context,
               title: 'Hapus scan "${document.name}"?',
-              message: '${document.pageCount} lembar hasil scan akan terhapus. '
+              message:
+                  '${document.pageCount} lembar hasil scan akan terhapus. '
                   'Namanya tetap ada di grup.',
             );
             if (!confirmed) return;
@@ -442,8 +454,8 @@ class _GroupScreenState extends State<GroupScreen> {
                   subtitle: owner == null
                       ? 'Belum ada, tempel dari Excel atau WhatsApp'
                       : owner == group
-                          ? '${owner.names.length} nama'
-                          : '${owner.names.length} nama dari ${owner.name}',
+                      ? '${owner.names.length} nama'
+                      : '${owner.names.length} nama dari ${owner.name}',
                   onTap: () => _editNames(owner ?? group),
                 ),
               ),
@@ -461,13 +473,14 @@ class _GroupScreenState extends State<GroupScreen> {
               ),
             ),
           _tiles(
-              groups,
-              (inner) => LibraryTile.group(
-                    inner,
-                    tree,
-                    onTap: () => _openGroup(inner.id),
-                    onMore: () => _showGroupActions(inner),
-                  )),
+            groups,
+            (inner) => LibraryTile.group(
+              inner,
+              tree,
+              onTap: () => _openGroup(inner.id),
+              onMore: () => _showGroupActions(inner),
+            ),
+          ),
           _tiles(people, (person) {
             final document = person.document;
             return LibraryTile.person(
@@ -505,15 +518,15 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Widget _tiles<T>(List<T> items, Widget Function(T) build) => SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        sliver: SliverList.builder(
-          itemCount: items.length,
-          itemBuilder: (_, i) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: build(items[i]),
-          ),
-        ),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    sliver: SliverList.builder(
+      itemCount: items.length,
+      itemBuilder: (_, i) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: build(items[i]),
+      ),
+    ),
+  );
 
   Widget _buildButtons(GroupTree tree, {required bool hasGroups}) {
     if (hasGroups) {
@@ -534,8 +547,8 @@ class _GroupScreenState extends State<GroupScreen> {
               isNew
                   ? 'Mulai scan'
                   : next == null
-                      ? 'Scan orang baru'
-                      : 'Lanjut scan $next',
+                  ? 'Scan orang baru'
+                  : 'Lanjut scan $next',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

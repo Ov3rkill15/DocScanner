@@ -52,9 +52,8 @@ class _MergePdfSheetState extends State<MergePdfSheet> {
       final picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
-        allowMultiple: true,
       );
-      for (final file in picked?.files ?? const <PlatformFile>[]) {
+      for (final file in picked) {
         if (file.path == null) continue;
         final imported = await widget.fileService.importExternalPdf(file.path!);
         if (!mounted) return;
@@ -68,16 +67,17 @@ class _MergePdfSheetState extends State<MergePdfSheet> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Gagal mengimpor PDF: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal mengimpor PDF: $e')));
     } finally {
       if (mounted) setState(() => _importing = false);
     }
   }
 
   void _toggle(String path) => setState(() {
-        if (!_selected.remove(path)) _selected.add(path);
-      });
+    if (!_selected.remove(path)) _selected.add(path);
+  });
 
   @override
   Widget build(BuildContext context) {

@@ -1,0 +1,4 @@
+# libjpeg-turbo is built with CMake. When building for Android, use Ninja. CMake would otherwise pick
+# Visual Studio on Windows, which cannot build for Android.
+[env]
+TARGET_CMAKE_GENERATOR = "Ninja"

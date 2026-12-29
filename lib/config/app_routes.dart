@@ -43,16 +43,12 @@ class AppRoutes {
           return _buildRoute(
             CropScreen(
               imagePath: arg['imagePath'] as String,
-              initialRotationQuarters:
-                  (arg['rotationQuarters'] as int?) ?? 0,
+              initialRotationQuarters: (arg['rotationQuarters'] as int?) ?? 0,
             ),
             routeSettings,
           );
         }
-        return _buildRoute(
-          CropScreen(imagePath: arg as String),
-          routeSettings,
-        );
+        return _buildRoute(CropScreen(imagePath: arg as String), routeSettings);
 
       case editor:
         final arg = routeSettings.arguments;
@@ -68,11 +64,10 @@ class AppRoutes {
             documentId: args['documentId'] as String?,
             pageIds: args['pageIds'] as List<String>?,
             initialDocumentName: args['documentName'] as String?,
-            initialCategory: (args['category'] as String?) ??
-                DocumentCategories.document,
+            initialCategory:
+                (args['category'] as String?) ?? DocumentCategories.document,
             groupId: args['groupId'] as String?,
-            autoOpenInspectorTab:
-                args['autoOpenInspectorTab'] as InspectorTab?,
+            autoOpenInspectorTab: args['autoOpenInspectorTab'] as InspectorTab?,
           ),
           routeSettings,
         );
@@ -113,8 +108,7 @@ class AppRoutes {
       settings: routeSettings,
       pageBuilder: (context, animation, secondaryAnimation) => page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final disable =
-            MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        final disable = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
         if (disable) {
           return child;
         }
@@ -129,10 +123,7 @@ class AppRoutes {
         ).animate(curved);
         return FadeTransition(
           opacity: curved,
-          child: SlideTransition(
-            position: slide,
-            child: child,
-          ),
+          child: SlideTransition(position: slide, child: child),
         );
       },
       transitionDuration: const Duration(milliseconds: 190),

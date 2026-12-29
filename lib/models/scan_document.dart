@@ -14,16 +14,10 @@ class DocumentCategories {
   /// Tag of an A4 sheet with both sides of a card, which is upright unlike a single card.
   static const String idCardSheetTag = 'KTP 2 Sisi';
 
-  static const List<String> filterOrder = [
-    all,
-    document,
-    pdf,
-    idCard,
-    receipt,
-  ];
+  static const List<String> filterOrder = [all, document, pdf, idCard, receipt];
 }
 
-/// Represents a multi-page scanned document persisted in documents.json (schemaVersion: 2).
+/// Represents a multi-page scanned document saved by a LibraryStore (schemaVersion: 2).
 /// Supports dynamic multi-tags (`tags`), biometric lock (`isLocked`), and cached on-disk metrics
 /// so 120Hz library scrolling performs zero disk I/O.
 class ScanDocument {
@@ -37,6 +31,9 @@ class ScanDocument {
 
   /// The [DocGroup] this lies in; null on the home screen.
   String? groupId;
+
+  /// The number of this person in the group; see [GroupTree.peopleIn].
+  int? number;
   final List<String> tags;
   bool isLocked;
   bool hasOcr;
@@ -58,6 +55,7 @@ class ScanDocument {
     required this.folderPath,
     this.category = DocumentCategories.document,
     this.groupId,
+    this.number,
     List<String>? tags,
     String? smartTag,
     this.isLocked = false,
@@ -68,12 +66,12 @@ class ScanDocument {
     DateTime? createdAt,
     DateTime? updatedAt,
     List<ScanPage>? pages,
-  })  : tags = _normalizeTags(tags, smartTag),
-        pages = pages ?? [],
-        createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? DateTime.now(),
-        hasOcr = hasOcr ?? false,
-        hasSignature = hasSignature ?? false {
+  }) : tags = _normalizeTags(tags, smartTag),
+       pages = pages ?? [],
+       createdAt = createdAt ?? DateTime.now(),
+       updatedAt = updatedAt ?? DateTime.now(),
+       hasOcr = hasOcr ?? false,
+       hasSignature = hasSignature ?? false {
     syncMetadataFlags();
   }
 
@@ -176,10 +174,7 @@ class ScanDocument {
   /// Concatenates all cached OCR text across pages for instant full-text search on HomeScreen.
   String get searchableOcrText {
     if (pages.isEmpty) return '';
-    return pages
-        .map((p) => p.cachedOcr?.fullText ?? '')
-        .where((t) => t.isNotEmpty)
-        .join('\n');
+    return pages.map((p) => p.ocrText).where((t) => t.isNotEmpty).join('\n');
   }
 
   /// Computes total on-disk bytes once and caches it in memory for jank-free 120Hz scrolling.
@@ -208,9 +203,7 @@ class ScanDocument {
   }
 
   void syncMetadataFlags() {
-    hasOcr = pages.any(
-      (p) => p.cachedOcr != null && p.cachedOcr!.fullText.trim().isNotEmpty,
-    );
+    hasOcr = pages.any((p) => p.ocrText.trim().isNotEmpty);
     hasSignature = pages.any((p) => p.recipe.signatures.isNotEmpty);
     for (int i = 0; i < pages.length; i++) {
       pages[i].orderIndex = i;
@@ -243,7 +236,7 @@ class ScanDocument {
     updatedAt = DateTime.now();
   }
 
-  Map<String, dynamic> toJson() {
+  Map<String, dynamic> toJson({bool withText = true}) {
     syncMetadataFlags();
     return {
       'schemaVersion': currentSchemaVersion,
@@ -252,6 +245,7 @@ class ScanDocument {
       'folderPath': folderPath,
       'category': category,
       if (groupId != null) 'groupId': groupId,
+      if (groupId != null && number != null) 'number': number,
       'tags': List<String>.from(tags),
       'smartTag': smartTag,
       'isLocked': isLocked,
@@ -261,32 +255,39 @@ class ScanDocument {
       'thumbnailPath': thumbnailPath,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
-      'pages': pages.map((p) => p.toJson()).toList(),
+      'pages': [for (final page in pages) page.toJson(withText: withText)],
     };
   }
 
   /// Deserializes v2 ScanDocument and deterministically migrates legacy v1 entries without data loss.
-  factory ScanDocument.fromJson(Map<String, dynamic> json) {
-    final pages = (json['pages'] as List<dynamic>?)
-            ?.map((p) => ScanPage.fromJson(p as Map<String, dynamic>))
-            .toList() ??
-        <ScanPage>[];
+  /// [texts] has the recognized text by page, where it was saved on its own.
+  factory ScanDocument.fromJson(
+    Map<String, dynamic> json, {
+    Map<String, StoredText> texts = const {},
+  }) {
+    final pages = [
+      for (final page
+          in (json['pages'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>())
+        ScanPage.fromJson(page, text: texts[page['id']]),
+    ];
     final pdfPath = json['pdfPath'] as String?;
     final rawCategory = json['category'] as String?;
     final migratedCategory = (rawCategory != null && rawCategory.isNotEmpty)
         ? rawCategory
         : (pdfPath != null && pdfPath.isNotEmpty
-            ? DocumentCategories.pdf
-            : DocumentCategories.document);
+              ? DocumentCategories.pdf
+              : DocumentCategories.document);
 
-    final rawTags =
-        (json['tags'] as List<dynamic>?)?.whereType<String>().toList();
+    final rawTags = (json['tags'] as List<dynamic>?)
+        ?.whereType<String>()
+        .toList();
 
-    final hasOcrFlag = (json['hasOcr'] as bool?) ??
-        pages.any(
-          (p) => p.cachedOcr != null && p.cachedOcr!.fullText.trim().isNotEmpty,
-        );
-    final hasSigFlag = (json['hasSignature'] as bool?) ??
+    final hasOcrFlag =
+        (json['hasOcr'] as bool?) ??
+        pages.any((p) => p.ocrText.trim().isNotEmpty);
+    final hasSigFlag =
+        (json['hasSignature'] as bool?) ??
         pages.any((p) => p.recipe.signatures.isNotEmpty);
 
     return ScanDocument(
@@ -297,6 +298,7 @@ class ScanDocument {
       folderPath: json['folderPath'] as String? ?? '',
       category: migratedCategory,
       groupId: json['groupId'] as String?,
+      number: (json['number'] as num?)?.toInt(),
       tags: rawTags,
       smartTag: rawTags == null ? json['smartTag'] as String? : null,
       isLocked: (json['isLocked'] as bool?) ?? false,

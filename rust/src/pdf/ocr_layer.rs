@@ -24,6 +24,8 @@ pub fn sanitize_and_escape_pdf_text(input: &str) -> String {
                 '\u{201C}' | '\u{201D}' => out.push('"'),
                 '\u{2013}' | '\u{2014}' => out.push('-'),
                 '\u{2022}' => out.push('*'),
+                '\u{2026}' => out.push_str("\\205"),
+                '\u{20AC}' => out.push_str("\\200"),
                 _ => out.push('?'),
             }
         }
@@ -76,6 +78,21 @@ pub fn append_invisible_ocr_stream(
             buf,
             "BT\n/F1 {:.2} Tf\n3 Tr\n{:.1} Tz\n1 0 0 1 {:.2} {:.2} Tm\n({}) Tj\nET",
             font_size_pt, tz_pct, x_pt, y_pt, escaped
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_is_written_in_the_encoding_of_the_font() {
+        assert_eq!(sanitize_and_escape_pdf_text("a (1) \\"), "a \\(1\\) \\\\");
+        assert_eq!(sanitize_and_escape_pdf_text("Résumé 5"), "R\\351sum\\351 5");
+        assert_eq!(
+            sanitize_and_escape_pdf_text("\u{201C}Ma\u{2019}ruf\u{201D} \u{20AC}5\u{2026}"),
+            "\"Ma'ruf\" \\2005\\205"
         );
     }
 }

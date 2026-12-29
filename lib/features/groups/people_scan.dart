@@ -14,18 +14,29 @@ import '../editor/editor_controller.dart';
 class ScanPerson {
   final String name;
   final bool isListed;
+
+  /// Their number in the group; null for someone new, who gets one when saved.
+  final int? number;
   final String documentId;
   bool isScanned;
   bool isAbsent;
 
+  /// Whether their scan opens only with a fingerprint.
+  final bool isLocked;
+
   ScanPerson(
     this.name, {
     this.isListed = false,
+    this.number,
     String? documentId,
     this.isAbsent = false,
-  })  : isScanned = documentId != null,
-        documentId = documentId ??
-            'doc_${const Uuid().v4().replaceAll('-', '').substring(0, 12)}';
+    this.isLocked = false,
+  }) : isScanned = documentId != null,
+       documentId =
+           documentId ??
+           'doc_${const Uuid().v4().replaceAll('-', '').substring(0, 12)}';
+
+  PersonKey get key => (name: name, number: number);
 }
 
 /// Scans one person after another in a group, without leaving the camera in between.
@@ -52,16 +63,18 @@ class PeopleScan extends ChangeNotifier {
 
   /// Starts with [start], or else with whoever is next.
   PeopleScan(this._files, GroupTree tree, this.groupId, {Person? start})
-      : groupName = tree[groupId]?.name ?? '',
-        people = [
-          for (final person in tree.peopleIn(groupId))
-            ScanPerson(
-              person.name,
-              isListed: person.isListed,
-              documentId: person.document?.id,
-              isAbsent: person.isAbsent,
-            ),
-        ] {
+    : groupName = tree[groupId]?.name ?? '',
+      people = [
+        for (final person in tree.peopleIn(groupId))
+          ScanPerson(
+            person.name,
+            isListed: person.isListed,
+            number: person.number,
+            documentId: person.document?.id,
+            isAbsent: person.isAbsent,
+            isLocked: person.document?.isLocked ?? false,
+          ),
+      ] {
     final first = start ?? tree.nextIn(groupId);
     final index = first == null ? -1 : tree.peopleIn(groupId).indexOf(first);
     _position = index;
@@ -73,11 +86,14 @@ class PeopleScan extends ChangeNotifier {
   /// Who comes after [current].
   String get nextName => _next()?.name ?? _unnamed(besides: current);
 
-  ScanOwner get owner => (
-        groupId: groupId,
-        name: current.name,
-        documentId: current.documentId,
-      );
+  ScanOwner get owner => _ownerOf(current);
+
+  ScanOwner _ownerOf(ScanPerson person) => (
+    groupId: groupId,
+    name: person.name,
+    number: person.number,
+    documentId: person.documentId,
+  );
 
   /// Done once everyone handed over so far is saved.
   Future<void> get done => _saving;
@@ -100,14 +116,10 @@ class PeopleScan extends ChangeNotifier {
         return;
       }
       try {
-        await savePerson(
-          _files,
-          (groupId: groupId, name: person.name, documentId: person.documentId),
-          taken,
-        );
-        if (wasAbsent) await _files.setAbsent(groupId, person.name, false);
+        await savePerson(_files, _ownerOf(person), taken);
+        if (wasAbsent) await _files.setAbsent(groupId, person.key, false);
         // Scanned again, so a later change of name must not bring the old one back.
-        if (!wasScanned) await _files.forgetPerson(groupId, person.name);
+        if (!wasScanned) await _files.forgetPerson(groupId, person.key);
       } catch (e) {
         debugPrint('PeopleScan: $e');
         person.isScanned = wasScanned;
@@ -121,7 +133,7 @@ class PeopleScan extends ChangeNotifier {
     final person = current..isAbsent = true;
     hasWork = true;
     _advance();
-    _enqueue(() => _files.setAbsent(groupId, person.name, true));
+    _enqueue(() => _files.setAbsent(groupId, person.key, true));
   }
 
   /// Goes on with [person]. The pages taken since the last one are theirs then.
@@ -132,14 +144,12 @@ class PeopleScan extends ChangeNotifier {
     _changed();
   }
 
-  /// Goes on with someone by name, who may not be on the list.
-  void chooseName(String name) {
+  /// Someone by name, who may not be on the list.
+  ScanPerson personNamed(String name) {
     final known = people.where((p) => GroupTree.sameName(p.name, name));
-    choose(
-      known.where((p) => !p.isScanned).firstOrNull ??
-          known.firstOrNull ??
-          ScanPerson(name),
-    );
+    return known.where((p) => !p.isScanned).firstOrNull ??
+        known.firstOrNull ??
+        ScanPerson(name);
   }
 
   void _advance() {
@@ -163,15 +173,18 @@ class PeopleScan extends ChangeNotifier {
     return null;
   }
 
-  String _unnamed({ScanPerson? besides}) => GroupTree.unnamedAfter(
-        [for (final person in people) person.name, besides?.name ?? ''],
-        scanned: scanned + (besides != null && !besides.isScanned ? 1 : 0),
-      );
+  String _unnamed({ScanPerson? besides}) => GroupTree.unnamedAfter([
+    for (final person in people) person.name,
+    besides?.name ?? '',
+  ], scanned: scanned + (besides != null && !besides.isScanned ? 1 : 0));
 
   void _enqueue(Future<void> Function() step) {
-    _saving = _saving.then((_) => step()).catchError((Object e) {
-      debugPrint('PeopleScan: $e');
-    }).then((_) => _changed());
+    _saving = _saving
+        .then((_) => step())
+        .catchError((Object e) {
+          debugPrint('PeopleScan: $e');
+        })
+        .then((_) => _changed());
   }
 
   void _changed() {
@@ -196,15 +209,16 @@ Future<void> savePerson(
     ScanSession.setIssue(page.path, page.issue?.label);
   }
   // A page that takes this long to read keeps the direction the phone was held in.
-  await PageDirection.checked(paths)
-      .timeout(const Duration(seconds: 8), onTimeout: () {});
-  final exists =
-      (await files.loadDocuments()).any((doc) => doc.id == owner.documentId);
+  await PageDirection.checked(
+    paths,
+  ).timeout(const Duration(seconds: 8), onTimeout: () {});
+  final exists = await files.hasDocument(owner.documentId);
   final editor = EditorController.fromImagePaths(
     paths,
     documentId: owner.documentId,
     documentName: owner.name,
     groupId: owner.groupId,
+    number: owner.number,
     initialFilter: SettingsService.notifier.value.defaultFilter,
     fileService: files,
     imagingService: RustImagingService(fileService: files),

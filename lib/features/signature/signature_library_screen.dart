@@ -84,8 +84,8 @@ class _SignatureLibraryScreenState extends State<SignatureLibraryScreen> {
               child: signatures == null
                   ? const Center(child: CircularProgressIndicator())
                   : signatures.isEmpty
-                      ? _buildEmpty(pal)
-                      : _buildGrid(pal, signatures),
+                  ? _buildEmpty(pal)
+                  : _buildGrid(pal, signatures),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),

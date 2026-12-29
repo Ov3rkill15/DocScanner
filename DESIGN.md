@@ -25,7 +25,7 @@ Strategi: **restrained** — permukaan netral, aksen hanya untuk aksi & status. 
 
 ## Typography
 
-Satu keluarga: **Plus Jakarta Sans** (google_fonts), w400–w800. Skala tetap (bukan fluid): display 32/28, headline 24/20, title 18/16, body 16/14, label 14/12. Letter-spacing display -1.0/-0.5.
+Satu keluarga: **Plus Jakarta Sans** (`assets/fonts/`, satu berkas per ketebalan), w400–w800. Skala tetap (bukan fluid): display 32/28, headline 24/20, title 18/16, body 16/14, label 14/12. Letter-spacing display -1.0/-0.5.
 
 ## Shape & Spacing
 
@@ -41,6 +41,10 @@ Satu keluarga: **Plus Jakarta Sans** (google_fonts), w400–w800. Skala tetap (b
 - Pilihan aktif (kategori, ukuran, tag): isi `ink`, teks `canvas`. Aksen hanya untuk aksi.
 - Switch: jalur sage saat aktif, `handle` saat mati, thumb putih, tanpa garis tepi.
 - Tanpa glow, busur dekoratif, atau tombol yang menonjol keluar dari dock.
+
+## Kolom isian
+
+- Tanpa teks contoh di dalam kolom (`hintText`). Yang perlu diisi dijelaskan oleh label atau judulnya, dan pembaca layar mendapat label lewat `Semantics`.
 
 ## Logo
 

@@ -16,7 +16,7 @@ import '../../src/rust/api/pdf_api.dart' as rust_pdf;
 /// The PDF of one person: "1. Alwan.pdf".
 typedef PersonPdf = ({String label, ScanDocument document});
 
-/// One group with its people, numbered in the order they were scanned. [folder] is the way to it
+/// One group with its people, each with their own number (see [GroupTree.peopleIn]). [folder] is the way to it
 /// from the exported group, empty for that group itself.
 typedef PdfFolder = ({DocGroup group, String folder, List<PersonPdf> people});
 
@@ -24,19 +24,21 @@ typedef PdfFolder = ({DocGroup group, String folder, List<PersonPdf> people});
 List<PdfFolder> pdfFolders(GroupTree tree, String id) {
   final folders = <PdfFolder>[];
   void add(DocGroup group, String folder) {
-    final documents = tree.documentsIn(group.id);
-    if (documents.isNotEmpty) {
-      final digits = '${documents.length}'.length;
+    final people = tree.peopleIn(group.id);
+    if (people.any((person) => person.document != null)) {
+      final digits = '${people.last.number}'.length;
       folders.add((
         group: group,
         folder: folder,
         people: [
-          for (final (i, document) in documents.indexed)
-            (
-              label: '${'${i + 1}'.padLeft(digits, '0')}. '
-                  '${safeName(document.name)}',
-              document: document,
-            ),
+          for (final person in people)
+            if (person.document case final document?)
+              (
+                label:
+                    '${'${person.number}'.padLeft(digits, '0')}. '
+                    '${safeName(document.name)}',
+                document: document,
+              ),
         ],
       ));
     }
@@ -77,14 +79,17 @@ class PeopleExport {
     PdfService? pdf,
     NativeScannerChannel? channel,
     Future<Directory> Function()? tempDir,
-  })  : _pdf = pdf ?? PdfService(),
-        _channel = channel ?? NativeScannerChannel(),
-        _tempDir = tempDir ?? getTemporaryDirectory;
+  }) : _pdf = pdf ?? PdfService(),
+       _channel = channel ?? NativeScannerChannel(),
+       _tempDir = tempDir ?? getTemporaryDirectory;
 
   bool _isCancelled = false;
 
   /// The labels of the people whose PDF could not be made.
   final List<String> failed = [];
+
+  /// The labels of the people whose PDF is larger than the chosen size.
+  final List<String> tooLarge = [];
   int made = 0;
 
   /// Stops after the person who is being worked on.
@@ -105,6 +110,7 @@ class PeopleExport {
   }) async {
     _isCancelled = false;
     failed.clear();
+    tooLarge.clear();
     made = 0;
     await clean();
     final files = await _files;
@@ -113,8 +119,9 @@ class PeopleExport {
     for (final (:group, :folder, :people) in folders) {
       for (final (:label, :document) in people) {
         if (_isCancelled) return false;
+        final name = folder.isEmpty ? label : '${group.name}: $label';
         try {
-          await _pdf.buildPdfFromPages(
+          final built = await _pdf.buildPdfFromPages(
             pages: document.pages,
             title: document.name,
             targetSizeMb: size.targetMb,
@@ -124,8 +131,14 @@ class PeopleExport {
             outputPath: p.join(files.path, folder, '$label.pdf'),
           );
           made++;
+          if (CompressionLevel.isOver(
+            size.targetMb,
+            built.finalBytes.toInt(),
+          )) {
+            tooLarge.add(name);
+          }
         } catch (_) {
-          failed.add(folder.isEmpty ? label : '${group.name}: $label');
+          failed.add(name);
         }
         onProgress(made + failed.length);
       }

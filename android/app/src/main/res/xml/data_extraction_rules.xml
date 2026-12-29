@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later.
+
+     Scans hold ID cards and signed papers, and the app promises that nothing is uploaded, so
+     nothing goes into the cloud backup of the phone.
+
+     There is no <device-transfer> section on purpose: without one, everything moves along when
+     someone sets up a new phone from the old one. That copy goes straight from phone to phone.
+     Whether android:allowBackup="false" also stops it depends on the phone maker; Android itself
+     allows it. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cloud-backup>
+</data-extraction-rules>

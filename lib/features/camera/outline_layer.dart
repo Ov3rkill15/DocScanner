@@ -55,8 +55,8 @@ class _OutlineLayerState extends State<OutlineLayer>
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-        child: CustomPaint(painter: _OutlinePainter(_model), size: Size.infinite),
-      );
+    child: CustomPaint(painter: _OutlinePainter(_model), size: Size.infinite),
+  );
 }
 
 class _OutlineModel extends ChangeNotifier {
@@ -101,15 +101,17 @@ class _OutlinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (model.corners.length != 4 || model.opacity < 0.02) return;
     final points = [
-      for (final c in model.corners) Offset(c.dx * size.width, c.dy * size.height),
+      for (final c in model.corners)
+        Offset(c.dx * size.width, c.dy * size.height),
     ];
     final path = Path()..addPolygon(points, true);
     final steady = model.steadiness.clamp(0.0, 1.0);
     canvas.drawPath(
       path,
       Paint()
-        ..color = AppColors.sage
-            .withValues(alpha: (0.14 + 0.16 * steady) * model.opacity),
+        ..color = AppColors.sage.withValues(
+          alpha: (0.14 + 0.16 * steady) * model.opacity,
+        ),
     );
     canvas.drawPath(
       path,
@@ -117,8 +119,11 @@ class _OutlinePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5 + steady
         ..strokeJoin = StrokeJoin.round
-        ..color = Color.lerp(Colors.white, AppColors.sageTextLight, steady)!
-            .withValues(alpha: model.opacity),
+        ..color = Color.lerp(
+          Colors.white,
+          AppColors.sageTextLight,
+          steady,
+        )!.withValues(alpha: model.opacity),
     );
   }
 

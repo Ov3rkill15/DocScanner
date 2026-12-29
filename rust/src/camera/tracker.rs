@@ -69,17 +69,27 @@ impl QuadTracker {
             self.missed += 1;
             self.last_found = None;
             if self.missed > MAX_MISSED {
-                *self = Self { missed: self.missed, ..Self::default() };
+                *self = Self {
+                    missed: self.missed,
+                    ..Self::default()
+                };
             }
             return self.in_doubt();
         };
         self.missed = 0;
 
-        let agrees = self.last_found.as_ref().is_some_and(|l| max_corner_shift(l, &found) <= JUMP);
+        let agrees = self
+            .last_found
+            .as_ref()
+            .is_some_and(|l| max_corner_shift(l, &found) <= JUMP);
         self.agreeing = if agrees { self.agreeing + 1 } else { 1 };
         self.last_found = Some(found.clone());
 
-        let needed = if self.at_rest { CONFIRM_AT_REST } else { CONFIRM_MOVING };
+        let needed = if self.at_rest {
+            CONFIRM_AT_REST
+        } else {
+            CONFIRM_MOVING
+        };
         let smoothed = match &mut self.smooth {
             Some(smooth) if max_corner_shift(&smooth.quad, &found) <= JUMP => {
                 smooth.follow(&found, now_ms);
@@ -101,16 +111,25 @@ impl QuadTracker {
             }
         };
         self.steadiness = (now_ms.saturating_sub(since) as f32 / STEADY_MS as f32).min(1.0);
-        Tracked { quad: self.shown.clone(), steadiness: self.steadiness }
+        Tracked {
+            quad: self.shown.clone(),
+            steadiness: self.steadiness,
+        }
     }
 
     fn in_doubt(&self) -> Tracked {
-        Tracked { quad: self.shown.clone(), steadiness: self.steadiness.min(IN_DOUBT) }
+        Tracked {
+            quad: self.shown.clone(),
+            steadiness: self.steadiness.min(IN_DOUBT),
+        }
     }
 
     fn show(&mut self, smoothed: &Quad, now_ms: u64) {
         if self.at_rest {
-            let away = self.shown.as_ref().map_or(1.0, |s| max_corner_shift(s, smoothed));
+            let away = self
+                .shown
+                .as_ref()
+                .map_or(1.0, |s| max_corner_shift(s, smoothed));
             if away <= WAKE_SHIFT {
                 return;
             }
@@ -138,7 +157,12 @@ struct Smooth {
 
 impl Smooth {
     fn new(quad: Quad, now_ms: u64) -> Self {
-        Self { last_found: quad.clone(), quad, speed: [(0.0, 0.0); 4], at_ms: now_ms }
+        Self {
+            last_found: quad.clone(),
+            quad,
+            speed: [(0.0, 0.0); 4],
+            at_ms: now_ms,
+        }
     }
 
     fn follow(&mut self, found: &Quad, now_ms: u64) {
@@ -163,7 +187,9 @@ impl Smooth {
 enum LastShot {
     Page(PageLook),
     /// Taken by hand while no outline was visible.
-    Unseen { at_ms: u64 },
+    Unseen {
+        at_ms: u64,
+    },
 }
 
 /// Decides when to take the next page without a tap, and never takes the same page twice.
@@ -199,9 +225,16 @@ impl AutoShutter {
 
         if !matches!(&self.settled, Some(s) if s.view.movement(look) <= SAME_VIEW) {
             let (view, since) = (look.clone(), now_ms);
-            self.settled = Some(Settled { view, since, other_frames: 0, same_until: 0 });
+            self.settled = Some(Settled {
+                view,
+                since,
+                other_frames: 0,
+                same_until: 0,
+            });
         }
-        let Some(settled) = &mut self.settled else { return false };
+        let Some(settled) = &mut self.settled else {
+            return false;
+        };
         let quiet = steadiness >= 1.0 && now_ms.saturating_sub(settled.since) >= SETTLE_MS;
 
         match &self.last_shot {
@@ -211,7 +244,11 @@ impl AutoShutter {
                     return false;
                 }
                 if settled.other_frames < OTHER_FRAMES {
-                    let allowed = if self.removed { SAME_PAGE } else { SAME_UNTOUCHED };
+                    let allowed = if self.removed {
+                        SAME_PAGE
+                    } else {
+                        SAME_UNTOUCHED
+                    };
                     if last.difference(look) > allowed {
                         settled.other_frames += 1;
                     } else {
@@ -251,8 +288,7 @@ mod tests {
     use crate::pipeline::recipe::Point2D;
 
     fn quad(offset: f32) -> Quad {
-        [(0.2, 0.2), (0.7, 0.2), (0.7, 0.8), (0.2, 0.8)]
-            .map(|(x, y)| Point2D { x: x + offset, y })
+        [(0.2, 0.2), (0.7, 0.2), (0.7, 0.8), (0.2, 0.8)].map(|(x, y)| Point2D { x: x + offset, y })
     }
 
     /// Repeatable noise between -1.0 and 1.0.
@@ -290,7 +326,11 @@ mod tests {
         let resting = tracker.shown.clone().unwrap();
         for i in 45..345 {
             let shown = tracker.update(Some(shaky(0.0, 0.004, &mut seed)), 33 * i);
-            assert_eq!(max_corner_shift(&resting, &shown.quad.unwrap()), 0.0, "frame {i}");
+            assert_eq!(
+                max_corner_shift(&resting, &shown.quad.unwrap()),
+                0.0,
+                "frame {i}"
+            );
             assert_eq!(shown.steadiness, 1.0);
         }
     }
@@ -365,10 +405,18 @@ mod tests {
         assert!(hold(&mut shutter, &first, &mut now));
         shutter.shot_taken(Some(first), now);
         for (x, y) in [(45.0, 40.0), (52.0, 44.0), (75.0, 70.0)] {
-            assert!(!hold(&mut shutter, &look(&sheet, &corners(x, y, 380.0)), &mut now));
+            assert!(!hold(
+                &mut shutter,
+                &look(&sheet, &corners(x, y, 380.0)),
+                &mut now
+            ));
         }
         remove(&mut shutter, &mut now);
-        assert!(!hold(&mut shutter, &look(&sheet, &corners(60.0, 50.0, 370.0)), &mut now));
+        assert!(!hold(
+            &mut shutter,
+            &look(&sheet, &corners(60.0, 50.0, 370.0)),
+            &mut now
+        ));
     }
 
     #[test]
@@ -378,7 +426,10 @@ mod tests {
         shutter.shot_taken(Some(look(&form(1), &quad)), now);
         remove(&mut shutter, &mut now);
         let next = look(&form(2), &corners(50.0, 45.0, 375.0));
-        assert!(!shutter.should_fire(Some(&next), 1.0, now + 33), "still settling");
+        assert!(
+            !shutter.should_fire(Some(&next), 1.0, now + 33),
+            "still settling"
+        );
         assert!(hold(&mut shutter, &next, &mut now));
     }
 

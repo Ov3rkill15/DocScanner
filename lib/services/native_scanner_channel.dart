@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'scan_session.dart';
+
 /// OS-level Android MethodChannel bridge for ML Kit Document Scanner, Share/Shortcut intents,
 /// Scoped Storage public exports (MediaStore / SAF), BiometricPrompt lock, and native PdfRenderer thumbnails.
 class NativeScannerChannel {
@@ -12,8 +14,9 @@ class NativeScannerChannel {
   /// Returns an empty list when the user cancels; throws when the scanner cannot run,
   /// so the caller can say so instead of appearing to do nothing.
   Future<List<String>> scanDocument() async {
-    final List<dynamic>? paths =
-        await _channel.invokeMethod<List<dynamic>>('scanDocument');
+    final List<dynamic>? paths = await _channel.invokeMethod<List<dynamic>>(
+      'scanDocument',
+    );
     return paths?.cast<String>() ?? const [];
   }
 
@@ -46,8 +49,9 @@ class NativeScannerChannel {
   /// Consumes pending ACTION_SEND / ACTION_SEND_MULTIPLE shared image paths copied to cacheDir.
   Future<List<String>> getSharedImages() async {
     try {
-      final List<dynamic>? paths =
-          await _channel.invokeMethod<List<dynamic>>('getSharedImages');
+      final List<dynamic>? paths = await _channel.invokeMethod<List<dynamic>>(
+        'getSharedImages',
+      );
       return paths?.cast<String>() ?? const [];
     } catch (e) {
       debugPrint('NativeScannerChannel.getSharedImages error: $e');
@@ -58,8 +62,9 @@ class NativeScannerChannel {
   /// Consumes pending ACTION_SEND / ACTION_SEND_MULTIPLE shared PDF paths copied to cacheDir.
   Future<List<String>> getSharedPdfs() async {
     try {
-      final List<dynamic>? paths =
-          await _channel.invokeMethod<List<dynamic>>('getSharedPdfs');
+      final List<dynamic>? paths = await _channel.invokeMethod<List<dynamic>>(
+        'getSharedPdfs',
+      );
       return paths?.cast<String>() ?? const [];
     } catch (e) {
       debugPrint('NativeScannerChannel.getSharedPdfs error: $e');
@@ -67,11 +72,24 @@ class NativeScannerChannel {
     }
   }
 
+  /// Takes the pages that Google's scanner delivered after Android had closed the app behind it, so
+  /// no [scanDocument] was waiting for them. They are in the folder of [ScanSession] already.
+  Future<List<String>> getRecoveredScan() async {
+    try {
+      final paths = await _channel.invokeListMethod<String>('getRecoveredScan');
+      return paths ?? const [];
+    } catch (e) {
+      debugPrint('NativeScannerChannel.getRecoveredScan error: $e');
+      return const [];
+    }
+  }
+
   /// Returns and clears the QUICK_SCAN launcher shortcut flag.
   Future<bool> consumeQuickScanFlag() async {
     try {
-      final bool? launched =
-          await _channel.invokeMethod<bool>('consumeQuickScanFlag');
+      final bool? launched = await _channel.invokeMethod<bool>(
+        'consumeQuickScanFlag',
+      );
       return launched ?? false;
     } catch (_) {
       return false;
@@ -81,15 +99,13 @@ class NativeScannerChannel {
   /// Prompts Android BiometricPrompt (fingerprint / face / device PIN fallback).
   Future<bool> authenticateBiometric({
     String title = 'Verifikasi Identitas',
-    String subtitle = 'Gunakan sidik jari atau kunci layar untuk membuka dokumen',
+    String subtitle =
+        'Gunakan sidik jari atau kunci layar untuk membuka dokumen',
   }) async {
     try {
       final bool? ok = await _channel.invokeMethod<bool>(
         'authenticateBiometric',
-        <String, String>{
-          'title': title,
-          'subtitle': subtitle,
-        },
+        <String, String>{'title': title, 'subtitle': subtitle},
       );
       return ok ?? false;
     } catch (e) {
@@ -105,12 +121,10 @@ class NativeScannerChannel {
     required String fileName,
     String mimeType = 'application/pdf',
   }) async {
-    final String? publicLocation =
-        await _channel.invokeMethod<String>('saveToDownloads', {
-      'sourcePath': sourcePath,
-      'fileName': fileName,
-      'mimeType': mimeType,
-    });
+    final String? publicLocation = await _channel.invokeMethod<String>(
+      'saveToDownloads',
+      {'sourcePath': sourcePath, 'fileName': fileName, 'mimeType': mimeType},
+    );
     final folder = mimeType.startsWith('image/')
         ? 'Foto'
         : (mimeType.startsWith('text/') ? 'Teks' : 'PDF');
@@ -123,22 +137,20 @@ class NativeScannerChannel {
   Future<String?> saveFolderToDownloads({
     required String sourceDir,
     required String folder,
-  }) =>
-      _channel.invokeMethod<String>('saveFolderToDownloads', {
-        'sourceDir': sourceDir,
-        'folder': folder,
-      });
+  }) => _channel.invokeMethod<String>('saveFolderToDownloads', {
+    'sourceDir': sourceDir,
+    'folder': folder,
+  });
 
   /// Exports a JPEG/PNG image to public `Download/DocScanner/Foto` via MediaStore (API 29+) or SAF.
   Future<String> saveToGallery({
     required String sourcePath,
     required String fileName,
   }) async {
-    final String? publicLocation =
-        await _channel.invokeMethod<String>('saveToGallery', {
-      'sourcePath': sourcePath,
-      'fileName': fileName,
-    });
+    final String? publicLocation = await _channel.invokeMethod<String>(
+      'saveToGallery',
+      {'sourcePath': sourcePath, 'fileName': fileName},
+    );
     return publicLocation ?? 'Download/DocScanner/Foto/$fileName';
   }
 

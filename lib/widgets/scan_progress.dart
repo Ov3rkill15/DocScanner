@@ -53,8 +53,10 @@ class _ProgressLayer extends StatelessWidget {
               color: pal.elevated,
               borderRadius: BorderRadius.circular(16),
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 18,
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

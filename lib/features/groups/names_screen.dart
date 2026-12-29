@@ -50,8 +50,9 @@ class _NamesScreenState extends State<NamesScreen> {
   Widget build(BuildContext context) {
     final pal = AppPalette.of(context);
     final seen = <String>{};
-    final twins =
-        _names.where((name) => !seen.add(name.trim().toLowerCase())).length;
+    final twins = _names
+        .where((name) => !seen.add(name.trim().toLowerCase()))
+        .length;
     return PopScope(
       canPop: !_isChanged,
       onPopInvokedWithResult: (didPop, _) {
@@ -75,23 +76,24 @@ class _NamesScreenState extends State<NamesScreen> {
                 ),
                 const SizedBox(height: 14),
                 Expanded(
-                  child: TextField(
-                    controller: _text,
-                    expands: true,
-                    maxLines: null,
-                    keyboardType: TextInputType.multiline,
-                    textCapitalization: TextCapitalization.words,
-                    textAlignVertical: TextAlignVertical.top,
-                    onChanged: (text) =>
-                        setState(() => _names = parseNames(text)),
-                    style: AppTheme.jakarta(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: pal.ink,
-                      height: 1.6,
-                    ),
-                    decoration: const InputDecoration(
-                      hintText: 'Aditya Nugroho\nBella Safitri\nCitra Lestari',
+                  child: Semantics(
+                    label: 'Daftar nama',
+                    child: TextField(
+                      controller: _text,
+                      expands: true,
+                      maxLines: null,
+                      keyboardType: TextInputType.multiline,
+                      textCapitalization: TextCapitalization.words,
+                      textAlignVertical: TextAlignVertical.top,
+                      onChanged: (text) =>
+                          setState(() => _names = parseNames(text)),
+                      style: AppTheme.jakarta(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: pal.ink,
+                        height: 1.6,
+                      ),
+                      decoration: const InputDecoration(),
                     ),
                   ),
                 ),
@@ -109,8 +111,9 @@ class _NamesScreenState extends State<NamesScreen> {
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
-                  onPressed:
-                      _isChanged ? () => Navigator.pop(context, _names) : null,
+                  onPressed: _isChanged
+                      ? () => Navigator.pop(context, _names)
+                      : null,
                   child: const Text('Simpan daftar'),
                 ),
               ],

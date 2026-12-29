@@ -24,9 +24,15 @@ impl Size {
 /// the others. Phones differ in what they offer, so a shape is used only if all three exist.
 /// 4:3 comes first because it covers the whole sensor.
 pub fn choose_sizes(preview: &[Size], yuv: &[Size], jpeg: &[Size]) -> Option<(Size, Size, Size)> {
-    const FULL_SENSOR: Size = Size { width: 4, height: 3 };
-    let mut photos: Vec<Size> =
-        jpeg.iter().copied().filter(|s| s.pixels() <= MAX_PHOTO_PIXELS).collect();
+    const FULL_SENSOR: Size = Size {
+        width: 4,
+        height: 3,
+    };
+    let mut photos: Vec<Size> = jpeg
+        .iter()
+        .copied()
+        .filter(|s| s.pixels() <= MAX_PHOTO_PIXELS)
+        .collect();
     photos.sort_by_key(|s| (!s.same_shape(FULL_SENSOR), -s.pixels()));
 
     photos.into_iter().find_map(|photo| {
@@ -60,43 +66,70 @@ mod tests {
 
     #[test]
     fn frame_rate_stays_steady_when_the_phone_allows_it() {
-        assert_eq!(choose_frame_rate(&[10, 30, 24, 24, 30, 30, 60, 60]), Some([30, 30]));
+        assert_eq!(
+            choose_frame_rate(&[10, 30, 24, 24, 30, 30, 60, 60]),
+            Some([30, 30])
+        );
         assert_eq!(choose_frame_rate(&[7, 30, 15, 30, 15, 15]), Some([15, 30]));
         assert_eq!(choose_frame_rate(&[15, 15, 60, 60]), None);
         assert_eq!(choose_frame_rate(&[]), None);
     }
 
     fn sizes(list: &[(i32, i32)]) -> Vec<Size> {
-        list.iter().map(|&(width, height)| Size { width, height }).collect()
+        list.iter()
+            .map(|&(width, height)| Size { width, height })
+            .collect()
     }
 
-    fn picked(preview: &[(i32, i32)], yuv: &[(i32, i32)], jpeg: &[(i32, i32)]) -> Option<[(i32, i32); 3]> {
+    fn picked(
+        preview: &[(i32, i32)],
+        yuv: &[(i32, i32)],
+        jpeg: &[(i32, i32)],
+    ) -> Option<[(i32, i32); 3]> {
         choose_sizes(&sizes(preview), &sizes(yuv), &sizes(jpeg))
             .map(|(a, b, c)| [a, b, c].map(|s| (s.width, s.height)))
     }
 
     #[test]
     fn modern_phone_uses_the_whole_sensor_without_the_50mp_mode() {
-        let small = [(1920, 1080), (1440, 1080), (1280, 720), (640, 480), (320, 240)];
+        let small = [
+            (1920, 1080),
+            (1440, 1080),
+            (1280, 720),
+            (640, 480),
+            (320, 240),
+        ];
         let jpeg = [(8160, 6120), (4080, 3060), (4080, 2296), (1920, 1080)];
-        assert_eq!(picked(&small, &small, &jpeg), Some([(1440, 1080), (640, 480), (4080, 3060)]));
+        assert_eq!(
+            picked(&small, &small, &jpeg),
+            Some([(1440, 1080), (640, 480), (4080, 3060)])
+        );
     }
 
     #[test]
     fn phone_without_four_by_three_preview_falls_back_to_a_shape_it_has() {
         let small = [(1920, 1080), (1280, 720), (640, 360)];
         let jpeg = [(3264, 2448), (3264, 1836)];
-        assert_eq!(picked(&small, &small, &jpeg), Some([(1920, 1080), (640, 360), (3264, 1836)]));
+        assert_eq!(
+            picked(&small, &small, &jpeg),
+            Some([(1920, 1080), (640, 360), (3264, 1836)])
+        );
     }
 
     #[test]
     fn old_phone_with_few_sizes_still_works() {
         let small = [(960, 720), (640, 480), (352, 288)];
-        assert_eq!(picked(&small, &small, &[(2592, 1944)]), Some([(960, 720), (640, 480), (2592, 1944)]));
+        assert_eq!(
+            picked(&small, &small, &[(2592, 1944)]),
+            Some([(960, 720), (640, 480), (2592, 1944)])
+        );
     }
 
     #[test]
     fn no_shared_shape_means_no_camera() {
-        assert_eq!(picked(&[(1920, 1080)], &[(352, 288)], &[(4000, 3000)]), None);
+        assert_eq!(
+            picked(&[(1920, 1080)], &[(352, 288)], &[(4000, 3000)]),
+            None
+        );
     }
 }

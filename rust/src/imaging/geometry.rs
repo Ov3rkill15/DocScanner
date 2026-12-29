@@ -195,35 +195,44 @@ fn solve_homography_rect_to_quad(
     ])
 }
 
+type Corners = [(f64, f64); 4];
+
+/// The corners of a crop in pixels, and the size in which its content keeps about the size it has
+/// in the photo.
+fn crop_size(w: u32, h: u32, quad: &[Point2D; 4]) -> Result<(Corners, u32, u32), DocError> {
+    let (max_x, max_y) = ((w - 1) as f64, (h - 1) as f64);
+    let px = validate_and_clamp_quad(quad)?.map(|(x, y)| (x * max_x, y * max_y));
+    let length = |a: usize, b: usize| (px[a].0 - px[b].0).hypot(px[a].1 - px[b].1);
+    let out_w = length(1, 0).max(length(2, 3));
+    let out_h = length(3, 0).max(length(2, 1));
+    Ok((
+        px,
+        (out_w.round() as u32).max(2),
+        (out_h.round() as u32).max(2),
+    ))
+}
+
+/// Size of a crop from a photo of `w` x `h` pixels, or of the photo itself without a crop.
+pub fn cropped_size(w: u32, h: u32, quad: Option<&[Point2D; 4]>) -> Result<(u32, u32), DocError> {
+    match quad {
+        Some(quad) if w >= 2 && h >= 2 => crop_size(w, h, quad).map(|(_, w, h)| (w, h)),
+        _ => Ok((w, h)),
+    }
+}
+
 /// Applies 4-point perspective warp directly onto a destination buffer bounded by max_dimension.
 pub fn warp_perspective_quad(
     src: &RgbImage,
     quad: &[Point2D; 4],
     max_dimension: Option<u32>,
 ) -> Result<RgbImage, DocError> {
-    let norm = validate_and_clamp_quad(quad)?;
     let sw = src.width();
     let sh = src.height();
     if sw < 2 || sh < 2 {
+        validate_and_clamp_quad(quad)?;
         return Ok(src.clone());
     }
-
-    let max_sx = (sw - 1) as f64;
-    let max_sy = (sh - 1) as f64;
-    let src_px = [
-        (norm[0].0 * max_sx, norm[0].1 * max_sy),
-        (norm[1].0 * max_sx, norm[1].1 * max_sy),
-        (norm[2].0 * max_sx, norm[2].1 * max_sy),
-        (norm[3].0 * max_sx, norm[3].1 * max_sy),
-    ];
-
-    let top_w = (src_px[1].0 - src_px[0].0).hypot(src_px[1].1 - src_px[0].1);
-    let bot_w = (src_px[2].0 - src_px[3].0).hypot(src_px[2].1 - src_px[3].1);
-    let left_h = (src_px[3].0 - src_px[0].0).hypot(src_px[3].1 - src_px[0].1);
-    let right_h = (src_px[2].0 - src_px[1].0).hypot(src_px[2].1 - src_px[1].1);
-
-    let mut out_w = (top_w.max(bot_w).round() as u32).max(2);
-    let mut out_h = (left_h.max(right_h).round() as u32).max(2);
+    let (src_px, mut out_w, mut out_h) = crop_size(sw, sh, quad)?;
 
     if let Some(max_dim) = max_dimension {
         if max_dim > 0 && out_w.max(out_h) > max_dim {

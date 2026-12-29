@@ -6,10 +6,12 @@ import 'group_dialogs.dart';
 import 'people_scan.dart';
 
 /// Lets the user say whose pages are being scanned. With [hasPages] those taken already move along.
+/// [unlock] is asked before pages are added to someone whose scan is locked.
 Future<void> showPeopleSheet(
   BuildContext context,
   PeopleScan people, {
   required bool hasPages,
+  required Future<bool> Function(ScanPerson) unlock,
 }) async {
   const pal = AppPalette.dark;
   final someoneElse = ScanPerson('');
@@ -53,16 +55,18 @@ Future<void> showPeopleSheet(
                 final status = person.isScanned
                     ? 'Sudah discan, lembar baru ditambahkan'
                     : person.isAbsent
-                        ? 'Tidak hadir'
-                        : null;
+                    ? 'Tidak hadir'
+                    : null;
                 return ListTile(
                   leading: Icon(
                     person == people.current ? LucideIcons.check : null,
                     size: 19,
                     color: pal.ink,
                   ),
-                  title:
-                      _text(person.name, status == null ? pal.ink : pal.body),
+                  title: _text(
+                    person.name,
+                    status == null ? pal.ink : pal.body,
+                  ),
                   subtitle: status == null
                       ? null
                       : Text(
@@ -70,6 +74,16 @@ Future<void> showPeopleSheet(
                           style: AppTheme.jakarta(
                             fontSize: 12.5,
                             color: pal.body,
+                          ),
+                        ),
+                  trailing: person.number == null
+                      ? null
+                      : Text(
+                          '${person.number}',
+                          style: AppTheme.jakarta(
+                            fontSize: 13.5,
+                            color: pal.body,
+                            tabular: true,
                           ),
                         ),
                   onTap: () => Navigator.pop(sheet, person),
@@ -82,23 +96,29 @@ Future<void> showPeopleSheet(
     ),
   );
   if (chosen == null || !context.mounted) return;
-  if (chosen != someoneElse) return people.choose(chosen);
+  Future<void> choose(ScanPerson person) async {
+    if (person == people.current || !person.isLocked || await unlock(person)) {
+      people.choose(person);
+    }
+  }
+
+  if (chosen != someoneElse) return choose(chosen);
   final name = await askName(
     context,
     title: 'Nama orang',
     initial: people.current.isListed ? '' : people.current.name,
     action: 'Pakai',
   );
-  if (name != null) people.chooseName(name);
+  if (name != null) await choose(people.personNamed(name));
 }
 
 Text _text(String text, Color color) => Text(
-      text,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: AppTheme.jakarta(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        color: color,
-      ),
-    );
+  text,
+  maxLines: 2,
+  overflow: TextOverflow.ellipsis,
+  style: AppTheme.jakarta(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    color: color,
+  ),
+);

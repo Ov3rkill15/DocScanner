@@ -235,10 +235,10 @@ class CameraController extends ChangeNotifier {
           issue: event.blurry
               ? PageIssue.blurry
               : event.repeated
-                  ? PageIssue.repeated
-                  : event.doubtful
-                      ? PageIssue.outline
-                      : null,
+              ? PageIssue.repeated
+              : event.doubtful
+              ? PageIssue.outline
+              : null,
         );
         ScanSession.setIssue(path, page.issue?.label);
         if (!_deliver(page)) {
@@ -311,9 +311,9 @@ class CameraController extends ChangeNotifier {
   }
 
   String _reason(Object error) => switch (error) {
-        DocError_CameraFailed(:final field0) => field0,
-        _ => 'Kamera baru tidak bisa dibuka',
-      };
+    DocError_CameraFailed(:final field0) => field0,
+    _ => 'Kamera baru tidak bisa dibuka',
+  };
 
   void _fail(String reason) {
     debugPrint('CameraController: $reason');

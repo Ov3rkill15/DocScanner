@@ -21,7 +21,9 @@ pub fn detect_quad_near(
     stride: u32,
     expected: Option<&Quad>,
 ) -> Option<Quad> {
-    detect_page(luma, width, height, stride, expected).page.map(|page| page.quad)
+    detect_page(luma, width, height, stride, expected)
+        .page
+        .map(|page| page.quad)
 }
 
 pub struct DetectedPage {
@@ -48,20 +50,29 @@ pub fn detect_page(
     if w < 64 || h < 64 || stride < w || luma.len() < stride * (h - 1) + w {
         return Detection::default();
     }
-    let expected =
-        expected.map(|q| [0, 1, 2, 3].map(|i| (q[i].x * w as f32, q[i].y * h as f32)));
+    let expected = expected.map(|q| [0, 1, 2, 3].map(|i| (q[i].x * w as f32, q[i].y * h as f32)));
     let found = match find_outline(luma, w, h, stride, expected) {
         Search::Page(found) => found,
-        Search::PrintedFrame => return Detection { page: None, only_print: true },
+        Search::PrintedFrame => {
+            return Detection {
+                page: None,
+                only_print: true,
+            }
+        }
         Search::Nothing => return Detection::default(),
     };
     let quad = order_corners(found.corners.map(|(x, y)| Point2D {
         x: (x / w as f32).clamp(0.0, 1.0),
         y: (y / h as f32).clamp(0.0, 1.0),
     }));
-    let page = (is_convex(&quad) && area(&quad) >= MIN_AREA)
-        .then_some(DetectedPage { quad, weakest_side: found.weakest_side });
-    Detection { page, only_print: false }
+    let page = (is_convex(&quad) && area(&quad) >= MIN_AREA).then_some(DetectedPage {
+        quad,
+        weakest_side: found.weakest_side,
+    });
+    Detection {
+        page,
+        only_print: false,
+    }
 }
 
 /// Turns a point from sensor space into upright space, `degrees` clockwise.
@@ -103,9 +114,7 @@ fn order_corners(mut points: Quad) -> Quad {
     let angle = |p: &Point2D| (p.y - cy).atan2(p.x - cx);
     points.sort_by(|a, b| angle(a).total_cmp(&angle(b)));
     let first = (0..4)
-        .min_by(|&a, &b| {
-            (points[a].x + points[a].y).total_cmp(&(points[b].x + points[b].y))
-        })
+        .min_by(|&a, &b| (points[a].x + points[a].y).total_cmp(&(points[b].x + points[b].y)))
         .unwrap_or(0);
     points.rotate_left(first);
     points
@@ -127,7 +136,11 @@ mod tests {
 
     fn page_on(table: u8, page: u8, corners: [(i32, i32); 4]) -> image::GrayImage {
         let mut img = image::GrayImage::from_pixel(640, 480, image::Luma([table]));
-        draw_polygon_mut(&mut img, &corners.map(|(x, y)| Point::new(x, y)), image::Luma([page]));
+        draw_polygon_mut(
+            &mut img,
+            &corners.map(|(x, y)| Point::new(x, y)),
+            image::Luma([page]),
+        );
         img
     }
 
@@ -166,7 +179,11 @@ mod tests {
         let corners = [(120, 60), (520, 80), (540, 420), (100, 400)];
         let mut img = page_on(60, 240, corners);
         let finger = [(480, 220), (639, 200), (639, 270), (480, 280)];
-        draw_polygon_mut(&mut img, &finger.map(|(x, y)| Point::new(x, y)), image::Luma([150]));
+        draw_polygon_mut(
+            &mut img,
+            &finger.map(|(x, y)| Point::new(x, y)),
+            image::Luma([150]),
+        );
         let quad = detect_quad(img.as_raw(), 640, 480, 640).expect("page not found");
         assert_near(&quad, corners);
     }
@@ -177,9 +194,16 @@ mod tests {
         let outer = [(90, 50), (550, 50), (550, 430), (90, 430)];
         let inner = [(120, 78), (520, 78), (520, 402), (120, 402)];
         let mut img = page_on(120, 180, outer);
-        draw_polygon_mut(&mut img, &inner.map(|(x, y)| Point::new(x, y)), image::Luma([245]));
+        draw_polygon_mut(
+            &mut img,
+            &inner.map(|(x, y)| Point::new(x, y)),
+            image::Luma([245]),
+        );
         for known in [outer, inner] {
-            let expected = known.map(|(x, y)| Point2D { x: x as f32 / 640.0, y: y as f32 / 480.0 });
+            let expected = known.map(|(x, y)| Point2D {
+                x: x as f32 / 640.0,
+                y: y as f32 / 480.0,
+            });
             let quad = detect_quad_near(img.as_raw(), 640, 480, 640, Some(&expected));
             assert_near(&quad.expect("page not found"), known);
         }
@@ -193,8 +217,8 @@ mod tests {
 
     #[test]
     fn sensor_rotation_keeps_corner_order_and_can_be_undone() {
-        let quad = [(0.2, 0.1), (0.8, 0.15), (0.85, 0.9), (0.15, 0.85)]
-            .map(|(x, y)| Point2D { x, y });
+        let quad =
+            [(0.2, 0.1), (0.8, 0.15), (0.85, 0.9), (0.15, 0.85)].map(|(x, y)| Point2D { x, y });
         for degrees in [0, 90, 180, 270] {
             let upright = rotate_quad(&quad, degrees);
             assert!(upright[0].x < upright[1].x && upright[0].y < upright[3].y);
@@ -216,7 +240,10 @@ mod tests {
         for table in [60, 200, 225] {
             let (found, quad) = form_on(table, 45.0, 40.0, 380.0);
             let page = found.page.unwrap_or_else(|| panic!("no page on {table}"));
-            assert!(max_corner_shift(&page.quad, &quad) < 0.02, "table taken on {table}");
+            assert!(
+                max_corner_shift(&page.quad, &quad) < 0.02,
+                "table taken on {table}"
+            );
         }
     }
 

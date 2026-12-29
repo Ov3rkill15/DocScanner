@@ -8,7 +8,7 @@ use lopdf::Document;
 use std::path::Path;
 
 /// Generates a high-detail textured synthetic document scan so JPEG compression exercises
-/// the per-page RAM binary search under tight target_size_mb budgets.
+/// the choice of size and quality under tight target_size_mb budgets.
 fn create_detailed_scan_jpeg(path: &Path, width: u32, height: u32, seed: u32) {
     let img = ImageBuffer::from_fn(width, height, |x, y| {
         // Deterministic pseudo-random paper texture + dense simulated text glyphs
@@ -17,7 +17,8 @@ fn create_detailed_scan_jpeg(path: &Path, width: u32, height: u32, seed: u32) {
             .wrapping_add(y.wrapping_mul(668265263))
             .wrapping_add(seed.wrapping_mul(2246822519));
         let grain = ((h ^ (h >> 13)).wrapping_mul(1274126177) >> 24) as u8;
-        let in_glyph = ((x / 6 + y / 14 + seed) % 3 == 0) && ((y % 18) < 11) && (x > 60 && x + 60 < width);
+        let in_glyph =
+            ((x / 6 + y / 14 + seed) % 3 == 0) && ((y % 18) < 11) && (x > 60 && x + 60 < width);
         if in_glyph {
             let ink = 18u8.saturating_add(grain % 35);
             Rgb([ink, ink, ink.saturating_add(8)])
@@ -208,20 +209,61 @@ fn lossless_merge_and_reorder_preserve_pages_and_content() {
     let r_pages = reordered_doc.get_pages();
     assert_eq!(r_pages.len(), 3);
 
-    let p1_text = String::from_utf8_lossy(
-        &reordered_doc.get_page_content(*r_pages.get(&1).unwrap()),
-    )
-    .into_owned();
-    let p2_text = String::from_utf8_lossy(
-        &reordered_doc.get_page_content(*r_pages.get(&2).unwrap()),
-    )
-    .into_owned();
-    let p3_text = String::from_utf8_lossy(
-        &reordered_doc.get_page_content(*r_pages.get(&3).unwrap()),
-    )
-    .into_owned();
+    let p1_text =
+        String::from_utf8_lossy(&reordered_doc.get_page_content(*r_pages.get(&1).unwrap()))
+            .into_owned();
+    let p2_text =
+        String::from_utf8_lossy(&reordered_doc.get_page_content(*r_pages.get(&2).unwrap()))
+            .into_owned();
+    let p3_text =
+        String::from_utf8_lossy(&reordered_doc.get_page_content(*r_pages.get(&3).unwrap()))
+            .into_owned();
 
     assert!(p1_text.contains("BETA_TWO"), "Page 1 should be BETA_TWO");
     assert!(p2_text.contains("ALPHA_ONE"), "Page 2 should be ALPHA_ONE");
     assert!(p3_text.contains("BETA_ONE"), "Page 3 should be BETA_ONE");
+}
+
+/// Left edge and baseline of the watermark on the first page.
+fn watermark_position(text: &str) -> (f32, f32) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let photo = dir.path().join("page.jpg");
+    create_detailed_scan_jpeg(&photo, 300, 400, 1);
+    let out = dir.path().join("out.pdf").to_string_lossy().to_string();
+    build_pdf(
+        vec![PageEditRecipe {
+            source_path: photo.to_string_lossy().to_string(),
+            crop_quad: None,
+            rotation_quarters: 0,
+            fine_angle_deg: 0.0,
+            filter: DocumentFilter::Original,
+            brightness: 0.0,
+            contrast: 1.0,
+            signatures: vec![],
+        }],
+        None,
+        PdfExportOptions {
+            title: "x".to_string(),
+            target_size_mb: 1.0,
+            show_page_numbers: false,
+            watermark_text: Some(text.to_string()),
+            make_searchable: false,
+        },
+        out.clone(),
+    )
+    .expect("build pdf");
+    let document = Document::load(&out).expect("load");
+    let content = document.get_page_content(document.get_pages()[&1]);
+    let content = String::from_utf8_lossy(&content).into_owned();
+    let line = content.lines().find(|l| l.ends_with(" Tm")).expect("Tm");
+    let numbers: Vec<f32> = line
+        .split_whitespace()
+        .filter_map(|n| n.parse().ok())
+        .collect();
+    (numbers[4], numbers[5])
+}
+
+#[test]
+fn escaped_letters_do_not_move_the_watermark() {
+    assert_eq!(watermark_position("RAHASIA"), watermark_position("(RÉSUMÉ"));
 }

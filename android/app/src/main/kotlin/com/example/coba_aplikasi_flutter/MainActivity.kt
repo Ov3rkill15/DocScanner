@@ -1,7 +1,10 @@
 package com.example.coba_aplikasi_flutter
 
 import android.app.Activity
+import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -14,6 +17,7 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Log
+import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,17 +46,28 @@ class MainActivity : FlutterFragmentActivity() {
     // through the same single thread means a read always waits for copies that started earlier.
     private val sharedImagePaths: MutableList<String> = mutableListOf()
     private val sharedPdfPaths: MutableList<String> = mutableListOf()
+    private val recoveredScanPaths: MutableList<String> = mutableListOf()
     private var pendingQuickScan = false
 
     private var pendingScanResult: MethodChannel.Result? = null
     private var pendingSafResult: MethodChannel.Result? = null
-    private var pendingSafSourcePath: String? = null
+    private var pendingSave: PendingSave? = null
+    private var pendingScreenLock: ((Boolean) -> Unit)? = null
     private val cameraPreview = CameraPreviewHost(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableHighRefreshRate()
-        handleIntent(intent)
+        // Results of the scanner and the "save as" dialog come after this, and before onResume.
+        pendingSave = PendingSave.fromStrings(savedInstanceState?.getStringArray(PENDING_SAVE))
+        // An activity that Android closed and made again still has the intent of its first start. Doing
+        // that again would import a shared file twice, or hide the pages scanned before.
+        if (savedInstanceState == null) handleIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingSave?.let { outState.putStringArray(PENDING_SAVE, it.toStrings()) }
     }
 
     override fun onResume() {
@@ -170,7 +185,6 @@ class MainActivity : FlutterFragmentActivity() {
     ) { result ->
         val callback = pendingScanResult
         pendingScanResult = null
-        if (callback == null) return@registerForActivityResult
 
         val uris = if (result.resultCode == Activity.RESULT_OK) {
             GmsDocumentScanningResult.fromActivityResultIntent(result.data)
@@ -179,7 +193,11 @@ class MainActivity : FlutterFragmentActivity() {
             emptyList()
         }
         if (uris.isEmpty()) {
-            callback.success(null)
+            callback?.success(null)
+            return@registerForActivityResult
+        }
+        if (callback == null) {
+            recoverScan(uris)
             return@registerForActivityResult
         }
         executor.execute {
@@ -194,33 +212,65 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    /** Keeps pages for "Lanjutkan scan terakhir?". Dart gets them from "getRecoveredScan". */
+    private fun recoverScan(uris: List<Uri>) {
+        executor.execute {
+            val copies = uris.mapNotNull { copyUriToCache(it, "scan_page", ".jpg") }.map(::File)
+            val pages = RecoveredScan.moveToSession(copies, filesDir, System.currentTimeMillis())
+            Log.i(TAG, "Recovered ${pages.size} of ${uris.size} scanned pages")
+            recoveredScanPaths.addAll(pages)
+        }
+    }
+
+    private val screenLockLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val answer = pendingScreenLock
+        pendingScreenLock = null
+        answer?.invoke(result.resultCode == Activity.RESULT_OK)
+    }
+
     private val safCreateLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val callback = pendingSafResult
-        val srcPath = pendingSafSourcePath
+        val save = pendingSave
         pendingSafResult = null
-        pendingSafSourcePath = null
+        pendingSave = null
 
-        if (callback == null) return@registerForActivityResult
         val destUri = result.data?.data
-        if (result.resultCode == Activity.RESULT_OK && destUri != null && srcPath != null) {
-            executor.execute {
-                try {
-                    FileInputStream(File(srcPath)).use { input ->
-                        contentResolver.openOutputStream(destUri)?.use { output ->
-                            input.copyTo(output)
-                        } ?: throw IllegalStateException("Tidak dapat membuka aliran tujuan SAF")
-                    }
-                    runOnUiThread { callback.success(destUri.toString()) }
-                } catch (e: Exception) {
-                    runOnUiThread { callback.error("SAF_SAVE_ERROR", e.message, null) }
+        if (result.resultCode != Activity.RESULT_OK || destUri == null || save == null) {
+            callback?.error("SAF_CANCELLED", "Penyimpanan dibatalkan pengguna", null)
+            return@registerForActivityResult
+        }
+        executor.execute {
+            try {
+                copyToDocument(save, destUri)
+                runOnUiThread {
+                    callback?.success(destUri.toString()) ?: showToast("File berhasil disimpan")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed saving to the chosen place: ${e.message}")
+                runOnUiThread {
+                    callback?.error("SAF_SAVE_ERROR", e.message, null)
+                        ?: showToast("File gagal disimpan. Coba simpan sekali lagi.")
                 }
             }
-        } else {
-            callback.error("SAF_CANCELLED", "Penyimpanan dibatalkan pengguna", null)
         }
     }
+
+    private fun copyToDocument(save: PendingSave, destUri: Uri) {
+        check(save.isUnchanged()) { "File sumber sudah berubah atau dihapus" }
+        FileInputStream(File(save.sourcePath)).use { input ->
+            contentResolver.openOutputStream(destUri)?.use { output ->
+                input.copyTo(output)
+            } ?: throw IllegalStateException("Tidak dapat membuka aliran tujuan SAF")
+        }
+    }
+
+    /** For a result that nothing in Flutter waits for any more. */
+    private fun showToast(message: String) =
+        Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -246,6 +296,8 @@ class MainActivity : FlutterFragmentActivity() {
                 "getSharedImages" -> takeSharedPaths(sharedImagePaths, result)
 
                 "getSharedPdfs" -> takeSharedPaths(sharedPdfPaths, result)
+
+                "getRecoveredScan" -> takeSharedPaths(recoveredScanPaths, result)
 
                 "consumeQuickScanFlag" -> {
                     val flag = pendingQuickScan
@@ -331,6 +383,13 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    /**
+     * Asks for a fingerprint, a face, or the PIN, pattern or password of the phone.
+     *
+     * A phone without any screen lock has nothing to ask for, so it is let through: a document
+     * locked before the screen lock was removed could never be opened again otherwise. Every other
+     * problem, like a sensor that is busy, falls back to the PIN and never lets anyone through.
+     */
     private fun authenticateWithBiometric(
         title: String,
         subtitle: String,
@@ -343,50 +402,87 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
 
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+        // The one combination with DEVICE_CREDENTIAL that every Android version supports. It
+        // includes the strong sensors.
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
         val canAuth = BiometricManager.from(this).canAuthenticate(authenticators)
         if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
-            // If device has no lock screen / biometric enrolled, allow without blocking permanently
-            replyOnce(true)
+            Log.w(TAG, "Biometric prompt not available: $canAuth")
+            askForScreenLock(title, subtitle, ::replyOnce)
             return
         }
 
-        runOnUiThread {
-            try {
-                val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle(title)
-                    .setSubtitle(subtitle)
-                    .setAllowedAuthenticators(authenticators)
-                    .build()
+        try {
+            val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setAllowedAuthenticators(authenticators)
+                .build()
 
-                val biometricPrompt = BiometricPrompt(
-                    this,
-                    ContextCompat.getMainExecutor(this),
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(
-                            authResult: BiometricPrompt.AuthenticationResult
-                        ) {
-                            super.onAuthenticationSucceeded(authResult)
-                            replyOnce(true)
-                        }
+            val biometricPrompt = BiometricPrompt(
+                this,
+                ContextCompat.getMainExecutor(this),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(
+                        authResult: BiometricPrompt.AuthenticationResult
+                    ) {
+                        super.onAuthenticationSucceeded(authResult)
+                        replyOnce(true)
+                    }
 
-                        override fun onAuthenticationError(
-                            errorCode: Int,
-                            errString: CharSequence
-                        ) {
-                            super.onAuthenticationError(errorCode, errString)
-                            replyOnce(false)
+                    override fun onAuthenticationError(
+                        errorCode: Int,
+                        errString: CharSequence
+                    ) {
+                        super.onAuthenticationError(errorCode, errString)
+                        when (errorCode) {
+                            // The sensor is the problem, not the person.
+                            BiometricPrompt.ERROR_HW_UNAVAILABLE,
+                            BiometricPrompt.ERROR_HW_NOT_PRESENT,
+                            BiometricPrompt.ERROR_NO_BIOMETRICS,
+                            BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL,
+                            BiometricPrompt.ERROR_SECURITY_UPDATE_REQUIRED ->
+                                askForScreenLock(title, subtitle, ::replyOnce)
+
+                            else -> replyOnce(false)
                         }
                     }
-                )
-                biometricPrompt.authenticate(promptInfo)
-            } catch (e: Exception) {
-                Log.w(TAG, "BiometricPrompt error: ${e.message}")
-                replyOnce(false)
-            }
+                }
+            )
+            biometricPrompt.authenticate(promptInfo)
+        } catch (e: Exception) {
+            Log.w(TAG, "BiometricPrompt error: ${e.message}")
+            askForScreenLock(title, subtitle, ::replyOnce)
+        }
+    }
+
+    /** Asks for the PIN, pattern or password alone. Only true without asking when there is none. */
+    @Suppress("DEPRECATION")
+    private fun askForScreenLock(title: String, subtitle: String, answer: (Boolean) -> Unit) {
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (keyguard == null) {
+            answer(false)
+            return
+        }
+        if (!keyguard.isDeviceSecure) {
+            answer(true)
+            return
+        }
+        val intent = keyguard.createConfirmDeviceCredentialIntent(title, subtitle)
+        if (intent == null) {
+            answer(false)
+            return
+        }
+        pendingScreenLock?.invoke(false)
+        pendingScreenLock = answer
+        try {
+            screenLockLauncher.launch(intent)
+        } catch (e: Exception) {
+            Log.w(TAG, "Screen lock prompt error: ${e.message}")
+            pendingScreenLock = null
+            answer(false)
         }
     }
 
@@ -582,14 +678,25 @@ class MainActivity : FlutterFragmentActivity() {
         mimeType: String,
         result: MethodChannel.Result
     ) {
-        pendingSafSourcePath = sourcePath
-        pendingSafResult = result
+        if (pendingSave != null) {
+            // With two dialogs open, the file of one could end up under the name of the other.
+            result.error("SAF_BUSY", "Dialog simpan sebelumnya masih terbuka", null)
+            return
+        }
         val createIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = mimeType
             putExtra(Intent.EXTRA_TITLE, fileName)
         }
-        safCreateLauncher.launch(createIntent)
+        pendingSave = PendingSave.of(sourcePath)
+        pendingSafResult = result
+        try {
+            safCreateLauncher.launch(createIntent)
+        } catch (e: ActivityNotFoundException) {
+            pendingSave = null
+            pendingSafResult = null
+            result.error("SAF_SAVE_ERROR", "HP ini tidak punya dialog simpan", null)
+        }
     }
 
     private fun readPdfPageCount(pdfPath: String): Int {
@@ -642,5 +749,9 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
         return outputPath
+    }
+
+    private companion object {
+        const val PENDING_SAVE = "pendingSave"
     }
 }

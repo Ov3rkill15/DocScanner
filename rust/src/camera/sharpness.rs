@@ -32,7 +32,11 @@ fn softness(page: &GrayImage, quad: Option<&Quad>) -> Option<f32> {
     let mut across = Tally::default();
     for y in rows.clone().step_by(3) {
         line.clear();
-        line.extend(luma[y * width..][columns.clone()].iter().map(|&v| i32::from(v)));
+        line.extend(
+            luma[y * width..][columns.clone()]
+                .iter()
+                .map(|&v| i32::from(v)),
+        );
         across.add(&line);
     }
     let mut down = Tally::default();
@@ -50,7 +54,9 @@ fn softness(page: &GrayImage, quad: Option<&Quad>) -> Option<f32> {
 
 /// The page without its outer tenth, so the paper's own edge is not measured.
 fn inner_box(quad: Option<&Quad>) -> [f32; 4] {
-    let Some(quad) = quad else { return [0.1, 0.9, 0.1, 0.9] };
+    let Some(quad) = quad else {
+        return [0.1, 0.9, 0.1, 0.9];
+    };
     let range = |values: [f32; 4]| {
         let low = values.iter().copied().fold(1.0, f32::min);
         let high = values.iter().copied().fold(0.0, f32::max);
@@ -93,8 +99,7 @@ impl Tally {
     }
 
     fn softness(&self) -> Option<f32> {
-        (self.pixels >= MIN_EDGE_PIXELS && self.change > 0.0)
-            .then(|| 1.0 - self.lost / self.change)
+        (self.pixels >= MIN_EDGE_PIXELS && self.change > 0.0).then(|| 1.0 - self.lost / self.change)
     }
 }
 
@@ -126,7 +131,11 @@ mod tests {
                 }
             }
         }
-        let mut page = if blur > 0.0 { imageops::blur(&page, blur) } else { page };
+        let mut page = if blur > 0.0 {
+            imageops::blur(&page, blur)
+        } else {
+            page
+        };
         for pixel in page.pixels_mut() {
             let shake = next((2 * noise + 1) as u32) as i32 - noise;
             pixel[0] = (i32::from(pixel[0]) + shake).clamp(0, 255) as u8;
@@ -138,10 +147,16 @@ mod tests {
     fn only_clearly_blurred_print_is_flagged() {
         for noise in [0, 6, 10] {
             for blur in [0.0, 0.8, 1.5] {
-                assert!(!is_blurry(&printed_page(blur, noise), None), "blur {blur} noise {noise}");
+                assert!(
+                    !is_blurry(&printed_page(blur, noise), None),
+                    "blur {blur} noise {noise}"
+                );
             }
             for blur in [2.5, 3.5] {
-                assert!(is_blurry(&printed_page(blur, noise), None), "blur {blur} noise {noise}");
+                assert!(
+                    is_blurry(&printed_page(blur, noise), None),
+                    "blur {blur} noise {noise}"
+                );
             }
         }
     }

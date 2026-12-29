@@ -12,6 +12,7 @@ import '../../config/app_theme.dart';
 import '../../models/compression_level.dart';
 import '../../models/scan_document.dart';
 import '../../models/scan_page.dart';
+import '../../services/exported_files.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../services/ocr_service.dart';
@@ -76,6 +77,7 @@ class _ExportSheetState extends State<ExportSheet> {
   late final RustImagingService _imagingService;
   late final NativeScannerChannel _nativeChannel;
   late final FileService _fileService;
+  late final _exports = ExportedFiles(_fileService);
   late final OcrService _ocrService;
 
   late final TextEditingController _fileNameController;
@@ -155,10 +157,7 @@ class _ExportSheetState extends State<ExportSheet> {
     if (immediate) {
       _runEstimate();
     } else {
-      _estimateDebounce = Timer(
-        const Duration(milliseconds: 80),
-        _runEstimate,
-      );
+      _estimateDebounce = Timer(const Duration(milliseconds: 80), _runEstimate);
     }
   }
 
@@ -242,9 +241,7 @@ class _ExportSheetState extends State<ExportSheet> {
             fontWeight: FontWeight.w600,
             color: pal.ink,
           ),
-          decoration: const InputDecoration(
-            hintText: 'Misal: SALINAN atau RAHASIA',
-          ),
+          decoration: const InputDecoration(),
         ),
         actions: [
           TextButton(
@@ -287,12 +284,22 @@ class _ExportSheetState extends State<ExportSheet> {
       !isPart
           ? typedName
           : from == to
-              ? '${typedName}_hal_$from'
-              : '${typedName}_hal_$from-$to',
+          ? '${typedName}_hal_$from'
+          : '${typedName}_hal_$from-$to',
     );
 
+    final documentId = widget.persistedDocument?.id;
     try {
       if (_format == ExportFormat.pdf) {
+        // Its own earlier PDF is replaced, one of another document never is.
+        final outputPath = documentId == null
+            ? null
+            : (await _exports.pathsFor(
+                await _fileService.getExportedPdfsDirectory(),
+                baseName,
+                ['.pdf'],
+                documentId: documentId,
+              )).single;
         final built = await _pdfService.buildPdfFromPages(
           pages: pages,
           title: baseName,
@@ -300,33 +307,42 @@ class _ExportSheetState extends State<ExportSheet> {
           showPageNumbers: _showPageNumbers,
           watermarkText: _enableWatermark ? _watermarkText : null,
           makeSearchable: _makeSearchable,
+          outputPath: outputPath,
         );
 
-        if (widget.persistedDocument != null) {
-          final allDocs = await _fileService.loadDocuments();
-          final idx =
-              allDocs.indexWhere((d) => d.id == widget.persistedDocument!.id);
-          if (idx >= 0) {
-            if (!isPart) allDocs[idx].pdfPath = built.outputPath;
-            for (int i = 0;
-                i < allDocs[idx].pages.length && i < widget.pages.length;
-                i++) {
-              allDocs[idx].pages[i].cachedOcr = widget.pages[i].cachedOcr;
+        if (documentId != null) {
+          await _exports.claim([built.outputPath], documentId);
+          final texts = {
+            for (final page in widget.pages) page.id: page.cachedOcr,
+          };
+          await _fileService.updateDocument(documentId, (saved) {
+            if (!isPart) saved.pdfPath = built.outputPath;
+            for (final page in saved.pages) {
+              page.cachedOcr = texts[page.id] ?? page.cachedOcr;
             }
-            allDocs[idx].syncMetadataFlags();
-            allDocs[idx].updatedAt = DateTime.now();
-            await _fileService.saveDocuments(allDocs);
-          }
+            saved
+              ..syncMetadataFlags()
+              ..updatedAt = DateTime.now();
+          });
         }
+
+        final size = _fileService.formatBytes(built.finalBytes.toInt());
+        final sizeNote =
+            CompressionLevel.isOver(_targetMb.value, built.finalBytes.toInt())
+            ? 'Ukurannya $size, lebih besar dari pilihanmu, supaya '
+                  'tulisannya tetap terbaca.'
+            : null;
 
         if (shareOnly) {
           if (!mounted) return;
+          if (sizeNote != null) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(sizeNote)));
+          }
           Navigator.pop(context, true);
           await SharePlus.instance.share(
-            ShareParams(
-              files: [XFile(built.outputPath)],
-              subject: baseName,
-            ),
+            ShareParams(files: [XFile(built.outputPath)], subject: baseName),
           );
         } else {
           final publicLoc = await _nativeChannel.saveToDownloads(
@@ -338,7 +354,9 @@ class _ExportSheetState extends State<ExportSheet> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'PDF disimpan di $publicLoc (${_fileService.formatBytes(built.finalBytes.toInt())})',
+                sizeNote == null
+                    ? 'PDF disimpan di $publicLoc ($size)'
+                    : 'PDF disimpan di $publicLoc. $sizeNote',
                 style: const TextStyle(color: Colors.white),
               ),
               backgroundColor: AppColors.sage,
@@ -351,21 +369,20 @@ class _ExportSheetState extends State<ExportSheet> {
         final dpi = _estimate.value?.effectiveDpi ?? 180;
         final maxDim = (11.69 * dpi).round().clamp(1100, 3400);
         final quality = CompressionLevel.fromTargetMb(_targetMb.value).quality;
-        final exportedFiles = <String>[];
-
-        final photoName = FileService.sanitizeFileName(typedName);
+        final exportedFiles = await _exports
+            .pathsFor(imgDir, FileService.sanitizeFileName(typedName), [
+              for (var i = 0; i < pages.length; i++)
+                widget.pages.length > 1 ? '_${from + i}.jpg' : '.jpg',
+            ], documentId: documentId);
         for (final (i, page) in pages.indexed) {
-          final suffix = widget.pages.length > 1 ? '_${from + i}' : '';
-          final fileName = '$photoName$suffix.jpg';
-          final privatePath = p.join(imgDir.path, fileName);
           await _imagingService.exportPageImage(
             page.recipe,
-            outputPath: privatePath,
+            outputPath: exportedFiles[i],
             quality: quality,
             maxDimension: maxDim,
           );
-          exportedFiles.add(privatePath);
         }
+        await _exports.claim(exportedFiles, documentId);
 
         if (shareOnly) {
           if (!mounted) return;
@@ -420,7 +437,8 @@ class _ExportSheetState extends State<ExportSheet> {
     final megabytes = estimate != null
         ? estimate.estimatedBytes.toDouble() / (1024.0 * 1024.0)
         : target * 0.85;
-    final dpi = estimate?.effectiveDpi ??
+    final dpi =
+        estimate?.effectiveDpi ??
         (((72.0 + ((target - 0.5) / 7.5) * 228.0) / 10.0).round() * 10);
     return '~ ${megabytes.toStringAsFixed(2)} MB · ${_pages.length} $unitWord · $dpi dpi';
   }
@@ -460,19 +478,21 @@ class _ExportSheetState extends State<ExportSheet> {
     }
 
     Widget number(String label, TextEditingController text) => Expanded(
-          child: TextField(
-            controller: text,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            onTap: () => text.selection =
-                TextSelection(baseOffset: 0, extentOffset: text.text.length),
-            onChanged: (_) {
-              setState(() {});
-              _scheduleEstimate();
-            },
-            decoration: InputDecoration(labelText: label),
-          ),
-        );
+      child: TextField(
+        controller: text,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        onTap: () => text.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: text.text.length,
+        ),
+        onChanged: (_) {
+          setState(() {});
+          _scheduleEstimate();
+        },
+        decoration: InputDecoration(labelText: label),
+      ),
+    );
 
     return Column(
       children: [
@@ -503,8 +523,9 @@ class _ExportSheetState extends State<ExportSheet> {
     final pageCount = _pages.length;
     final isPdf = _format == ExportFormat.pdf;
     final unitWord = isPdf ? 'halaman' : 'gambar';
-    final destHint =
-        isPdf ? 'Download/DocScanner/PDF' : 'Download/DocScanner/Foto';
+    final destHint = isPdf
+        ? 'Download/DocScanner/PDF'
+        : 'Download/DocScanner/Foto';
 
     return Padding(
       padding: EdgeInsets.only(
@@ -573,14 +594,8 @@ class _ExportSheetState extends State<ExportSheet> {
                         minWidth: 48,
                         minHeight: 48,
                       ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: pal.track,
-                      ),
-                      icon: Icon(
-                        LucideIcons.x,
-                        size: 18,
-                        color: pal.ink,
-                      ),
+                      style: IconButton.styleFrom(backgroundColor: pal.track),
+                      icon: Icon(LucideIcons.x, size: 18, color: pal.ink),
                     ),
                   ],
                 ),
@@ -598,25 +613,22 @@ class _ExportSheetState extends State<ExportSheet> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: _fileNameController,
-                          style: AppTheme.jakarta(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: pal.ink,
-                          ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            contentPadding: EdgeInsets.zero,
-                            hintText: 'Nama dokumen',
-                            hintStyle: AppTheme.jakarta(
+                        child: Semantics(
+                          label: 'Nama dokumen',
+                          child: TextField(
+                            controller: _fileNameController,
+                            style: AppTheme.jakarta(
                               fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: pal.mute,
+                              fontWeight: FontWeight.w700,
+                              color: pal.ink,
+                            ),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              filled: false,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
                             ),
                           ),
                         ),
@@ -754,8 +766,9 @@ class _ExportSheetState extends State<ExportSheet> {
                                 (target - preset.targetMb).abs() < 0.12;
                             return Expanded(
                               child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 3),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(999),
                                   onTap: () {
@@ -771,7 +784,8 @@ class _ExportSheetState extends State<ExportSheet> {
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 8),
+                                        horizontal: 8,
+                                      ),
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
                                         child: Text(
@@ -780,8 +794,9 @@ class _ExportSheetState extends State<ExportSheet> {
                                           style: AppTheme.jakarta(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w700,
-                                            color:
-                                                active ? pal.canvas : pal.ink,
+                                            color: active
+                                                ? pal.canvas
+                                                : pal.ink,
                                             tabular: true,
                                           ),
                                         ),
@@ -827,8 +842,10 @@ class _ExportSheetState extends State<ExportSheet> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: ListenableBuilder(
-                              listenable:
-                                  Listenable.merge([_targetMb, _estimate]),
+                              listenable: Listenable.merge([
+                                _targetMb,
+                                _estimate,
+                              ]),
                               builder: (_, _) => Text(
                                 _estimateText(unitWord),
                                 textAlign: TextAlign.end,

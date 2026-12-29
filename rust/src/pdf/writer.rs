@@ -3,14 +3,28 @@ use crate::error::DocError;
 use crate::pdf::budget::prepare_pages_for_pdf;
 use crate::pdf::ocr_layer::{append_invisible_ocr_stream, sanitize_and_escape_pdf_text};
 use crate::pipeline::recipe::PageEditRecipe;
-use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
+use lopdf::{dictionary, text_string, Dictionary, Document, Object, ObjectId, Stream};
+use rayon::prelude::*;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
-const A4_WIDTH_PT: f32 = 595.28;
-const A4_HEIGHT_PT: f32 = 841.89;
+const A4_SHORT_PT: f32 = 595.28;
+const A4_LONG_PT: f32 = 841.89;
+
+/// The size of the page for a picture: as large as fits on A4, upright or on its side, and in the
+/// shape of the picture. That leaves no white border around it.
+fn page_size(img_w: u32, img_h: u32) -> (f32, f32) {
+    let (w, h) = (img_w.max(1) as f32, img_h.max(1) as f32);
+    let (sheet_w, sheet_h) = if w > h {
+        (A4_LONG_PT, A4_SHORT_PT)
+    } else {
+        (A4_SHORT_PT, A4_LONG_PT)
+    };
+    let scale = (sheet_w / w).min(sheet_h / h);
+    (w * scale, h * scale)
+}
 
 fn save_lopdf_atomic(doc: &mut Document, output_path: &str) -> Result<u64, DocError> {
     let out_path = Path::new(output_path);
@@ -37,7 +51,76 @@ fn save_lopdf_atomic(doc: &mut Document, output_path: &str) -> Result<u64, DocEr
     Ok(final_bytes)
 }
 
-/// Single-pass PDF assembly: parallel per-page RAM JPEG budget compression + lopdf stream writer.
+/// Draws a page: its picture, the invisible recognized text, the watermark, and the page number.
+fn page_content(
+    (img_w, img_h): (u32, u32),
+    ocr: Option<&OcrPageInput>,
+    watermark: Option<&(String, usize)>,
+    page_number: Option<(usize, usize)>,
+) -> Stream {
+    let (page_w, page_h) = page_size(img_w, img_h);
+
+    let mut ops = String::with_capacity(1024);
+    let _ = writeln!(ops, "q\n{page_w:.2} 0 0 {page_h:.2} 0 0 cm\n/Im0 Do\nQ");
+
+    // Invisible searchable OCR layer (3 Tr)
+    if let Some(ocr) = ocr {
+        append_invisible_ocr_stream(&mut ops, ocr, 0.0, 0.0, page_w, page_h);
+    }
+
+    // Translucent diagonal watermark
+    if let Some(&(ref wm, letters)) = watermark {
+        let cos_a = 0.81915f32;
+        let sin_a = 0.57358f32;
+        // Smaller where a long text or a narrow page, such as a receipt, leaves less room. Capitals
+        // are up to 0.72 wide.
+        let per_letter = 0.72 * letters as f32;
+        let font_sz = 42.0f32
+            .min(page_w / (per_letter * cos_a + sin_a))
+            .min(page_h / (per_letter * sin_a + cos_a));
+        let approx_w = (letters as f32) * font_sz * 0.6;
+        let cx = page_w * 0.5 - (approx_w * 0.5 * cos_a);
+        let cy = page_h * 0.5 - (approx_w * 0.5 * sin_a);
+        let _ = writeln!(
+            ops,
+            "q\n/GS1 gs\n0.22 0.20 0.18 rg\nBT\n/F1 {:.1} Tf\n0 Tr\n100 Tz\n{:.4} {:.4} -{:.4} {:.4} {:.2} {:.2} Tm\n({}) Tj\nET\nQ",
+            font_sz, cos_a, sin_a, sin_a, cos_a, cx, cy, wm
+        );
+    }
+
+    // Bottom-center page number pill "{i+1} / {N}"
+    if let Some((number, count)) = page_number {
+        let label = format!("{} / {}", number, count);
+        // Close to the edge and small on a short page, because it covers a part of the photo.
+        let scale = (page_w.min(page_h) / A4_SHORT_PT).clamp(0.4, 1.0);
+        let font_sz = 9.5 * scale;
+        let text_w = (label.len() as f32) * font_sz * 0.52;
+        let pill_w = text_w + 14.0 * scale;
+        let pill_x = (page_w - pill_w) * 0.5;
+        let txt_x = (page_w - text_w) * 0.5;
+        let _ = writeln!(
+            ops,
+            "q\n1 1 1 rg\n{:.2} {:.2} {:.2} {:.2} re f\n0.15 0.13 0.12 rg\nBT\n/F1 {:.1} Tf\n0 Tr\n100 Tz\n1 0 0 1 {:.2} {:.2} Tm\n({}) Tj\nET\nQ",
+            pill_x,
+            6.0 * scale,
+            pill_w,
+            14.0 * scale,
+            font_sz,
+            txt_x,
+            9.8 * scale,
+            label
+        );
+    }
+
+    let mut stream = Stream::new(dictionary! {}, ops.into_bytes());
+    // Recognized text gets several times smaller, which leaves more room for the pictures.
+    if stream.content.len() > 1024 {
+        let _ = stream.compress();
+    }
+    stream
+}
+
+/// Makes the pages within the size limit (see `prepare_pages_for_pdf`) and writes the PDF.
 pub fn build_pdf_impl(
     recipes: &[PageEditRecipe],
     ocr_pages: Option<&[OcrPageInput]>,
@@ -51,8 +134,31 @@ pub fn build_pdf_impl(
     }
 
     let started = Instant::now();
-    let prepared_pages = prepare_pages_for_pdf(recipes, options.target_size_mb)?;
-    let total_pages = prepared_pages.len();
+    let total_pages = recipes.len();
+    // The escaped text, and how many letters it shows.
+    let watermark = options
+        .watermark_text
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| (sanitize_and_escape_pdf_text(s), s.chars().count()));
+    let content = |idx: usize, width: u32, height: u32| -> Stream {
+        let ocr = ocr_pages.filter(|_| options.make_searchable);
+        let page_number = options.show_page_numbers.then_some((idx + 1, total_pages));
+        page_content(
+            (width, height),
+            ocr.and_then(|pages| pages.get(idx)),
+            watermark.as_ref(),
+            page_number,
+        )
+    };
+    // The text of a page takes about the same number of bytes whatever the size of its picture.
+    let text_bytes: usize = (0..total_pages)
+        .into_par_iter()
+        .map(|idx| content(idx, 1240, 1754).content.len())
+        .sum();
+    let overhead = 2048 + options.title.len() * 4 + total_pages * 700 + text_bytes * 21 / 20;
+    let prepared_pages = prepare_pages_for_pdf(recipes, options.target_size_mb, overhead)?;
 
     let mut doc = Document::with_version("1.5");
     let pages_id = doc.new_object_id();
@@ -64,14 +170,7 @@ pub fn build_pdf_impl(
         "Encoding" => "WinAnsiEncoding",
     });
 
-    let watermark_clean = options
-        .watermark_text
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(sanitize_and_escape_pdf_text);
-
-    let gs_wm_id = watermark_clean.as_ref().map(|_| {
+    let gs_wm_id = watermark.as_ref().map(|_| {
         doc.add_object(dictionary! {
             "Type" => "ExtGState",
             "ca" => 0.22_f32,
@@ -85,19 +184,13 @@ pub fn build_pdf_impl(
         let img_w = page.width.max(1);
         let img_h = page.height.max(1);
 
-        let scale = (A4_WIDTH_PT / img_w as f32).min(A4_HEIGHT_PT / img_h as f32);
-        let draw_w = img_w as f32 * scale;
-        let draw_h = img_h as f32 * scale;
-        let draw_x = (A4_WIDTH_PT - draw_w) * 0.5;
-        let draw_y = (A4_HEIGHT_PT - draw_h) * 0.5;
-
         let img_stream = Stream::new(
             dictionary! {
                 "Type" => "XObject",
                 "Subtype" => "Image",
                 "Width" => img_w as i64,
                 "Height" => img_h as i64,
-                "ColorSpace" => "DeviceRGB",
+                "ColorSpace" => if page.gray { "DeviceGray" } else { "DeviceRGB" },
                 "BitsPerComponent" => 8_i64,
                 "Filter" => "DCTDecode",
             },
@@ -105,60 +198,8 @@ pub fn build_pdf_impl(
         );
         let img_id = doc.add_object(img_stream);
 
-        let mut ops = String::with_capacity(1024);
-        // White page background + BoxFit.contain scanned image
-        let _ = writeln!(
-            ops,
-            "q\n1 1 1 rg\n0 0 {:.2} {:.2} re f\n{:.2} 0 0 {:.2} {:.2} {:.2} cm\n/Im0 Do\nQ",
-            A4_WIDTH_PT, A4_HEIGHT_PT, draw_w, draw_h, draw_x, draw_y
-        );
-
-        // Invisible searchable OCR layer (3 Tr)
-        if options.make_searchable {
-            if let Some(ocr_slice) = ocr_pages {
-                if let Some(page_ocr) = ocr_slice.get(idx) {
-                    append_invisible_ocr_stream(&mut ops, page_ocr, draw_x, draw_y, draw_w, draw_h);
-                }
-            }
-        }
-
-        // Translucent diagonal watermark
-        if let Some(ref wm) = watermark_clean {
-            let font_sz = 42.0f32;
-            let approx_w = (wm.chars().count() as f32) * font_sz * 0.52;
-            let cos_a = 0.81915f32;
-            let sin_a = 0.57358f32;
-            let cx = A4_WIDTH_PT * 0.5 - (approx_w * 0.5 * cos_a);
-            let cy = A4_HEIGHT_PT * 0.5 - (approx_w * 0.5 * sin_a);
-            let _ = writeln!(
-                ops,
-                "q\n/GS1 gs\n0.22 0.20 0.18 rg\nBT\n/F1 {:.1} Tf\n0 Tr\n100 Tz\n{:.4} {:.4} -{:.4} {:.4} {:.2} {:.2} Tm\n({}) Tj\nET\nQ",
-                font_sz, cos_a, sin_a, sin_a, cos_a, cx, cy, wm
-            );
-        }
-
-        // Bottom-center page number pill "{i+1} / {N}"
-        if options.show_page_numbers {
-            let label = format!("{} / {}", idx + 1, total_pages);
-            let font_sz = 9.5f32;
-            let text_w = (label.len() as f32) * font_sz * 0.52;
-            let pill_w = text_w + 18.0;
-            let pill_x = (A4_WIDTH_PT - pill_w) * 0.5;
-            let txt_x = (A4_WIDTH_PT - text_w) * 0.5;
-            let _ = writeln!(
-                ops,
-                "q\n1 1 1 rg\n{:.2} 14.0 {:.2} 16.0 re f\n0.15 0.13 0.12 rg\nBT\n/F1 {:.1} Tf\n0 Tr\n100 Tz\n1 0 0 1 {:.2} 18.8 Tm\n({}) Tj\nET\nQ",
-                pill_x, pill_w, font_sz, txt_x, label
-            );
-        }
-
-        // Keep content stream readable or deflate-compressed when large; uncompressed streams remain tiny (<4KB)
-        // and allow instant byte inspection while staying well under the 8% PDF budget reserve.
-        let mut content_stream = Stream::new(dictionary! {}, ops.into_bytes());
-        if content_stream.content.len() > 16384 {
-            let _ = content_stream.compress();
-        }
-        let content_id = doc.add_object(content_stream);
+        let content_id = doc.add_object(content(idx, img_w, img_h));
+        let (page_w, page_h) = page_size(img_w, img_h);
 
         let mut resources = dictionary! {
             "XObject" => dictionary! { "Im0" => img_id },
@@ -171,7 +212,7 @@ pub fn build_pdf_impl(
         let page_id = doc.add_object(dictionary! {
             "Type" => "Page",
             "Parent" => pages_id,
-            "MediaBox" => vec![0.into(), 0.into(), A4_WIDTH_PT.into(), A4_HEIGHT_PT.into()],
+            "MediaBox" => vec![0.into(), 0.into(), page_w.into(), page_h.into()],
             "Resources" => resources,
             "Contents" => content_id,
         });
@@ -187,9 +228,9 @@ pub fn build_pdf_impl(
         }),
     );
 
-    let clean_title = sanitize_and_escape_pdf_text(options.title.trim());
     let info_id = doc.add_object(dictionary! {
-        "Title" => Object::string_literal(clean_title),
+        // lopdf escapes the text itself, and stores a title that is not ASCII as UTF-16.
+        "Title" => text_string(options.title.trim()),
         "Producer" => Object::string_literal("DocScanner v2 Rust Engine"),
     });
 
@@ -225,7 +266,10 @@ fn materialize_inherited_page_attrs(doc: &mut Document, page_id: ObjectId) {
                 missing.push(key);
             }
         }
-        current_parent = page_dict.get(b"Parent").ok().and_then(|o| o.as_reference().ok());
+        current_parent = page_dict
+            .get(b"Parent")
+            .ok()
+            .and_then(|o| o.as_reference().ok());
     }
 
     if missing.is_empty() {
@@ -248,7 +292,10 @@ fn materialize_inherited_page_attrs(doc: &mut Document, page_id: ObjectId) {
                     true
                 }
             });
-            current_parent = pdict.get(b"Parent").ok().and_then(|o| o.as_reference().ok());
+            current_parent = pdict
+                .get(b"Parent")
+                .ok()
+                .and_then(|o| o.as_reference().ok());
         } else {
             break;
         }
@@ -261,6 +308,20 @@ fn materialize_inherited_page_attrs(doc: &mut Document, page_id: ObjectId) {
             }
         }
     }
+}
+
+/// A PDF with a password opens, but shows no pages. Leaving them out must not go unnoticed.
+fn require_readable(doc: &Document, path: &Path) -> Result<(), DocError> {
+    if !doc.get_pages().is_empty() {
+        return Ok(());
+    }
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let reason = if doc.is_encrypted() {
+        "terkunci kata sandi"
+    } else {
+        "tidak punya halaman yang bisa dibaca"
+    };
+    Err(DocError::PdfBuildFailed(format!("{name} {reason}")))
 }
 
 /// Losslessly merges multiple PDF files into a single PDF document via lopdf object renumbering.
@@ -288,6 +349,7 @@ pub fn merge_pdfs_impl(
             DocError::PdfBuildFailed(format!("Gagal membaca PDF {}: {}", path_str, e))
         })?;
 
+        require_readable(&sub_doc, p)?;
         sub_doc.renumber_objects_with(next_max_id);
         next_max_id = sub_doc.max_id + 1;
 
@@ -368,6 +430,7 @@ pub fn reorder_pdf_pages_impl(
         DocError::PdfBuildFailed(format!("Gagal membaca PDF {}: {}", input_pdf_path, e))
     })?;
 
+    require_readable(&doc, in_path)?;
     let orig_pages: Vec<ObjectId> = doc.get_pages().values().copied().collect();
     for &idx in page_indices {
         if (idx as usize) >= orig_pages.len() {

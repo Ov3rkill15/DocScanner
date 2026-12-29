@@ -12,13 +12,14 @@ class SettingsService {
   static const String _docsDirName = 'DocScanner';
   static const String _settingsFileName = 'settings.json';
 
-  static final ValueNotifier<AppSettings> notifier =
-      ValueNotifier<AppSettings>(const AppSettings());
+  static final ValueNotifier<AppSettings> notifier = ValueNotifier<AppSettings>(
+    const AppSettings(),
+  );
 
   final Future<Directory> Function()? _baseDirOverride;
 
   SettingsService({Future<Directory> Function()? baseDirOverride})
-      : _baseDirOverride = baseDirOverride;
+    : _baseDirOverride = baseDirOverride;
 
   Future<File> get _settingsFile async {
     final Directory dir;

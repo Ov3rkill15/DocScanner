@@ -10,6 +10,7 @@ import '../../services/native_scanner_channel.dart';
 import '../../services/page_direction.dart';
 import '../../services/rust_imaging_service.dart';
 import '../../src/rust/pipeline/recipe.dart';
+import '../../widgets/unlock_document.dart';
 import '../groups/people_scan.dart';
 import '../groups/people_sheet.dart';
 import 'camera_controller.dart';
@@ -141,6 +142,8 @@ class _CameraScreenState extends State<CameraScreen>
       context,
       _people!,
       hasPages: _camera.pages.isNotEmpty || _camera.savingHere > 0,
+      unlock: (person) async =>
+          mounted && await unlockNamed(context, widget.channel, [person.name]),
     );
     if (mounted) unawaited(_camera.setPaused(false));
   }
@@ -281,8 +284,9 @@ class _CameraScreenState extends State<CameraScreen>
               children: [
                 if (_camera.hasTorch)
                   IconButton(
-                    tooltip:
-                        _camera.torchOn ? 'Matikan lampu' : 'Nyalakan lampu',
+                    tooltip: _camera.torchOn
+                        ? 'Matikan lampu'
+                        : 'Nyalakan lampu',
                     color: _camera.torchOn ? AppColors.amber : _pal.ink,
                     icon: Icon(
                       _camera.torchOn ? LucideIcons.zap : LucideIcons.zapOff,

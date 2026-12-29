@@ -1,8 +1,5 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// DocScanner v2 Color Constants.
 class AppColors {
@@ -209,9 +206,8 @@ class AppRadius {
   static BorderRadius get cardRadius => BorderRadius.circular(lg);
   static BorderRadius get buttonRadius => BorderRadius.circular(full);
   static BorderRadius get chipRadius => BorderRadius.circular(full);
-  static BorderRadius get sheetRadius => const BorderRadius.vertical(
-        top: Radius.circular(xxl),
-      );
+  static BorderRadius get sheetRadius =>
+      const BorderRadius.vertical(top: Radius.circular(xxl));
 }
 
 class AppSpacing {
@@ -228,6 +224,9 @@ class AppSpacing {
 class AppTheme {
   AppTheme._();
 
+  /// In `assets/fonts/`, so that nothing is downloaded.
+  static const fontFamily = 'PlusJakartaSans';
+
   static const List<FontFeature> tabularNums = [FontFeature.tabularFigures()];
 
   static TextStyle jakarta({
@@ -238,21 +237,13 @@ class AppTheme {
     double? letterSpacing,
     bool tabular = false,
   }) {
-    final effectiveTracking = letterSpacing ??
+    final effectiveTracking =
+        letterSpacing ??
         ((fontSize >= 17 && fontWeight.value >= FontWeight.w700.value)
             ? -0.02 * fontSize
             : 0.0);
-    if (Platform.environment.containsKey('FLUTTER_TEST')) {
-      return TextStyle(
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        color: color,
-        height: height,
-        letterSpacing: effectiveTracking,
-        fontFeatures: tabular ? tabularNums : null,
-      );
-    }
-    return GoogleFonts.plusJakartaSans(
+    return TextStyle(
+      fontFamily: fontFamily,
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -419,8 +410,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.surface,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         labelStyle: jakarta(
           color: p.body,
           fontSize: 13.5,
@@ -450,10 +443,7 @@ class AppTheme {
         shape: const StadiumBorder(),
         showCheckmark: false,
       ),
-      dividerTheme: DividerThemeData(
-        color: p.border,
-        thickness: 1,
-      ),
+      dividerTheme: DividerThemeData(color: p.border, thickness: 1),
       dialogTheme: DialogThemeData(
         backgroundColor: p.sheet,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
@@ -591,8 +581,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.surface,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         labelStyle: jakarta(
           color: p.body,
           fontSize: 13.5,
@@ -622,10 +614,7 @@ class AppTheme {
         shape: const StadiumBorder(),
         showCheckmark: false,
       ),
-      dividerTheme: DividerThemeData(
-        color: p.border,
-        thickness: 1,
-      ),
+      dividerTheme: DividerThemeData(color: p.border, thickness: 1),
       dialogTheme: DialogThemeData(
         backgroundColor: p.sheet,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),

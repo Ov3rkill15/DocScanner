@@ -77,7 +77,8 @@ class _SortableGridState extends State<SortableGrid> {
     final held = _held;
     final box = _grid.currentContext?.findRenderObject() as RenderBox?;
     if (held == null || box == null) return;
-    final place = box.globalToLocal(_finger) +
+    final place =
+        box.globalToLocal(_finger) +
         Offset(-widget.padding.left, _scroll.offset - widget.padding.top);
     final from = _indexOf(held);
     final to = _cells.indexAt(place).clamp(0, widget.itemCount - 1);
@@ -152,16 +153,18 @@ class _Cells {
     double spacing,
     double aspectRatio,
   ) {
-    final columns =
-        (available / (maxWidth + spacing)).ceil().clamp(1, 100).toInt();
+    final columns = (available / (maxWidth + spacing))
+        .ceil()
+        .clamp(1, 100)
+        .toInt();
     final width = (available - spacing * (columns - 1)) / columns;
     return _Cells._(spacing, columns, width, width / aspectRatio);
   }
 
   Offset placeOf(int index) => Offset(
-        index % columns * (width + spacing),
-        index ~/ columns * (height + spacing),
-      );
+    index % columns * (width + spacing),
+    index ~/ columns * (height + spacing),
+  );
 
   int indexAt(Offset place) {
     final column = (place.dx / (width + spacing)).floor().clamp(0, columns - 1);
@@ -218,7 +221,8 @@ class _SortableTileState extends State<_SortableTile>
     super.didUpdateWidget(old);
     if (old.held != widget.held) updateKeepAlive();
     if (old.index == widget.index) return;
-    _from = _offset +
+    _from =
+        _offset +
         old.cells.placeOf(old.index) -
         widget.cells.placeOf(widget.index);
     if (MediaQuery.disableAnimationsOf(context)) {

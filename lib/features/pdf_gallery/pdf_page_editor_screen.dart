@@ -157,7 +157,9 @@ class _PdfPageEditorScreenState extends State<PdfPageEditorScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Urutan halaman PDF tersimpan tanpa kehilangan kualitas'),
+          content: Text(
+            'Urutan halaman PDF tersimpan tanpa kehilangan kualitas',
+          ),
           backgroundColor: AppColors.secondary,
           behavior: SnackBarBehavior.floating,
         ),
@@ -185,7 +187,9 @@ class _PdfPageEditorScreenState extends State<PdfPageEditorScreen> {
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
         title: const Text('Buang Perubahan?'),
-        content: const Text('Perubahan urutan atau hapus halaman belum disimpan.'),
+        content: const Text(
+          'Perubahan urutan atau hapus halaman belum disimpan.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -226,7 +230,9 @@ class _PdfPageEditorScreenState extends State<PdfPageEditorScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: TextButton.icon(
-                onPressed: (_isSaving || _entries.isEmpty) ? null : _saveChanges,
+                onPressed: (_isSaving || _entries.isEmpty)
+                    ? null
+                    : _saveChanges,
                 icon: _isSaving
                     ? const SizedBox(
                         width: 16,
@@ -257,18 +263,18 @@ class _PdfPageEditorScreenState extends State<PdfPageEditorScreen> {
                 child: CircularProgressIndicator(color: AppColors.secondary),
               )
             : _entries.isEmpty
-                ? const Center(
-                    child: Text(
-                      'Tidak ada halaman PDF yang dapat ditampilkan',
-                      style: TextStyle(color: Colors.white70),
-                    ),
-                  )
-                : ReorderableImageGrid(
-                    imagePaths: _entries.map((e) => e.thumbPath).toList(),
-                    onTap: (_) {},
-                    onReorder: _onReorder,
-                    onLongPressItem: _deletePage,
-                  ),
+            ? const Center(
+                child: Text(
+                  'Tidak ada halaman PDF yang dapat ditampilkan',
+                  style: TextStyle(color: Colors.white70),
+                ),
+              )
+            : ReorderableImageGrid(
+                imagePaths: _entries.map((e) => e.thumbPath).toList(),
+                onTap: (_) {},
+                onReorder: _onReorder,
+                onLongPressItem: _deletePage,
+              ),
       ),
     );
   }

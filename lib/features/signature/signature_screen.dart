@@ -100,8 +100,8 @@ class _SignatureScreenState extends State<SignatureScreen> {
         return;
       }
 
-      final sigDir =
-          await (widget.fileService ?? FileService()).getSignaturesDirectory();
+      final sigDir = await (widget.fileService ?? FileService())
+          .getSignaturesDirectory();
       final filePath = p.join(
         sigDir.path,
         'signature_${DateTime.now().millisecondsSinceEpoch}.png',
@@ -176,10 +176,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
                         left: 28,
                         right: 28,
                         bottom: 54,
-                        child: Container(
-                          height: 1,
-                          color: AppColors.hair,
-                        ),
+                        child: Container(height: 1, color: AppColors.hair),
                       ),
                       Signature(
                         controller: _signatureController,
@@ -301,9 +298,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
                     height: 52,
                     child: OutlinedButton.icon(
                       onPressed: () => _signatureController.clear(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: pal.ink,
-                      ),
+                      style: OutlinedButton.styleFrom(foregroundColor: pal.ink),
                       icon: Icon(LucideIcons.eraser, size: 17, color: pal.ink),
                       label: Text(
                         'Ulangi',

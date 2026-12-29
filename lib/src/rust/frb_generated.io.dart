@@ -5,6 +5,7 @@
 
 import 'api/camera_api.dart';
 import 'api/imaging_api.dart';
+import 'api/library_api.dart';
 import 'api/pdf_api.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -36,6 +37,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw);
+
+  @protected
+  LibraryChange dco_decode_box_autoadd_library_change(dynamic raw);
+
+  @protected
+  LibraryDocument dco_decode_box_autoadd_library_document(dynamic raw);
 
   @protected
   PageEditRecipe dco_decode_box_autoadd_page_edit_recipe(dynamic raw);
@@ -74,10 +84,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_i_32(dynamic raw);
 
   @protected
+  LibraryChange dco_decode_library_change(dynamic raw);
+
+  @protected
+  LibraryDocument dco_decode_library_document(dynamic raw);
+
+  @protected
+  LibraryGroup dco_decode_library_group(dynamic raw);
+
+  @protected
+  LibraryPlace dco_decode_library_place(dynamic raw);
+
+  @protected
+  LibraryState dco_decode_library_state(dynamic raw);
+
+  @protected
+  LibraryText dco_decode_library_text(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
   List<FilterPreviewThumb> dco_decode_list_filter_preview_thumb(dynamic raw);
+
+  @protected
+  List<LibraryDocument> dco_decode_list_library_document(dynamic raw);
+
+  @protected
+  List<LibraryGroup> dco_decode_list_library_group(dynamic raw);
+
+  @protected
+  List<LibraryPlace> dco_decode_list_library_place(dynamic raw);
+
+  @protected
+  List<LibraryText> dco_decode_list_library_text(dynamic raw);
 
   @protected
   List<OcrLineInput> dco_decode_list_ocr_line_input(dynamic raw);
@@ -116,10 +156,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
+
+  @protected
+  LibraryDocument? dco_decode_opt_box_autoadd_library_document(dynamic raw);
+
+  @protected
   PageEditRecipe? dco_decode_opt_box_autoadd_page_edit_recipe(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  List<LibraryDocument>? dco_decode_opt_list_library_document(dynamic raw);
+
+  @protected
+  List<LibraryGroup>? dco_decode_opt_list_library_group(dynamic raw);
 
   @protected
   List<OcrPageInput>? dco_decode_opt_list_ocr_page_input(dynamic raw);
@@ -184,6 +236,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  LibraryChange sse_decode_box_autoadd_library_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryDocument sse_decode_box_autoadd_library_document(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PageEditRecipe sse_decode_box_autoadd_page_edit_recipe(
     SseDeserializer deserializer,
   );
@@ -226,12 +291,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
+  LibraryChange sse_decode_library_change(SseDeserializer deserializer);
+
+  @protected
+  LibraryDocument sse_decode_library_document(SseDeserializer deserializer);
+
+  @protected
+  LibraryGroup sse_decode_library_group(SseDeserializer deserializer);
+
+  @protected
+  LibraryPlace sse_decode_library_place(SseDeserializer deserializer);
+
+  @protected
+  LibraryState sse_decode_library_state(SseDeserializer deserializer);
+
+  @protected
+  LibraryText sse_decode_library_text(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
   List<FilterPreviewThumb> sse_decode_list_filter_preview_thumb(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<LibraryDocument> sse_decode_list_library_document(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibraryGroup> sse_decode_list_library_group(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibraryPlace> sse_decode_list_library_place(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibraryText> sse_decode_list_library_text(SseDeserializer deserializer);
 
   @protected
   List<OcrLineInput> sse_decode_list_ocr_line_input(
@@ -280,12 +381,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  LibraryDocument? sse_decode_opt_box_autoadd_library_document(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PageEditRecipe? sse_decode_opt_box_autoadd_page_edit_recipe(
     SseDeserializer deserializer,
   );
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  List<LibraryDocument>? sse_decode_opt_list_library_document(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibraryGroup>? sse_decode_opt_list_library_group(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<OcrPageInput>? sse_decode_opt_list_ocr_page_input(
@@ -358,6 +477,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_library_change(
+    LibraryChange self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_library_document(
+    LibraryDocument self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_page_edit_recipe(
     PageEditRecipe self,
     SseSerializer serializer,
@@ -409,11 +543,56 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_library_change(LibraryChange self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_library_document(
+    LibraryDocument self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_group(LibraryGroup self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_library_place(LibraryPlace self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_library_state(LibraryState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_library_text(LibraryText self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_filter_preview_thumb(
     List<FilterPreviewThumb> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_document(
+    List<LibraryDocument> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_group(
+    List<LibraryGroup> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_place(
+    List<LibraryPlace> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_text(
+    List<LibraryText> self,
     SseSerializer serializer,
   );
 
@@ -478,6 +657,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_library_document(
+    LibraryDocument? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_page_edit_recipe(
     PageEditRecipe? self,
     SseSerializer serializer,
@@ -485,6 +673,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_library_document(
+    List<LibraryDocument>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_library_group(
+    List<LibraryGroup>? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_ocr_page_input(

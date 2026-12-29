@@ -126,7 +126,7 @@ class _PageViewerScreenState extends State<PageViewerScreen> {
                       issue == null
                           ? 'Halaman ${index + 1} dari ${pages.length}'
                           : 'Halaman ${index + 1} dari ${pages.length}, '
-                              '${issue.label.toLowerCase()}',
+                                '${issue.label.toLowerCase()}',
                       style: AppTheme.jakarta(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,

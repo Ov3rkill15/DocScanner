@@ -97,7 +97,16 @@ fn outline(gradient: &Gradient, sides: [Side; 4], factor: usize) -> Option<Outli
         intersect(&sides[2], &sides[3])?,
     ];
     let weakest_side = (0..4)
-        .map(|i| support(gradient, &sides[i], corners[i], corners[(i + 1) % 4], 0.04, 0.96))
+        .map(|i| {
+            support(
+                gradient,
+                &sides[i],
+                corners[i],
+                corners[(i + 1) % 4],
+                0.04,
+                0.96,
+            )
+        })
         .fold(1.0, f32::min);
     Some(Outline {
         corners: corners.map(|(x, y)| ((x + 0.5) * factor as f32, (y + 0.5) * factor as f32)),
@@ -127,7 +136,11 @@ fn shrink(luma: &[u8], width: usize, height: usize, stride: usize, factor: usize
         }
         data.extend(sums.iter().map(|&s| s as f32 * scale));
     }
-    Gray { width: w, height: h, data }
+    Gray {
+        width: w,
+        height: h,
+        data,
+    }
 }
 
 fn blur(image: &Gray) -> Vec<f32> {
@@ -188,7 +201,14 @@ impl Gradient {
             })
             .unwrap_or(255);
         let threshold = (level as f32 / 8.0).clamp(MIN_EDGE, MAX_EDGE);
-        Self { width: w, height: h, dx, dy, strength, threshold }
+        Self {
+            width: w,
+            height: h,
+            dx,
+            dy,
+            strength,
+            threshold,
+        }
     }
 
     /// Edge strength at a point if the edge there runs along `line` with the same bright side.
@@ -282,7 +302,11 @@ fn find_lines(g: &Gradient) -> Vec<Line> {
         .map(|(a, o)| {
             let (cos, sin) = directions[a];
             let from_center = o as f32 * 2.0 + 1.0 - reach;
-            Line { cos, sin, offset: from_center + cx * cos + cy * sin }
+            Line {
+                cos,
+                sin,
+                offset: from_center + cx * cos + cy * sin,
+            }
         })
         .collect()
 }
@@ -316,8 +340,11 @@ fn best_outline(
             if (a.cos * b.cos + a.sin * b.sin).abs() > 0.57 {
                 continue;
             }
-            let Some(sides) = frame([a, b, c, d], w, h) else { continue };
-            let score = score(g, &sides) * expected.map_or(1.0, |e| familiarity(&sides, e, w.max(h)));
+            let Some(sides) = frame([a, b, c, d], w, h) else {
+                continue;
+            };
+            let score =
+                score(g, &sides) * expected.map_or(1.0, |e| familiarity(&sides, e, w.max(h)));
             if score > 0.0 {
                 candidates.push((score, sides));
             }
@@ -340,7 +367,11 @@ fn best_outline(
 /// while past the edge of a page lies the table top. A page edge can look like that on one side,
 /// where the page throws a shadow on a white table, so two sides are needed.
 fn is_printed_frame(g: &Gradient, image: &Gray, sides: &[Side; 4]) -> bool {
-    sides.iter().filter(|side| is_printed_line(g, image, side)).count() >= 2
+    sides
+        .iter()
+        .filter(|side| is_printed_line(g, image, side))
+        .count()
+        >= 2
 }
 
 /// Whether most of the edge along a side is ink. Stretches without any edge do not count.
@@ -383,7 +414,12 @@ fn is_printed_line(g: &Gradient, image: &Gray, (line, from, to): &Side) -> bool 
 fn familiarity(sides: &[Side; 4], expected: &[Corner; 4], frame_side: f32) -> f32 {
     let shift = sides
         .iter()
-        .map(|side| expected.iter().map(|&e| length(side.1, e)).fold(f32::MAX, f32::min))
+        .map(|side| {
+            expected
+                .iter()
+                .map(|&e| length(side.1, e))
+                .fold(f32::MAX, f32::min)
+        })
         .fold(0.0, f32::max)
         / frame_side;
     1.0 + KNOWN_OUTLINE_GAIN * ((0.08 - shift) / 0.05).clamp(0.0, 1.0)
@@ -392,11 +428,14 @@ fn familiarity(sides: &[Side; 4], expected: &[Corner; 4], frame_side: f32) -> f3
 /// Joins four lines into an outline, if their corners lie in the frame.
 fn frame(lines: [&Line; 4], w: f32, h: f32) -> Option<[Side; 4]> {
     let [a, b, c, d] = lines;
-    let corners = [intersect(d, a)?, intersect(a, b)?, intersect(b, c)?, intersect(c, d)?];
+    let corners = [
+        intersect(d, a)?,
+        intersect(a, b)?,
+        intersect(b, c)?,
+        intersect(c, d)?,
+    ];
     let margin = w.max(h) * 0.02;
-    let inside = |&(x, y): &Corner| {
-        x > -margin && y > -margin && x < w + margin && y < h + margin
-    };
+    let inside = |&(x, y): &Corner| x > -margin && y > -margin && x < w + margin && y < h + margin;
     if !corners.iter().all(inside) {
         return None;
     }
@@ -414,7 +453,9 @@ fn frame(lines: [&Line; 4], w: f32, h: f32) -> Option<[Side; 4]> {
 }
 
 fn score(g: &Gradient, sides: &[Side; 4]) -> f32 {
-    let center = sides.iter().fold((0.0, 0.0), |c, s| (c.0 + s.1 .0 / 4.0, c.1 + s.1 .1 / 4.0));
+    let center = sides
+        .iter()
+        .fold((0.0, 0.0), |c, s| (c.0 + s.1 .0 / 4.0, c.1 + s.1 .1 / 4.0));
     let (mut total, mut weakest, mut beyond, mut bright_inside) = (0.0, 1.0f32, 0.0, 0);
     for (line, from, to) in sides {
         let support = support(g, line, *from, *to, 0.04, 0.96);
@@ -471,7 +512,10 @@ fn refit(g: &Gradient, line: Line, from: Corner, to: Corner) -> Line {
     for i in 0..SIDE_SAMPLES {
         let t = 0.04 + 0.92 * i as f32 / (SIDE_SAMPLES - 1) as f32;
         let (x, y) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
-        let at = |d: f32| g.along(&line, x + line.cos * d, y + line.sin * d).unwrap_or(0.0);
+        let at = |d: f32| {
+            g.along(&line, x + line.cos * d, y + line.sin * d)
+                .unwrap_or(0.0)
+        };
         let (mut peak, mut peak_strength) = (0.0, 0.0);
         for step in -8..=8 {
             let d = step as f32 * 0.5;
@@ -494,7 +538,8 @@ fn refit(g: &Gradient, line: Line, from: Corner, to: Corner) -> Line {
         points.push((x + line.cos * d, y + line.sin * d));
     }
     for tolerance in [3.0, 1.2] {
-        points.retain(|p| (p.0 * current.cos + p.1 * current.sin - current.offset).abs() < tolerance);
+        points
+            .retain(|p| (p.0 * current.cos + p.1 * current.sin - current.offset).abs() < tolerance);
         if points.len() < SIDE_SAMPLES / 4 {
             break;
         }
@@ -520,7 +565,11 @@ fn fit(points: &[Corner], like: &Line) -> Line {
     if cos * like.cos + sin * like.sin < 0.0 {
         (cos, sin) = (-cos, -sin);
     }
-    Line { cos, sin, offset: mx * cos + my * sin }
+    Line {
+        cos,
+        sin,
+        offset: mx * cos + my * sin,
+    }
 }
 
 fn intersect(a: &Line, b: &Line) -> Option<Corner> {

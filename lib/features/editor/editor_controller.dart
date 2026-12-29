@@ -44,6 +44,7 @@ class EditorController extends ChangeNotifier {
   String _documentName;
   String _category;
   final String? _groupId;
+  final int? _number;
   List<String> _tags;
   bool _isLocked;
   final DateTime _createdAt;
@@ -84,6 +85,7 @@ class EditorController extends ChangeNotifier {
     String? documentId,
     String category = DocumentCategories.document,
     String? groupId,
+    int? number,
     List<String>? tags,
     String? smartTag,
     bool isLocked = false,
@@ -96,25 +98,26 @@ class EditorController extends ChangeNotifier {
     FileService? fileService,
     this.autoRenderPreviews = true,
     bool deferInitialRender = false,
-  })  : assert(pages.isNotEmpty, 'EditorController requires at least 1 page'),
-        _pages = pages,
-        _documentId = documentId,
-        _documentName = documentName,
-        _category = category,
-        _groupId = groupId,
-        _tags = tags != null
-            ? List<String>.from(tags)
-            : (smartTag != null && smartTag.trim().isNotEmpty
-                ? [smartTag.trim()]
-                : <String>[]),
-        _isLocked = isLocked,
-        _createdAt = createdAt ?? DateTime.now(),
-        _existingPdfPath = existingPdfPath,
-        _isNewScanSession = isNewScanSession,
-        _currentIndex = initialIndex.clamp(0, pages.length - 1),
-        _hasUnsavedChanges = initialHasUnsavedChanges,
-        _imagingService = imagingService ?? RustImagingService(),
-        _fileService = fileService ?? FileService() {
+  }) : assert(pages.isNotEmpty, 'EditorController requires at least 1 page'),
+       _pages = pages,
+       _documentId = documentId,
+       _documentName = documentName,
+       _category = category,
+       _groupId = groupId,
+       _number = number,
+       _tags = tags != null
+           ? List<String>.from(tags)
+           : (smartTag != null && smartTag.trim().isNotEmpty
+                 ? [smartTag.trim()]
+                 : <String>[]),
+       _isLocked = isLocked,
+       _createdAt = createdAt ?? DateTime.now(),
+       _existingPdfPath = existingPdfPath,
+       _isNewScanSession = isNewScanSession,
+       _currentIndex = initialIndex.clamp(0, pages.length - 1),
+       _hasUnsavedChanges = initialHasUnsavedChanges,
+       _imagingService = imagingService ?? RustImagingService(),
+       _fileService = fileService ?? FileService() {
     _reindexPages();
     if (autoRenderPreviews && !deferInitialRender) {
       _initialPreviewStarted = true;
@@ -138,6 +141,7 @@ class EditorController extends ChangeNotifier {
       documentName: document.name,
       category: document.category,
       groupId: document.groupId,
+      number: document.number,
       tags: document.tags,
       isLocked: document.isLocked,
       createdAt: document.createdAt,
@@ -160,6 +164,7 @@ class EditorController extends ChangeNotifier {
     String? documentName,
     String category = DocumentCategories.document,
     String? groupId,
+    int? number,
     String? smartTag,
     DocumentFilter initialFilter = DocumentFilter.original,
     bool isNewScanSession = true,
@@ -174,8 +179,8 @@ class EditorController extends ChangeNotifier {
       final path = imagePaths[i];
       final id =
           (pageIds != null && i < pageIds.length && pageIds[i].isNotEmpty)
-              ? FileService.sanitizeIdentifier(pageIds[i])
-              : 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
+          ? FileService.sanitizeIdentifier(pageIds[i])
+          : 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
       pages.add(
         ScanPage(
           id: id,
@@ -200,6 +205,7 @@ class EditorController extends ChangeNotifier {
       documentName: defaultTitle,
       category: category,
       groupId: groupId,
+      number: number,
       smartTag: smartTag,
       isNewScanSession: isNewScanSession,
       initialHasUnsavedChanges: isNewScanSession,
@@ -252,7 +258,8 @@ class EditorController extends ChangeNotifier {
   static Uint8List? _scanPictureFor(ScanPage page) {
     final crop = ScanSession.cropOf(page.imagePath);
     final recipe = page.recipe;
-    final unchanged = crop != null &&
+    final unchanged =
+        crop != null &&
         listEquals(crop.corners, recipe.cropQuad) &&
         crop.quarterTurns == recipe.rotationQuarters &&
         recipe.fineAngleDeg == 0;
@@ -271,9 +278,9 @@ class EditorController extends ChangeNotifier {
     if (_viewsStored) return;
     _viewsStored = true;
     try {
-      final blurred = await _imagingService.storeMissingViews(
-        [for (final page in _pages) page.recipe.sourcePath],
-      );
+      final blurred = await _imagingService.storeMissingViews([
+        for (final page in _pages) page.recipe.sourcePath,
+      ]);
       _markBlurred(blurred.toSet());
     } catch (e) {
       // Pages only stay slower to open.
@@ -286,7 +293,8 @@ class EditorController extends ChangeNotifier {
   void _markBlurred(Set<String> photos) {
     var changed = false;
     for (final page in _pages) {
-      final isNew = _isNewScanSession ||
+      final isNew =
+          _isNewScanSession ||
           _addedPageIds.contains(page.id) && _hasUnsavedChanges;
       if (isNew &&
           page.issue == null &&
@@ -524,10 +532,7 @@ class EditorController extends ChangeNotifier {
     _gestureBaseSnapshot ??= _captureSnapshot();
   }
 
-  void updateBrightnessContrast({
-    double? brightness,
-    double? contrast,
-  }) {
+  void updateBrightnessContrast({double? brightness, double? contrast}) {
     final nextB = (brightness ?? currentRecipe.brightness).clamp(-1.0, 1.0);
     final nextC = (contrast ?? currentRecipe.contrast).clamp(0.5, 2.0);
     if (nextB == currentRecipe.brightness && nextC == currentRecipe.contrast) {
@@ -539,10 +544,7 @@ class EditorController extends ChangeNotifier {
       _hasUnsavedChanges = true;
     }
     _pages[_currentIndex] = currentPage.copyWith(
-      recipe: currentRecipe.copyWith(
-        brightness: nextB,
-        contrast: nextC,
-      ),
+      recipe: currentRecipe.copyWith(brightness: nextB, contrast: nextC),
       clearThumbnail: true,
     );
     _notifySafely();
@@ -582,7 +584,8 @@ class EditorController extends ChangeNotifier {
   void applyInspectorResult(InspectorResult result) {
     final prevSigs = currentRecipe.signatures;
     final nextSigs = result.updatedSignatures;
-    final sigChanged = prevSigs.length != nextSigs.length ||
+    final sigChanged =
+        prevSigs.length != nextSigs.length ||
         !_sameSignatures(prevSigs, nextSigs);
     final ocrChanged = result.updatedOcr != currentPage.cachedOcr;
 
@@ -609,10 +612,7 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  bool _sameSignatures(
-    List<SignaturePlacement> a,
-    List<SignaturePlacement> b,
-  ) {
+  bool _sameSignatures(List<SignaturePlacement> a, List<SignaturePlacement> b) {
     if (a.length != b.length) return false;
     for (int i = 0; i < a.length; i++) {
       if (a[i].id != b[i].id ||
@@ -681,8 +681,9 @@ class EditorController extends ChangeNotifier {
 
     _pushUndoSnapshot();
     const uuid = Uuid();
-    final defaultFilter =
-        _applyFilterToAll ? currentRecipe.filter : DocumentFilter.original;
+    final defaultFilter = _applyFilterToAll
+        ? currentRecipe.filter
+        : DocumentFilter.original;
 
     for (final path in valid) {
       final id = 'p_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
@@ -725,9 +726,11 @@ class EditorController extends ChangeNotifier {
   }
 
   String _geometryKeyFor(PageEditRecipe r) {
-    final quadPart = r.cropQuad
+    final quadPart =
+        r.cropQuad
             ?.map(
-                (pt) => '${pt.x.toStringAsFixed(4)},${pt.y.toStringAsFixed(4)}')
+              (pt) => '${pt.x.toStringAsFixed(4)},${pt.y.toStringAsFixed(4)}',
+            )
             .join('|') ??
         'full';
     return '${r.sourcePath}|q:${r.rotationQuarters}|a:${r.fineAngleDeg.toStringAsFixed(2)}|$quadPart';
@@ -752,7 +755,8 @@ class EditorController extends ChangeNotifier {
       );
       if (_disposed || seq != _previewSeq) return;
 
-      final isUnfiltered = recipe.filter == DocumentFilter.original &&
+      final isUnfiltered =
+          recipe.filter == DocumentFilter.original &&
           recipe.brightness == 0.0 &&
           recipe.contrast == 1.0;
 
@@ -832,8 +836,12 @@ class EditorController extends ChangeNotifier {
     }
   }
 
+  /// As this document was last saved here; whoever opened the editor wants to know its new name.
+  ScanDocument? get lastSaved => _lastSaved;
+  ScanDocument? _lastSaved;
+
   /// Saves raw original captures into `<appDocs>/DocScanner/<docId>/orig_<pageId>.<ext>`,
-  /// generates recipe-hashed thumbnails via Rust, and atomically persists `documents.json`.
+  /// generates recipe-hashed thumbnails via Rust, and atomically saves the document in the library.
   Future<ScanDocument> persistToLibrary() async {
     const uuid = Uuid();
     final docId = (_documentId != null && _documentId!.trim().isNotEmpty)
@@ -852,7 +860,7 @@ class EditorController extends ChangeNotifier {
 
       final alreadyInsideDocFolder =
           p.equals(p.dirname(permanentSource), folderPath) &&
-              File(permanentSource).existsSync();
+          File(permanentSource).existsSync();
 
       if (!alreadyInsideDocFolder && File(page.imagePath).existsSync()) {
         permanentSource = await _fileService.saveImageToDocument(
@@ -863,7 +871,8 @@ class EditorController extends ChangeNotifier {
         copiedFrom.add(page.imagePath);
       }
 
-      final updatedRecipe = (page.recipe.sourcePath == page.imagePath ||
+      final updatedRecipe =
+          (page.recipe.sourcePath == page.imagePath ||
               !File(page.recipe.sourcePath).existsSync())
           ? page.recipe.copyWith(sourcePath: permanentSource)
           : page.recipe;
@@ -886,6 +895,7 @@ class EditorController extends ChangeNotifier {
       folderPath: folderPath,
       category: _category,
       groupId: _groupId,
+      number: _number,
       tags: _tags,
       isLocked: _isLocked,
       pdfPath: _existingPdfPath,
@@ -901,14 +911,8 @@ class EditorController extends ChangeNotifier {
       }
     } catch (_) {}
 
-    final allDocs = await _fileService.loadDocuments();
-    final existingIdx = allDocs.indexWhere((d) => d.id == docId);
-    if (existingIdx >= 0) {
-      allDocs[existingIdx] = doc;
-    } else {
-      allDocs.insert(0, doc);
-    }
-    await _fileService.saveDocuments(allDocs);
+    await _fileService.saveDocument(doc);
+    _lastSaved = doc;
     await ScanSession.markSaved(copiedFrom);
 
     _isNewScanSession = false;
@@ -934,17 +938,13 @@ class EditorController extends ChangeNotifier {
       targetDocumentId: targetDocumentId,
       sourcePages: pagesToMove,
       removeSourceDocumentId: shouldRemoveEntireSourceDoc ? _documentId : null,
+      isLocked: _isLocked,
     );
     await ScanSession.markSaved(pagesToMove.map((page) => page.imagePath));
 
     try {
       await _imagingService.refreshDocumentThumbnails(updatedTarget);
-      final allDocs = await _fileService.loadDocuments();
-      final idx = allDocs.indexWhere((d) => d.id == updatedTarget.id);
-      if (idx >= 0) {
-        allDocs[idx] = updatedTarget;
-        await _fileService.saveDocuments(allDocs);
-      }
+      await _fileService.saveThumbnails(updatedTarget);
     } catch (_) {}
 
     if (movingSingleFromMulti) {
@@ -974,7 +974,8 @@ class EditorController extends ChangeNotifier {
   /// Extracts [currentPage] into its own standalone document group and removes it from this session.
   /// Returns `null` when this session only has 1 remaining page.
   Future<ScanDocument?> extractCurrentPageToNewGroup(
-      String newGroupName) async {
+    String newGroupName,
+  ) async {
     if (_pages.length <= 1) return null;
 
     final extracted = await _fileService.extractPageToNewDocument(
@@ -982,17 +983,13 @@ class EditorController extends ChangeNotifier {
       newName: newGroupName,
       category: _category,
       groupId: _groupId,
+      isLocked: _isLocked,
     );
     await ScanSession.markSaved([currentPage.imagePath]);
 
     try {
       await _imagingService.refreshDocumentThumbnails(extracted);
-      final allDocs = await _fileService.loadDocuments();
-      final idx = allDocs.indexWhere((d) => d.id == extracted.id);
-      if (idx >= 0) {
-        allDocs[idx] = extracted;
-        await _fileService.saveDocuments(allDocs);
-      }
+      await _fileService.saveThumbnails(extracted);
     } catch (_) {}
 
     _pages.removeAt(_currentIndex);

@@ -35,7 +35,12 @@ impl Gravity {
             if queue.is_null() {
                 return None;
             }
-            let gravity = Self { manager, sensor, queue, turns: 0 };
+            let gravity = Self {
+                manager,
+                sensor,
+                queue,
+                turns: 0,
+            };
             if ASensorEventQueue_enableSensor(queue, sensor) != 0 {
                 return None;
             }

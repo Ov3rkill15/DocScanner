@@ -22,8 +22,9 @@ Future<PdfNameResult?> showPdfNameDialog(
 }) {
   final pal = AppPalette.of(context);
   final nameController = TextEditingController(text: defaultName);
-  final watermarkController =
-      TextEditingController(text: defaultWatermarkText ?? '');
+  final watermarkController = TextEditingController(
+    text: defaultWatermarkText ?? '',
+  );
   final makeSearchableNotifier = ValueNotifier<bool>(false);
 
   return showDialog<PdfNameResult>(
@@ -50,10 +51,7 @@ Future<PdfNameResult?> showPdfNameDialog(
               fontWeight: FontWeight.w600,
               color: pal.ink,
             ),
-            decoration: const InputDecoration(
-              labelText: 'Nama PDF',
-              hintText: 'Masukkan nama PDF',
-            ),
+            decoration: const InputDecoration(labelText: 'Nama PDF'),
           ),
           const SizedBox(height: AppSpacing.md),
           TextField(
@@ -65,7 +63,6 @@ Future<PdfNameResult?> showPdfNameDialog(
             ),
             decoration: const InputDecoration(
               labelText: 'Watermark (opsional)',
-              hintText: 'Contoh: SALINAN, kosongkan jika tidak perlu',
             ),
           ),
           const SizedBox(height: AppSpacing.xs),

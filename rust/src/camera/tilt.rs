@@ -8,7 +8,11 @@ const CLEAR: f32 = 4.9;
 /// last clear answer is kept. Upside down is left alone: leaning over a page looks the same.
 pub fn quarter_turns(last: i32, x: f32, y: f32) -> i32 {
     if x.abs() > CLEAR && x.abs() > 1.5 * y.abs() {
-        if x > 0.0 { 3 } else { 1 }
+        if x > 0.0 {
+            3
+        } else {
+            1
+        }
     } else if y > CLEAR && y > 1.5 * x.abs() {
         0
     } else {

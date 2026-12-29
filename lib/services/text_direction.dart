@@ -12,8 +12,9 @@ int? turnsToReadUpright(Iterable<DirectedText> lines) {
   final letters = List.filled(4, 0);
   for (final line in lines) {
     final direction = (line.angle / 90).round() % 4;
-    letters[(4 - direction) % 4] +=
-        RegExp('[A-Za-z0-9]').allMatches(line.text).length;
+    letters[(4 - direction) % 4] += RegExp(
+      '[A-Za-z0-9]',
+    ).allMatches(line.text).length;
   }
   final total = letters.reduce((a, b) => a + b);
   final most = letters.reduce(max);

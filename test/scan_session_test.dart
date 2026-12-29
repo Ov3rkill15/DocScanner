@@ -20,9 +20,9 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (_) async => folder.path,
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => folder.path,
+        );
   });
 
   late Directory dir;
@@ -44,10 +44,10 @@ void main() {
       '{"scan_page_1.jpg":{"turns":3,"corners":'
       '[[0.1,0.1],[0.9,0.1],[0.9,0.9],[0.1,0.9]]}}',
     );
-    expect(
-      await ScanSession.unsaved(),
-      [photo('scan_page_1.jpg'), photo('scan_page_2.jpg')],
-    );
+    expect(await ScanSession.unsaved(), [
+      photo('scan_page_1.jpg'),
+      photo('scan_page_2.jpg'),
+    ]);
     expect(ScanSession.cropOf(photo('scan_page_1.jpg'))!.quarterTurns, 3);
     expect(ScanSession.cropOf(photo('scan_page_1.jpg'))!.corners![2].x, 0.9);
     expect(ScanSession.cropOf(photo('scan_page_2.jpg'))!.corners, isNull);
@@ -70,5 +70,26 @@ void main() {
     await ScanSession.release([photo('scan_page_2.jpg'), gallery.path]);
     expect(await ScanSession.unsaved(), isEmpty);
     expect(gallery.existsSync(), isTrue);
+  });
+
+  test('pages the scanner delivers late are added once', () async {
+    File(photo('scan_page_1.jpg')).writeAsStringSync('early');
+    final search = ScanSession.unsaved();
+    final early = ScanSession.addRecovered([photo('scan_page_1.jpg')]);
+    expect(await search, [photo('scan_page_1.jpg')]);
+    expect(await early, isEmpty);
+
+    // A scan is in progress: this photo is half-written and that one is not known yet.
+    File(photo('scan_page_2.part')).writeAsStringSync('half');
+    File(photo('scan_page_3.jpg')).writeAsStringSync('camera');
+    File(photo('scan_page_4.jpg')).writeAsStringSync('late');
+    final late = [photo('scan_page_4.jpg'), photo('scan_page_5.jpg')];
+    expect(await ScanSession.addRecovered(late), [photo('scan_page_4.jpg')]);
+    expect(await ScanSession.addRecovered(late), isEmpty);
+    expect(File(photo('scan_page_2.part')).existsSync(), isTrue);
+
+    // Thrown away like any other scanned page.
+    await ScanSession.release([photo('scan_page_1.jpg'), ...late]);
+    expect(await ScanSession.unsaved(), [photo('scan_page_3.jpg')]);
   });
 }

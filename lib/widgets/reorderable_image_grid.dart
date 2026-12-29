@@ -185,13 +185,13 @@ class _GridImageTile extends StatelessWidget {
           color: isChecked
               ? AppColors.accent2
               : isSelected
-                  ? AppColors.secondary
-                  : AppColors.dividerDark,
+              ? AppColors.secondary
+              : AppColors.dividerDark,
           width: isChecked
               ? 3
               : isSelected
-                  ? 2.5
-                  : 1,
+              ? 2.5
+              : 1,
         ),
         boxShadow: isDragging
             ? [
@@ -212,17 +212,11 @@ class _GridImageTile extends StatelessWidget {
             if (imagePath.isEmpty)
               const ColoredBox(color: Color(0xFF2A2722))
             else
-              Image.file(
-                File(imagePath),
-                fit: BoxFit.cover,
-                cacheWidth: 300,
-              ),
+              Image.file(File(imagePath), fit: BoxFit.cover, cacheWidth: 300),
 
             // Dim overlay when checked
             if (isChecked)
-              Container(
-                color: AppColors.accent2.withValues(alpha: 0.15),
-              ),
+              Container(color: AppColors.accent2.withValues(alpha: 0.15)),
 
             // Gradient overlay at bottom
             Positioned(
@@ -284,8 +278,11 @@ class _GridImageTile extends StatelessWidget {
                         ),
                       ),
                       child: isChecked
-                          ? const Icon(Icons.check_rounded,
-                              color: Colors.white, size: 18)
+                          ? const Icon(
+                              Icons.check_rounded,
+                              color: Colors.white,
+                              size: 18,
+                            )
                           : null,
                     )
                   : Container(

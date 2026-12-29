@@ -95,12 +95,17 @@ Future<void> scanPeople(
 /// Offers pages that an earlier run of the app left unsaved. Returns the pages to continue with.
 ///
 /// Pages scanned for people in a group are saved there right away, without going through them.
+///
+/// With [recovered] it offers only those pages, for when a scan may be in progress.
 Future<List<String>> resumeUnsavedScan(
   BuildContext context,
   NativeScannerChannel channel,
-  FileService files,
-) async {
-  final paths = await ScanSession.unsaved();
+  FileService files, {
+  List<String>? recovered,
+}) async {
+  final paths = recovered == null
+      ? await ScanSession.unsaved()
+      : await ScanSession.addRecovered(recovered);
   if (paths.isEmpty) return const [];
   final groups = GroupTree(await files.loadGroups(), const []);
   final owned = <ScanOwner, List<String>>{};
@@ -140,11 +145,9 @@ Future<List<String>> resumeUnsavedScan(
   if (resume != true) return const [];
   for (final MapEntry(key: owner, value: theirs) in owned.entries) {
     try {
-      await savePerson(
-        files,
-        owner,
-        [for (final path in theirs) CapturedPage.known(path)],
-      );
+      await savePerson(files, owner, [
+        for (final path in theirs) CapturedPage.known(path),
+      ]);
     } catch (e) {
       // The photos stay, so they are offered again next time.
       debugPrint('resumeUnsavedScan: $e');

@@ -29,8 +29,7 @@ class _Channel extends NativeScannerChannel {
   Future<({int textureId, bool isUpright})> openCameraPreview({
     required int width,
     required int height,
-  }) async =>
-      (textureId: 1, isUpright: true);
+  }) async => (textureId: 1, isUpright: true);
 
   @override
   Future<void> closeCameraPreview() async {}
@@ -42,18 +41,17 @@ class _Rust implements RustLibApi {
 
   @override
   Future<CameraInfo> crateApiCameraApiCameraInfo() async => const CameraInfo(
-        previewWidth: 1440,
-        previewHeight: 1080,
-        sensorOrientation: 90,
-        hasTorch: true,
-      );
+    previewWidth: 1440,
+    previewHeight: 1080,
+    sensorOrientation: 90,
+    hasTorch: true,
+  );
 
   @override
   Stream<CameraEvent> crateApiCameraApiCameraStart({
     required String outputDir,
     required bool autoCapture,
-  }) =>
-      (events = StreamController<CameraEvent>()).stream;
+  }) => (events = StreamController<CameraEvent>()).stream;
 
   @override
   Future<void> crateApiCameraApiCameraSetAutoCapture({
@@ -86,9 +84,9 @@ void main() {
     dir = Directory.systemTemp.createTempSync('people_scan');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (_) async => dir.path,
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => dir.path,
+        );
     PageDirection.readTurns = (_) async => null;
     // The editor uses the default place, so the test must look there too.
     files = FileService();
@@ -116,8 +114,9 @@ void main() {
       ..createSync(recursive: true);
     final path = p.join(folder.path, 'scan_page_$name.jpg');
     File(path).writeAsBytesSync(utf8.encode(name));
-    rust.events
-        .add(_event(CameraEventKind.pageReady, path: path, blurry: blurry));
+    rust.events.add(
+      _event(CameraEventKind.pageReady, path: path, blurry: blurry),
+    );
     return path;
   }
 
@@ -169,8 +168,9 @@ void main() {
     return people;
   }
 
-  testWidgets('everyone is saved with their own pages in one go',
-      (tester) async {
+  testWidgets('everyone is saved with their own pages in one go', (
+    tester,
+  ) async {
     await start(tester);
     expect(find.text('Aditya'), findsOneWidget);
     photo('a1');
@@ -252,12 +252,12 @@ void main() {
   test('a renamed person keeps their number', () async {
     final group = await files.createGroup('Kelas B');
     ScanDocument scan(int i, String name) => ScanDocument(
-          id: '$i',
-          name: name,
-          folderPath: dir.path,
-          groupId: group.id,
-          createdAt: DateTime(2026, 12, 25, 9, i),
-        );
+      id: '$i',
+      name: name,
+      folderPath: dir.path,
+      groupId: group.id,
+      createdAt: DateTime(2026, 12, 25, 9, i),
+    );
     final tree = GroupTree(
       [group],
       [scan(1, 'Orang 01'), scan(2, 'Orang 02'), scan(3, 'Alwan')],
@@ -271,8 +271,9 @@ void main() {
     people.dispose();
   });
 
-  testWidgets('the editor opens at the marked page and explains the mark',
-      (tester) async {
+  testWidgets('the editor opens at the marked page and explains the mark', (
+    tester,
+  ) async {
     await start(tester);
     photo('a1');
     photo('a2', blurry: true);
@@ -353,8 +354,9 @@ void main() {
     });
   });
 
-  testWidgets('pages can go to someone else, also someone already scanned',
-      (tester) async {
+  testWidgets('pages can go to someone else, also someone already scanned', (
+    tester,
+  ) async {
     await start(tester);
     photo('a1');
     await settle(tester);
@@ -376,8 +378,9 @@ void main() {
     });
   });
 
-  testWidgets('leaving drops only the pages of the current person',
-      (tester) async {
+  testWidgets('leaving drops only the pages of the current person', (
+    tester,
+  ) async {
     await start(tester);
     photo('a1');
     await settle(tester);
@@ -394,8 +397,9 @@ void main() {
     });
   });
 
-  testWidgets('a scan that was cut short is saved for the right person',
-      (tester) async {
+  testWidgets('a scan that was cut short is saved for the right person', (
+    tester,
+  ) async {
     await start(tester);
     photo('a1');
     photo('a2');
@@ -429,11 +433,7 @@ void main() {
   });
 }
 
-CameraEvent _event(
-  CameraEventKind kind, {
-  String? path,
-  bool blurry = false,
-}) =>
+CameraEvent _event(CameraEventKind kind, {String? path, bool blurry = false}) =>
     CameraEvent(
       kind: kind,
       quad: const [],

@@ -15,7 +15,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-/// Writes the title instead of a real PDF. Someone called "Rusak" cannot be made.
+/// Writes the title instead of a real PDF. Someone called "Rusak" cannot be made, and the PDF of
+/// "Tebal" is larger than any size.
 class _Pdf extends PdfService {
   Completer<void>? gate;
 
@@ -36,7 +37,7 @@ class _Pdf extends PdfService {
       ..writeAsStringSync(title);
     return rust.PdfBuildResult(
       outputPath: outputPath,
-      finalBytes: BigInt.one,
+      finalBytes: BigInt.from(title == 'Tebal' ? 9000000 : 1),
       pageCount: pages.length,
       elapsedMs: BigInt.zero,
     );
@@ -54,8 +55,9 @@ class _Channel extends NativeScannerChannel {
   }) async {
     this.folder = folder;
     saved = {
-      for (final file
-          in Directory(sourceDir).listSync(recursive: true).whereType<File>())
+      for (final file in Directory(
+        sourceDir,
+      ).listSync(recursive: true).whereType<File>())
         p.relative(file.path, from: sourceDir): file.readAsStringSync(),
     };
     return 'Download/DocScanner/PDF/$folder';
@@ -75,29 +77,26 @@ void main() {
 
   var minute = 0;
   ScanDocument scan(String name, DocGroup group) => ScanDocument(
-        id: 'doc${minute++}',
-        name: name,
-        folderPath: dir.path,
-        groupId: group.id,
-        createdAt: DateTime(2026, 1, 1, 8, minute),
-        pages: [ScanPage(id: 'page$minute', imagePath: 'none.jpg')],
-      );
+    id: 'doc${minute++}',
+    name: name,
+    folderPath: dir.path,
+    groupId: group.id,
+    createdAt: DateTime(2026, 1, 1, 8, minute),
+    pages: [ScanPage(id: 'page$minute', imagePath: 'none.jpg')],
+  );
 
   GroupTree tree(List<ScanDocument> documents) =>
       GroupTree([asdos, kelas, first, second], documents);
 
-  List<String> labels(PdfFolder folder) =>
-      [for (final person in folder.people) person.label];
+  List<String> labels(PdfFolder folder) => [
+    for (final person in folder.people) person.label,
+  ];
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('people_export_test');
     pdf = _Pdf();
     channel = _Channel();
-    export = PeopleExport(
-      pdf: pdf,
-      channel: channel,
-      tempDir: () async => dir,
-    );
+    export = PeopleExport(pdf: pdf, channel: channel, tempDir: () async => dir);
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
@@ -106,8 +105,12 @@ void main() {
       for (final name in ['Alwan', 'Dodo', 'Keju', 'Sosis']) scan(name, first),
     ];
     final folders = pdfFolders(tree(documents.reversed.toList()), first.id);
-    expect(
-        labels(folders.single), ['1. Alwan', '2. Dodo', '3. Keju', '4. Sosis']);
+    expect(labels(folders.single), [
+      '1. Alwan',
+      '2. Dodo',
+      '3. Keju',
+      '4. Sosis',
+    ]);
   });
 
   test('from ten people on the numbers have equally many digits', () {
@@ -142,23 +145,29 @@ void main() {
     expect(safeName('é' * 90).length, lessThanOrEqualTo(60));
   });
 
-  test('someone who fails keeps the number and does not stop the others',
-      () async {
-    final isDone = await export.make(
-      pdfFolders(
-        tree([scan('Alwan', first), scan('Rusak', first), scan('Keju', first)]),
-        first.id,
-      ),
-      size: CompressionLevel.medium,
-      isSearchable: false,
-      onProgress: (_) {},
-    );
-    expect(isDone, isTrue);
-    expect(export.failed, ['2. Rusak']);
-    await export.save([asdos, kelas, first]);
-    expect(channel.folder, 'Asdos/Kelas A/Dokumen 1');
-    expect(channel.saved, {'1. Alwan.pdf': 'Alwan', '3. Keju.pdf': 'Keju'});
-  });
+  test(
+    'someone who fails keeps the number and does not stop the others',
+    () async {
+      final isDone = await export.make(
+        pdfFolders(
+          tree([
+            scan('Alwan', first),
+            scan('Rusak', first),
+            scan('Keju', first),
+          ]),
+          first.id,
+        ),
+        size: CompressionLevel.medium,
+        isSearchable: false,
+        onProgress: (_) {},
+      );
+      expect(isDone, isTrue);
+      expect(export.failed, ['2. Rusak']);
+      await export.save([asdos, kelas, first]);
+      expect(channel.folder, 'Asdos/Kelas A/Dokumen 1');
+      expect(channel.saved, {'1. Alwan.pdf': 'Alwan', '3. Keju.pdf': 'Keju'});
+    },
+  );
 
   group('screen', () {
     Future<void> open(WidgetTester tester, List<ScanDocument> documents) async {
@@ -208,6 +217,17 @@ void main() {
         find.text('2 PDF disimpan di Download/DocScanner/PDF/Asdos/Kelas A'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a PDF above the chosen size is named', (tester) async {
+      await open(tester, [scan('Alwan', first), scan('Tebal', first)]);
+      await tester.tap(find.text('Simpan 2 PDF'));
+      await settle(tester);
+      expect(
+        find.textContaining('supaya tulisannya tetap terbaca: '),
+        findsOneWidget,
+      );
+      expect(find.textContaining('2. Tebal.'), findsWidgets);
     });
 
     testWidgets('cancelling saves nothing', (tester) async {

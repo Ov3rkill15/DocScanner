@@ -1,6 +1,6 @@
 use crate::error::DocError;
 use crate::pipeline::recipe::SignaturePlacement;
-use image::{RgbaImage, RgbImage};
+use image::{RgbImage, RgbaImage};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -31,7 +31,9 @@ fn load_signature_cached(path_str: &str) -> Result<Arc<RgbaImage>, DocError> {
     }
 
     let decoded = image::open(path)
-        .map_err(|e| DocError::DecodeFailed(format!("Gagal membaca tanda tangan {}: {}", path_str, e)))?
+        .map_err(|e| {
+            DocError::DecodeFailed(format!("Gagal membaca tanda tangan {}: {}", path_str, e))
+        })?
         .to_rgba8();
     let arc = Arc::new(decoded);
 

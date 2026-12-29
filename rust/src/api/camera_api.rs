@@ -1,5 +1,5 @@
-pub use crate::error::DocError;
 use crate::camera::session;
+pub use crate::error::DocError;
 use crate::frb_generated::StreamSink;
 pub use crate::pipeline::recipe::Point2D;
 

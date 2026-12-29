@@ -84,7 +84,11 @@ mod tests {
     fn photo_with_page(dir: &Path) -> String {
         let mut img = image::RgbImage::from_pixel(1600, 1200, image::Rgb([70, 60, 50]));
         let page = [(300, 150), (1300, 180), (1320, 1050), (280, 1020)];
-        draw_polygon_mut(&mut img, &page.map(|(x, y)| Point::new(x, y)), image::Rgb([240; 3]));
+        draw_polygon_mut(
+            &mut img,
+            &page.map(|(x, y)| Point::new(x, y)),
+            image::Rgb([240; 3]),
+        );
         let path = dir.join("page.jpg");
         save_photo(&encode_jpeg_bytes(&img, 95).unwrap(), &path).unwrap();
         path.to_string_lossy().into_owned()
@@ -94,9 +98,17 @@ mod tests {
     fn photo_outline_replaces_a_slightly_shifted_live_one() {
         let dir = tempfile::tempdir().unwrap();
         let path = photo_with_page(dir.path());
-        let expected = [(0.1875, 0.125), (0.8125, 0.15), (0.825, 0.875), (0.175, 0.85)]
-            .map(|(x, y)| Point2D { x, y });
-        let live = expected.clone().map(|p| Point2D { x: p.x + 0.05, y: p.y });
+        let expected = [
+            (0.1875, 0.125),
+            (0.8125, 0.15),
+            (0.825, 0.875),
+            (0.175, 0.85),
+        ]
+        .map(|(x, y)| Point2D { x, y });
+        let live = expected.clone().map(|p| Point2D {
+            x: p.x + 0.05,
+            y: p.y,
+        });
         let result = process_still(&path, Some(live), 0).unwrap();
         assert!(max_corner_shift(&result.quad.unwrap(), &expected) < 0.012);
         assert!(!result.doubtful);
@@ -129,11 +141,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut img = image::RgbImage::from_pixel(1600, 1200, image::Rgb([70, 60, 50]));
         let page = [(300, 150), (1300, 150), (1300, 1050), (300, 1050)];
-        draw_polygon_mut(&mut img, &page.map(|(x, y)| Point::new(x, y)), image::Rgb([240; 3]));
+        draw_polygon_mut(
+            &mut img,
+            &page.map(|(x, y)| Point::new(x, y)),
+            image::Rgb([240; 3]),
+        );
         let hand = [(1100, 330), (1599, 330), (1599, 880), (1100, 880)];
-        draw_polygon_mut(&mut img, &hand.map(|(x, y)| Point::new(x, y)), image::Rgb([150; 3]));
+        draw_polygon_mut(
+            &mut img,
+            &hand.map(|(x, y)| Point::new(x, y)),
+            image::Rgb([150; 3]),
+        );
         let path = dir.path().join("hand.jpg");
         save_photo(&encode_jpeg_bytes(&img, 95).unwrap(), &path).unwrap();
-        assert!(process_still(&path.to_string_lossy(), None, 0).unwrap().doubtful);
+        assert!(
+            process_still(&path.to_string_lossy(), None, 0)
+                .unwrap()
+                .doubtful
+        );
     }
 }
