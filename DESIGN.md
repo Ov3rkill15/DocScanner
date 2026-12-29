@@ -25,7 +25,7 @@ Strategi: **restrained** — permukaan netral, aksen hanya untuk aksi & status. 
 
 ## Typography
 
-Satu keluarga: **Plus Jakarta Sans** (google_fonts), w400–w800. Skala tetap (bukan fluid): display 32/28, headline 24/20, title 18/16, body 16/14, label 14/12. Letter-spacing display -1.0/-0.5.
+Satu keluarga: **Plus Jakarta Sans** (`assets/fonts/`, satu berkas per ketebalan), w400–w800. Skala tetap (bukan fluid): display 32/28, headline 24/20, title 18/16, body 16/14, label 14/12. Letter-spacing display -1.0/-0.5.
 
 ## Shape & Spacing
 

@@ -1,8 +1,5 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// DocScanner v2 Color Constants.
 class AppColors {
@@ -227,6 +224,9 @@ class AppSpacing {
 class AppTheme {
   AppTheme._();
 
+  /// In `assets/fonts/`, so that nothing is downloaded.
+  static const fontFamily = 'PlusJakartaSans';
+
   static const List<FontFeature> tabularNums = [FontFeature.tabularFigures()];
 
   static TextStyle jakarta({
@@ -242,17 +242,8 @@ class AppTheme {
         ((fontSize >= 17 && fontWeight.value >= FontWeight.w700.value)
             ? -0.02 * fontSize
             : 0.0);
-    if (Platform.environment.containsKey('FLUTTER_TEST')) {
-      return TextStyle(
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        color: color,
-        height: height,
-        letterSpacing: effectiveTracking,
-        fontFeatures: tabular ? tabularNums : null,
-      );
-    }
-    return GoogleFonts.plusJakartaSans(
+    return TextStyle(
+      fontFamily: fontFamily,
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,

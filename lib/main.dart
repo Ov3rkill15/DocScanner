@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'config/app_routes.dart';
@@ -8,10 +9,18 @@ import 'src/rust/frb_generated.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(fontLicense);
   await RustLib.init();
   await SettingsService().loadSettings();
 
   runApp(const DocScannerApp());
+}
+
+/// The license of the bundled font, for the license page in Settings.
+Stream<LicenseEntry> fontLicense() async* {
+  yield LicenseEntryWithLineBreaks([
+    'Plus Jakarta Sans',
+  ], await rootBundle.loadString('assets/fonts/OFL.txt'));
 }
 
 class DocScannerApp extends StatelessWidget {

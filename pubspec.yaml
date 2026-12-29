@@ -31,7 +31,6 @@ dependencies:
   collection: ^1.19.0
   uuid: ^4.3.3
   intl: ^0.19.0
-  google_fonts: ^6.1.0
   freezed_annotation: ^3.1.0
 
 dev_dependencies:
@@ -47,6 +46,22 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/
+    - assets/fonts/OFL.txt
+  # One file per weight, cut from the variable font in github.com/google/fonts (version 2.071)
+  # with `fonttools varLib.instancer`.
+  fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
 
 flutter_launcher_icons:
   android: true
