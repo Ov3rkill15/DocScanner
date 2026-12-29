@@ -49,7 +49,9 @@ Requires Android 7.0 (API 24) or newer.
 1. Download the APK from the [latest release](https://github.com/Ov3rkill15/DocScanner/releases/latest).
 2. Open it on your phone, and allow the installation if Android asks.
 
-To update, install the new APK over the old one. Do not uninstall the app first, because that deletes the documents stored in it.
+To update from 2.3.0 or newer, install the new APK over the old one. Do not uninstall the app first, because that deletes the documents stored in it.
+
+**Coming from 2.2.0 or older:** since 2.3.0 the app has a new ID and a new signing key, because the old key was lost. It is installed next to the old app, under the name "DocScanner Baru", and your documents do not move to it by themselves. Export what you need from the old app before you uninstall it, or keep both.
 
 The camera has only been tested on a Samsung Galaxy A56 so far. On Android 9 and older, one PDF per person is saved as a single ZIP file.
 

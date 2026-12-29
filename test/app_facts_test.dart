@@ -21,6 +21,16 @@ void main() {
     expect(appVersion, version[1]);
   });
 
+  test('the shortcut opens this app', () {
+    final id = RegExp(
+      'applicationId = "([^"]+)"',
+    ).firstMatch(File('android/app/build.gradle.kts').readAsStringSync())!;
+    final target = RegExp('targetPackage="([^"]+)"').firstMatch(
+      File('android/app/src/main/res/xml/shortcuts.xml').readAsStringSync(),
+    )!;
+    expect(target[1], id[1]);
+  });
+
   testWidgets('Settings shows it', (tester) async {
     tester.view.physicalSize = const Size(411, 3000);
     tester.view.devicePixelRatio = 1;

@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/quick_scan_long_label">
         <intent
             android:action="com.example.coba_aplikasi_flutter.QUICK_SCAN"
-            android:targetPackage="com.example.coba_aplikasi_flutter"
+            android:targetPackage="io.github.ov3rkill15.docscanner"
             android:targetClass="com.example.coba_aplikasi_flutter.MainActivity" />
     </shortcut>
 </shortcuts>
