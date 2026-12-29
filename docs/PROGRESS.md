@@ -14,5 +14,9 @@ Rencananya ada di `docs/PLAN.md`, temuannya di `docs/AUDIT.md`. Semua di cabang 
 | A8 | Judul PDF | Selesai | tes B-08 |
 | B1 | Encoder libjpeg-turbo, halaman tanpa warna disimpan abu-abu | Selesai | tes P-03 |
 | B2 | Resolusi diperkirakan dari jatah ukuran | Selesai | `rust/src/pdf/budget.rs`, 7 tes |
+| B3 | Daftar dokumen dan grup pindah ke SQLite lewat Rust | Selesai, belum dicoba di HP | `test/library_store_test.dart`, `rust/tests/library.rs`. Menyimpan satu orang baru pada 1000 orang dengan teks: dari 2333 ms menjadi 1,8 ms di komputer |
+| B-09 | Dokumen yang hilang dari daftar rusak kembali dari fotonya | Selesai | `test/library_store_test.dart` |
 | B4 | Font dibawa aplikasi, izin internet dan media dibuang | Selesai, belum dicoba di HP | manifest APK diperiksa |
 | B7 | Uji coba OCR di Rust | Selesai, ML Kit tetap dipakai | `docs/OCR-RUST.md` |
+
+Aturan nomor tetap di Dart (`GroupTree`), tidak ikut pindah ke Rust seperti judul B3 di rencana. Dengan begitu aturannya hanya ada di satu tempat, dan layar bisa memakainya langsung. Daftar JSON lama disimpan sebagai `documents.before-sqlite.json` dan `groups.before-sqlite.json`. Kalau pemindahannya gagal, aplikasi tetap memakai daftar JSON dan mencoba lagi saat dibuka berikutnya. Dokumen yang kembali dari fotonya tidak terkunci, karena tanda kuncinya ikut hilang bersama daftarnya.
