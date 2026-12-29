@@ -14,26 +14,13 @@ Difficulty: **Easy** needs little knowledge of the project. **Medium** needs som
 
 **Difficulty.** Easy
 
-## 4. Give the delete button in the page grid a label
+## 6. Update the design notes
 
-**Problem.** The delete button on each page in the editor's grid has no tooltip, so a screen reader cannot say what it does. It also uses a compact size. `PRODUCT.md` asks for a tooltip on every action icon and a touch target of at least 48 dp.
+**Problem.** `DESIGN.md` gives other values than the code. For example, the light background is `#F7F5F2` in the document and `#F6F4EF` in the code, and the splash lasts about 1.4 s in the document and 450 ms in the code.
 
-**Files.** `lib/features/editor/editor_screen.dart` (line 885)
+**Files.** `DESIGN.md`, `lib/config/app_theme.dart`, `lib/config/app_routes.dart`, `lib/features/splash/splash_screen.dart`
 
-**Expected result.** The button has an Indonesian tooltip that names the page, and a touch target of at least 48 dp. A widget test finds the button by its tooltip.
-
-**Difficulty.** Easy
-
-## 6. Update the design and project notes
-
-**Problem.** Some notes no longer match the code.
-
-- `CATATAN_PROYEK.md` describes files that were deleted, such as `drive_service.dart` and `preview_screen.dart`, and bugs in code that no longer exists.
-- `DESIGN.md` gives other values than the code. For example, the light background is `#F7F5F2` in the document and `#F6F4EF` in the code, and the splash lasts about 1.4 s in the document and 450 ms in the code.
-
-**Files.** `CATATAN_PROYEK.md`, `DESIGN.md`, `lib/config/app_theme.dart`, `lib/config/app_routes.dart`, `lib/features/splash/splash_screen.dart`
-
-**Expected result.** `DESIGN.md` matches the code. `CATATAN_PROYEK.md` is updated or removed, as agreed with the maintainer in the issue.
+**Expected result.** `DESIGN.md` matches the code.
 
 **Difficulty.** Easy
 

@@ -17,6 +17,21 @@ env:
   NDK_VERSION: "28.2.13676358"
 
 jobs:
+  version:
+    name: Version in the README
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the README and the Rust crate with pubspec.yaml
+        run: |
+          app=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)
+          echo "pubspec.yaml: $app, Cargo.toml: $crate"
+          test -n "$app"
+          test "$crate" = "$app"
+          grep -F "Current version: **$app**" README.md
+          grep -F "releases/tag/v$app)" README.md
+
   rust:
     name: Rust lint and tests
     runs-on: ubuntu-latest

@@ -4,6 +4,8 @@ DocScanner is an Android app for scanning, editing, organizing, and sharing docu
 
 The app's interface is in Indonesian.
 
+Current version: **2.2.0** ([download](https://github.com/Ov3rkill15/DocScanner/releases/latest), [what changed](https://github.com/Ov3rkill15/DocScanner/releases/tag/v2.2.0))
+
 ## Screenshots
 
 <!-- TODO: add screenshots or a GIF here. Use sample documents, never real ones. -->
@@ -16,6 +18,7 @@ _Screenshots are not available yet._
 
 - Multi-page scanning with the app's own camera, with edge detection and automatic capture. Google's ML Kit document scanner is the fallback and can be chosen in Settings.
 - A review screen after the scan, where pages can be checked, cropped, retaken, sorted, or deleted. Pages that look blurred, duplicated, or badly cropped are marked.
+- Recovery of a scan that was interrupted before it was saved. Filters and other edits are not restored.
 - ID card mode, which places the front and back on one A4 page.
 - Import of photos and PDFs, including files shared from other apps.
 
@@ -43,9 +46,14 @@ _Screenshots are not available yet._
 
 Requires Android 7.0 (API 24) or newer.
 
-Download an APK from the [Releases page](https://github.com/Ov3rkill15/DocScanner/releases) if one is available, or build it yourself as described below.
+1. Download the APK from the [latest release](https://github.com/Ov3rkill15/DocScanner/releases/latest).
+2. Open it on your phone, and allow the installation if Android asks.
 
-An APK you build is signed with your own debug key. Android will not install it over an APK from the Releases page, and uninstalling the app deletes the documents stored in it.
+To update, install the new APK over the old one. Do not uninstall the app first, because that deletes the documents stored in it.
+
+The camera has only been tested on a Samsung Galaxy A56 so far. On Android 9 and older, one PDF per person is saved as a single ZIP file.
+
+You can also build the app yourself, as described below. An APK you build is signed with your own debug key. Android will not install it over an APK from the Releases page.
 
 ## Use
 

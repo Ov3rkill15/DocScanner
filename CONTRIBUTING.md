@@ -107,6 +107,10 @@ Never commit or attach real documents, ID cards, or signatures. Use made-up data
 
 Text shown in the app is in Indonesian. Say so in the pull request if you need help with the wording.
 
+## Releases
+
+For the maintainer: every release updates the version in `pubspec.yaml`, `rust/Cargo.toml`, and `README.md` together, and the README describes what that release does. CI fails when the versions differ.
+
 ## Using AI tools
 
 You may use AI tools, under three conditions:
