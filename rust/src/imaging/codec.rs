@@ -131,23 +131,19 @@ pub fn get_image_dimensions_impl(path_str: &str) -> Result<(u32, u32), DocError>
 }
 
 /// Normalizes an RgbImage according to EXIF orientation tag 1..=8.
-pub fn apply_exif_orientation(img: RgbImage, orientation: u32) -> RgbImage {
-    match orientation {
-        2 => image::imageops::flip_horizontal(&img),
-        3 => image::imageops::rotate180(&img),
-        4 => image::imageops::flip_vertical(&img),
-        5 => {
-            let flipped = image::imageops::flip_horizontal(&img);
-            image::imageops::rotate270(&flipped)
-        }
-        6 => image::imageops::rotate90(&img),
-        7 => {
-            let flipped = image::imageops::flip_horizontal(&img);
-            image::imageops::rotate90(&flipped)
-        }
-        8 => image::imageops::rotate270(&img),
-        _ => img,
+pub fn apply_exif_orientation(mut img: RgbImage, orientation: u32) -> RgbImage {
+    use image::imageops;
+    if matches!(orientation, 2 | 5 | 7) {
+        imageops::flip_horizontal_in_place(&mut img);
     }
+    match orientation {
+        3 => imageops::rotate180_in_place(&mut img),
+        4 => imageops::flip_vertical_in_place(&mut img),
+        5 | 8 => return imageops::rotate270(&img),
+        6 | 7 => return imageops::rotate90(&img),
+        _ => {}
+    }
+    img
 }
 
 /// Decodes JPEG (via SIMD zune-jpeg) or PNG/WebP (via image crate) into an owned upright RgbImage.
@@ -323,6 +319,29 @@ mod tests {
         // One coloured pixel, such as from a signature, is enough to keep the colour.
         img.put_pixel(89, 69, Rgb([10, 10, 11]));
         assert_eq!(color(&img), image::ColorType::Rgb8);
+    }
+
+    #[test]
+    fn every_orientation_is_turned_upright() {
+        // The letters of the upright picture, as they are stored for each orientation.
+        let stored = [
+            (1, 3, "abcdef"),
+            (2, 3, "cbafed"),
+            (3, 3, "fedcba"),
+            (4, 3, "defabc"),
+            (5, 2, "adbecf"),
+            (6, 2, "cfbead"),
+            (7, 2, "fcebda"),
+            (8, 2, "daebfc"),
+        ];
+        for (orientation, width, letters) in stored {
+            let pixels = letters.bytes().flat_map(|c| [c; 3]).collect();
+            let img = RgbImage::from_raw(width, 6 / width, pixels).unwrap();
+            let upright = apply_exif_orientation(img, orientation);
+            assert_eq!(upright.dimensions(), (3, 2));
+            let read: String = upright.pixels().map(|p| p[0] as char).collect();
+            assert_eq!(read, "abcdef", "orientation {orientation}");
+        }
     }
 
     #[test]

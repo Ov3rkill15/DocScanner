@@ -31,8 +31,10 @@ pub fn execute_geometry_stage(
         let full = decode_rgb_upright_uncached(source)?;
         match (&recipe.crop_quad, max_dimension) {
             (Some(quad), _) => warp_perspective_quad(&full, quad, max_dimension)?,
-            (None, Some(max_dim)) => downscale_to_max_dim(&full, max_dim),
-            (None, None) => full,
+            (None, Some(max_dim)) if full.width().max(full.height()) > max_dim => {
+                downscale_to_max_dim(&full, max_dim)
+            }
+            (None, _) => full,
         }
     } else {
         let view = load_view(source)?;
@@ -51,7 +53,7 @@ pub fn execute_geometry_stage(
 
 /// Stage 4-6: DocumentFilter -> Brightness/Contrast LUT -> Signature Alpha Composite.
 pub fn execute_enhancement_stage(
-    geo_img: &RgbImage,
+    geo_img: RgbImage,
     filter: DocumentFilter,
     recipe: &PageEditRecipe,
 ) -> Result<RgbImage, DocError> {
@@ -67,5 +69,5 @@ pub fn execute_recipe(
     max_dimension: Option<u32>,
 ) -> Result<RgbImage, DocError> {
     let geo = execute_geometry_stage(recipe, max_dimension)?;
-    execute_enhancement_stage(&geo, recipe.filter, recipe)
+    execute_enhancement_stage(geo, recipe.filter, recipe)
 }

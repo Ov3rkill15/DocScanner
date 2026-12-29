@@ -61,7 +61,7 @@ pub fn render_filter_thumbnails(
     all_filters
         .par_iter()
         .map(|&flt| {
-            let mut filtered = crate::imaging::filters::apply_document_filter(&geo_img, flt);
+            let mut filtered = crate::imaging::filters::apply_document_filter(geo_img.clone(), flt);
             crate::imaging::filters::apply_brightness_contrast(
                 &mut filtered,
                 recipe.brightness,

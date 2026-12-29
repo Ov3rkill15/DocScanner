@@ -8,36 +8,34 @@ fn bt709_luma(r: u8, g: u8, b: u8) -> u8 {
 }
 
 /// Applies one of the 5 DocScanner v2 document enhancement filters in parallel via rayon.
-pub fn apply_document_filter(img: &RgbImage, filter: DocumentFilter) -> RgbImage {
+///
+/// The filters change the pixels in place, because a full page takes about 30 MB.
+pub fn apply_document_filter(mut img: RgbImage, filter: DocumentFilter) -> RgbImage {
     match filter {
-        DocumentFilter::Original => img.clone(),
-        DocumentFilter::Grayscale => apply_grayscale(img),
-        DocumentFilter::ShadowRemoval => apply_shadow_removal(img),
-        DocumentFilter::BwPro => apply_sauvola_bw_pro(img),
-        DocumentFilter::MagicColor => apply_magic_color(img),
+        DocumentFilter::Original => {}
+        DocumentFilter::Grayscale => apply_grayscale(&mut img),
+        DocumentFilter::ShadowRemoval => apply_shadow_removal(&mut img),
+        DocumentFilter::BwPro => apply_sauvola_bw_pro(&mut img),
+        DocumentFilter::MagicColor => apply_magic_color(&mut img),
     }
+    img
 }
 
-fn apply_grayscale(img: &RgbImage) -> RgbImage {
-    let w = img.width();
-    let h = img.height();
-    let mut out = img.as_raw().clone();
-    out.par_chunks_mut(3).for_each(|px| {
-        let y = bt709_luma(px[0], px[1], px[2]);
-        px[0] = y;
-        px[1] = y;
-        px[2] = y;
+fn apply_grayscale(img: &mut RgbImage) {
+    img.as_mut().par_chunks_mut(3 * 4096).for_each(|chunk| {
+        for px in chunk.as_chunks_mut::<3>().0 {
+            *px = [bt709_luma(px[0], px[1], px[2]); 3];
+        }
     });
-    RgbImage::from_raw(w, h, out).unwrap_or_else(|| img.clone())
 }
 
 /// Estimates smooth paper illumination background at 1/8 scale using morphological dilation + box blur,
 /// then normalizes RGB channels to eliminate cast shadows while keeping ink crisp.
-fn apply_shadow_removal(img: &RgbImage) -> RgbImage {
+fn apply_shadow_removal(img: &mut RgbImage) {
     let w = img.width() as usize;
     let h = img.height() as usize;
     if w < 8 || h < 8 {
-        return img.clone();
+        return;
     }
 
     let sw = (w / 8).max(4);
@@ -127,18 +125,17 @@ fn apply_shadow_removal(img: &RgbImage) -> RgbImage {
     }
 
     let row_bytes = w * 3;
-    let mut out = vec![0u8; row_bytes * h];
     let scale_x = (sw - 1) as f32 / (w - 1).max(1) as f32;
     let scale_y = (sh - 1) as f32 / (h - 1).max(1) as f32;
 
-    out.par_chunks_mut(row_bytes)
+    img.as_mut()
+        .par_chunks_mut(row_bytes)
         .enumerate()
-        .for_each(|(y, dst_row)| {
+        .for_each(|(y, row)| {
             let gy = (y as f32 * scale_y).clamp(0.0, (sh - 1) as f32);
             let gy0 = gy.floor() as usize;
             let gy1 = (gy0 + 1).min(sh - 1);
             let fy = gy - gy0 as f32;
-            let src_row_off = y * row_bytes;
 
             for x in 0..w {
                 let gx = (x as f32 * scale_x).clamp(0.0, (sw - 1) as f32);
@@ -156,117 +153,120 @@ fn apply_shadow_removal(img: &RgbImage) -> RgbImage {
                 let gain = 246.0 / bg.max(24.0);
                 let off = x * 3;
                 for c in 0..3 {
-                    let v = (src_raw[src_row_off + off + c] as f32 * gain)
-                        .round()
-                        .clamp(0.0, 255.0) as u8;
-                    dst_row[off + c] = v;
+                    let v = (row[off + c] as f32 * gain).round();
+                    row[off + c] = v.clamp(0.0, 255.0) as u8;
                 }
             }
         });
-
-    RgbImage::from_raw(w as u32, h as u32, out).unwrap_or_else(|| img.clone())
 }
 
-/// Sauvola integral-image adaptive thresholding (BwPro) with soft anti-aliased stroke edges.
-fn apply_sauvola_bw_pro(img: &RgbImage) -> RgbImage {
+/// Rows that one thread of the filters below works on. Each starts by looking at the rows around it.
+const BAND_ROWS: usize = 256;
+
+/// Sauvola adaptive thresholding (BwPro) with soft anti-aliased stroke edges.
+///
+/// The sums over the window around a pixel are kept per column and moved along with the rows. They
+/// are the same numbers that integral images give, which would take 16 bytes for every pixel.
+fn apply_sauvola_bw_pro(img: &mut RgbImage) {
     let w = img.width() as usize;
     let h = img.height() as usize;
     if w == 0 || h == 0 {
-        return img.clone();
+        return;
     }
 
-    let raw = img.as_raw();
     let mut luma = vec![0u8; w * h];
-    luma.par_iter_mut().enumerate().for_each(|(i, out_y)| {
-        let off = i * 3;
-        *out_y = bt709_luma(raw[off], raw[off + 1], raw[off + 2]);
-    });
-
-    let stride = w + 1;
-    let mut integral = vec![0u64; stride * (h + 1)];
-    let mut integral_sq = vec![0u64; stride * (h + 1)];
-
-    for y in 0..h {
-        let mut row_sum = 0u64;
-        let mut row_sq = 0u64;
-        let prev_off = y * stride;
-        let cur_off = (y + 1) * stride;
-        let luma_off = y * w;
-        for x in 0..w {
-            let v = luma[luma_off + x] as u64;
-            row_sum += v;
-            row_sq += v * v;
-            integral[cur_off + x + 1] = integral[prev_off + x + 1] + row_sum;
-            integral_sq[cur_off + x + 1] = integral_sq[prev_off + x + 1] + row_sq;
-        }
-    }
+    luma.par_chunks_mut(w)
+        .zip(img.as_raw().par_chunks(w * 3))
+        .for_each(|(luma_row, row)| {
+            for (y, px) in luma_row.iter_mut().zip(row.as_chunks::<3>().0) {
+                *y = bt709_luma(px[0], px[1], px[2]);
+            }
+        });
 
     let radius = (w.min(h) / 40).clamp(12, 32);
     let k = 0.20f32;
     let aa_band = 5.0f32;
-    let row_bytes = w * 3;
-    let mut out = vec![255u8; row_bytes * h];
+    let luma_row = |y: usize| &luma[y * w..(y + 1) * w];
 
-    out.par_chunks_mut(row_bytes)
+    img.as_mut()
+        .par_chunks_mut(w * 3 * BAND_ROWS)
         .enumerate()
-        .for_each(|(y, dst_row)| {
-            let y0 = y.saturating_sub(radius);
-            let y1 = (y + radius + 1).min(h);
-            let r0 = y0 * stride;
-            let r1 = y1 * stride;
-            let luma_row = &luma[(y * w)..((y + 1) * w)];
+        .for_each(|(band, rows)| {
+            // Sum of the brightness and of its square, for the rows y0..y1 of each column. A window
+            // of 65 x 65 pixels stays far below the limit of u32.
+            let mut columns = vec![(0u32, 0u32); w];
+            let mut y0 = (band * BAND_ROWS).saturating_sub(radius);
+            let mut y1 = y0;
 
-            for x in 0..w {
-                let x0 = x.saturating_sub(radius);
-                let x1 = (x + radius + 1).min(w);
-                let count = ((x1 - x0) * (y1 - y0)) as f32;
+            for (i, row) in rows.chunks_mut(w * 3).enumerate() {
+                let y = band * BAND_ROWS + i;
+                while y1 < (y + radius + 1).min(h) {
+                    for (sums, &v) in columns.iter_mut().zip(luma_row(y1)) {
+                        sums.0 += u32::from(v);
+                        sums.1 += u32::from(v) * u32::from(v);
+                    }
+                    y1 += 1;
+                }
+                while y0 < y.saturating_sub(radius) {
+                    for (sums, &v) in columns.iter_mut().zip(luma_row(y0)) {
+                        sums.0 -= u32::from(v);
+                        sums.1 -= u32::from(v) * u32::from(v);
+                    }
+                    y0 += 1;
+                }
 
-                let sum = (integral[r1 + x1] + integral[r0 + x0]
-                    - integral[r0 + x1]
-                    - integral[r1 + x0]) as f32;
-                let sum_sq = (integral_sq[r1 + x1] + integral_sq[r0 + x0]
-                    - integral_sq[r0 + x1]
-                    - integral_sq[r1 + x0]) as f32;
+                let (mut sum, mut sum_sq) = (0u32, 0u32);
+                let (mut x0, mut x1) = (0, 0);
+                for (x, (&px, out)) in luma_row(y)
+                    .iter()
+                    .zip(row.as_chunks_mut::<3>().0)
+                    .enumerate()
+                {
+                    while x1 < (x + radius + 1).min(w) {
+                        sum += columns[x1].0;
+                        sum_sq += columns[x1].1;
+                        x1 += 1;
+                    }
+                    if x > radius {
+                        sum -= columns[x0].0;
+                        sum_sq -= columns[x0].1;
+                        x0 += 1;
+                    }
+                    let count = ((x1 - x0) * (y1 - y0)) as f32;
 
-                let mu = sum / count;
-                let var = (sum_sq / count - mu * mu).max(0.0);
-                let sigma = var.sqrt();
-                let thresh = mu * (1.0 + k * (sigma / 128.0 - 1.0));
+                    let mu = sum as f32 / count;
+                    let var = (sum_sq as f32 / count - mu * mu).max(0.0);
+                    let sigma = var.sqrt();
+                    let thresh = mu * (1.0 + k * (sigma / 128.0 - 1.0));
 
-                let px = luma_row[x] as f32;
-                let val = if px <= thresh - aa_band {
-                    0u8
-                } else if px >= thresh + aa_band {
-                    255u8
-                } else {
-                    (((px - (thresh - aa_band)) / (2.0 * aa_band)) * 255.0)
-                        .round()
-                        .clamp(0.0, 255.0) as u8
-                };
-
-                let off = x * 3;
-                dst_row[off] = val;
-                dst_row[off + 1] = val;
-                dst_row[off + 2] = val;
+                    let px = f32::from(px);
+                    let val = if px <= thresh - aa_band {
+                        0u8
+                    } else if px >= thresh + aa_band {
+                        255u8
+                    } else {
+                        (((px - (thresh - aa_band)) / (2.0 * aa_band)) * 255.0)
+                            .round()
+                            .clamp(0.0, 255.0) as u8
+                    };
+                    *out = [val; 3];
+                }
             }
         });
-
-    RgbImage::from_raw(w as u32, h as u32, out).unwrap_or_else(|| img.clone())
 }
 
 /// Magic Color: shadow illumination normalization + percentile black/white stretch + 1.18x chroma + 3x3 unsharp.
-fn apply_magic_color(img: &RgbImage) -> RgbImage {
-    let norm = apply_shadow_removal(img);
-    let w = norm.width() as usize;
-    let h = norm.height() as usize;
+fn apply_magic_color(img: &mut RgbImage) {
+    apply_shadow_removal(img);
+    let w = img.width() as usize;
+    let h = img.height() as usize;
     if w < 3 || h < 3 {
-        return norm;
+        return;
     }
 
-    let raw = norm.as_raw();
     let total_px = (w * h) as u32;
     let mut hist = [0u32; 256];
-    for px in raw.chunks_exact(3) {
+    for px in img.as_raw().as_chunks::<3>().0 {
         hist[bt709_luma(px[0], px[1], px[2]) as usize] += 1;
     }
 
@@ -289,55 +289,76 @@ fn apply_magic_color(img: &RgbImage) -> RgbImage {
     }
 
     let span = (white_pt as f32 - black_pt as f32).max(24.0);
-    let mut stretched = raw.clone();
-    stretched.par_chunks_mut(3).for_each(|px| {
-        let r = ((px[0] as f32 - black_pt as f32) * 255.0 / span).clamp(0.0, 255.0);
-        let g = ((px[1] as f32 - black_pt as f32) * 255.0 / span).clamp(0.0, 255.0);
-        let b = ((px[2] as f32 - black_pt as f32) * 255.0 / span).clamp(0.0, 255.0);
+    let stretch = |v: u8| ((v as f32 - black_pt as f32) * 255.0 / span).clamp(0.0, 255.0);
+    img.as_mut().par_chunks_mut(3 * 4096).for_each(|chunk| {
+        for px in chunk.as_chunks_mut::<3>().0 {
+            let [r, g, b] = px.map(stretch);
 
-        // Boost chroma saturation 1.18x around BT.709 luminance
-        let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        let sat = 1.18f32;
-        px[0] = (y + (r - y) * sat).round().clamp(0.0, 255.0) as u8;
-        px[1] = (y + (g - y) * sat).round().clamp(0.0, 255.0) as u8;
-        px[2] = (y + (b - y) * sat).round().clamp(0.0, 255.0) as u8;
+            // Boost chroma saturation 1.18x around BT.709 luminance
+            let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            let sat = 1.18f32;
+            *px = [r, g, b].map(|v| (y + (v - y) * sat).round().clamp(0.0, 255.0) as u8);
+        }
     });
 
-    // Lightweight 3x3 unsharp mask (amount = 0.40)
-    let row_bytes = w * 3;
-    let mut sharp = stretched.clone();
-    sharp
-        .par_chunks_mut(row_bytes)
-        .enumerate()
-        .for_each(|(y, dst_row)| {
-            if y == 0 || y + 1 >= h {
-                return;
-            }
-            let r_above = &stretched[((y - 1) * row_bytes)..(y * row_bytes)];
-            let r_curr = &stretched[(y * row_bytes)..((y + 1) * row_bytes)];
-            let r_below = &stretched[((y + 1) * row_bytes)..((y + 2) * row_bytes)];
+    sharpen(img);
+}
 
-            for x in 1..(w - 1) {
-                let off = x * 3;
-                for c in 0..3 {
-                    let center = r_curr[off + c] as f32;
-                    let blur = (r_above[off - 3 + c] as f32
-                        + 2.0 * r_above[off + c] as f32
-                        + r_above[off + 3 + c] as f32
-                        + 2.0 * r_curr[off - 3 + c] as f32
-                        + 4.0 * center
-                        + 2.0 * r_curr[off + 3 + c] as f32
-                        + r_below[off - 3 + c] as f32
-                        + 2.0 * r_below[off + c] as f32
-                        + r_below[off + 3 + c] as f32)
-                        * (1.0 / 16.0);
-                    let val = center + 0.40 * (center - blur);
-                    dst_row[off + c] = val.round().clamp(0.0, 255.0) as u8;
+/// Lightweight 3x3 unsharp mask (amount = 0.40). The outermost pixels stay as they are.
+fn sharpen(img: &mut RgbImage) {
+    let row_bytes = img.width() as usize * 3;
+    let band_bytes = row_bytes * BAND_ROWS;
+    // A band also needs the row above and the one below it, as they were before.
+    let raw = img.as_raw();
+    let around: Vec<_> = (0..raw.len())
+        .step_by(band_bytes)
+        .map(|start| {
+            let end = (start + band_bytes).min(raw.len());
+            (
+                (start > 0).then(|| raw[start - row_bytes..start].to_vec()),
+                (end < raw.len()).then(|| raw[end..end + row_bytes].to_vec()),
+            )
+        })
+        .collect();
+
+    img.as_mut()
+        .par_chunks_mut(band_bytes)
+        .zip(around)
+        .for_each(|(band, (above, below))| {
+            let rows = band.len() / row_bytes;
+            let mut has_above = above.is_some();
+            let mut r_above = above.unwrap_or_else(|| vec![0; row_bytes]);
+            let mut r_curr = vec![0u8; row_bytes];
+            for y in 0..rows {
+                let (done, rest) = band.split_at_mut((y + 1) * row_bytes);
+                let dst_row = &mut done[y * row_bytes..];
+                r_curr.copy_from_slice(dst_row);
+                let r_below = match &below {
+                    _ if y + 1 < rows => &rest[..row_bytes],
+                    Some(row) => row,
+                    None => return,
+                };
+                if has_above {
+                    for off in 3..(row_bytes - 3) {
+                        let center = r_curr[off] as f32;
+                        let blur = (r_above[off - 3] as f32
+                            + 2.0 * r_above[off] as f32
+                            + r_above[off + 3] as f32
+                            + 2.0 * r_curr[off - 3] as f32
+                            + 4.0 * center
+                            + 2.0 * r_curr[off + 3] as f32
+                            + r_below[off - 3] as f32
+                            + 2.0 * r_below[off] as f32
+                            + r_below[off + 3] as f32)
+                            * (1.0 / 16.0);
+                        let val = center + 0.40 * (center - blur);
+                        dst_row[off] = val.round().clamp(0.0, 255.0) as u8;
+                    }
                 }
+                has_above = true;
+                std::mem::swap(&mut r_above, &mut r_curr);
             }
         });
-
-    RgbImage::from_raw(w as u32, h as u32, sharp).unwrap_or(norm)
 }
 
 /// Applies brightness (-1.0..=1.0) and contrast (0.5..=2.0) in O(1) per byte via a 256-entry LUT.
@@ -360,4 +381,62 @@ pub fn apply_brightness_contrast(img: &mut RgbImage, brightness: f32, contrast: 
             *byte = lut[*byte as usize];
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::Rgb;
+
+    /// Uneven light, dark strokes, a red stamp, and noise, so that every step has work to do.
+    fn page(width: u32, height: u32) -> RgbImage {
+        RgbImage::from_fn(width, height, |x, y| {
+            let hash = (x.wrapping_mul(374_761_393) ^ y.wrapping_mul(668_265_263))
+                .wrapping_mul(1_274_126_177);
+            let noise = (hash >> 28) as i32 - 8;
+            let light = 250 - (x * 90 / width + y * 60 / height) as i32;
+            let ink = (x / 3 + y / 5) % 7 == 0 && y % 16 < 10;
+            let stamp = x > width / 2 && y > height / 2 && (x + y) % 40 < 6;
+            let v = |c: i32| (c + noise).clamp(0, 255) as u8;
+            match (ink, stamp) {
+                (true, _) => Rgb([v(light / 5), v(light / 5), v(light / 5 + 6)]),
+                (_, true) => Rgb([v(light), v(light / 4), v(light / 3)]),
+                _ => Rgb([v(light), v(light - 4), v(light - 14)]),
+            }
+        })
+    }
+
+    /// The checksums come from the first version of the filters, which kept several copies of the
+    /// page and two integral images in memory.
+    #[test]
+    fn filters_give_the_same_pixels_as_their_first_version() {
+        let filters = [
+            DocumentFilter::Original,
+            DocumentFilter::Grayscale,
+            DocumentFilter::ShadowRemoval,
+            DocumentFilter::MagicColor,
+            DocumentFilter::BwPro,
+        ];
+        let mut sums = Vec::new();
+        for (width, height) in [(401, 613), (700, 90), (97, 131), (8, 9), (7, 30), (2, 1)] {
+            sums.push(filters.map(|filter| {
+                let out = apply_document_filter(page(width, height), filter);
+                assert_eq!(out.dimensions(), (width, height));
+                out.as_raw().iter().fold(0x811c_9dc5_u32, |sum, &byte| {
+                    (sum ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+                })
+            }));
+        }
+        assert_eq!(
+            sums,
+            [
+                [4033566532, 1136508726, 1631869556, 468814394, 1344579308],
+                [254689288, 757995878, 638713496, 1496518848, 3465778262],
+                [491610335, 3542182436, 357476904, 685349191, 2796005771],
+                [4106480061, 2681818137, 1460135581, 135260424, 3102096067],
+                [1204517602, 2187282334, 1204517602, 2263571079, 1169002258],
+                [2614962365, 3190291861, 2614962365, 2614962365, 3304228975],
+            ]
+        );
+    }
 }
