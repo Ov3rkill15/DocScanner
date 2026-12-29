@@ -26,3 +26,23 @@ Rencananya ada di `docs/PLAN.md`, temuannya di `docs/AUDIT.md`. Semua di cabang 
 | B7 | Uji coba OCR di Rust | Selesai, ML Kit tetap dipakai | `docs/OCR-RUST.md` |
 
 Aturan nomor tetap di Dart (`GroupTree`), tidak ikut pindah ke Rust seperti judul B3 di rencana. Dengan begitu aturannya hanya ada di satu tempat, dan layar bisa memakainya langsung. Daftar JSON lama disimpan sebagai `documents.before-sqlite.json` dan `groups.before-sqlite.json`. Kalau pemindahannya gagal, aplikasi tetap memakai daftar JSON dan mencoba lagi saat dibuka berikutnya. Dokumen yang kembali dari fotonya tidak terkunci, karena tanda kuncinya ikut hilang bersama daftarnya.
+
+## Tinjauan akhir
+
+Dua peninjau baru memeriksa semua perubahan dan menemukan 15 hal. Yang diperbaiki:
+
+- HP yang penuh saat pertama dibuka setelah pembaruan tetap bisa membaca daftar lama.
+- Foto yang ditambahkan setelah cadangan terakhir kembali ke dokumennya kalau daftar rusak.
+- Memindahkan semua halaman seseorang ke orang lain tidak lagi mengganti nama orang di daftar.
+- Orang kedua dengan nama yang sama tetap di nomornya kalau orang pertama dihapus.
+- Ganti nama lalu memisahkan halaman tidak lagi menghilangkan nomor orang itu.
+- "Bersihkan Cache" tidak lagi menghapus PDF milik pengguna yang namanya berakhiran seperti `_compressed`.
+- Menggabung PDF berkata sandi memberi pesan, bukan diam-diam melewatkannya.
+- Berkas yang dibagikan tidak diimpor dua kali, dan kamera meminta sidik jari untuk orang yang terkunci.
+- Watermark panjang dan nomor halaman menyesuaikan halaman yang pendek.
+
+Yang belum dikerjakan: perkiraan ukuran sebelum ekspor bisa lebih kecil dari hasilnya kalau halamannya sangat padat, dan beberapa pesan gagal masih memuat teks teknis.
+
+## Hasil akhir
+
+Benchmark sebelum ada di `benchmark/baseline.md` dan sesudah di `benchmark/after.md`. Semua diukur di komputer, bukan di HP.
