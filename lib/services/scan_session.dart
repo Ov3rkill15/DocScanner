@@ -125,8 +125,34 @@ class ScanSession {
     await _writing;
   }
 
+  static Future<void>? _searching;
+
   /// Pages left by an earlier run of the app, oldest first. Call before the camera is used.
   static Future<List<String>> unsaved() async {
+    final search = _findUnsaved();
+    _searching = search.then((_) {}, onError: (_) {});
+    try {
+      return await search;
+    } finally {
+      _searching = null;
+    }
+  }
+
+  /// The pages in [paths] that [unsaved] did not find yet, because Google's scanner delivered them
+  /// later. Unlike [unsaved] this leaves the pages of a scan in progress alone.
+  static Future<List<String>> addRecovered(List<String> paths) async {
+    await _searching;
+    final added = [
+      for (final path in paths)
+        if (!_crops.containsKey(path) && File(path).existsSync()) path,
+    ];
+    for (final path in added) {
+      remember(path);
+    }
+    return added;
+  }
+
+  static Future<List<String>> _findUnsaved() async {
     final dir = await folder();
     final (outlines, owners, issues) = await _readOutlines(dir);
     final photos = <String>[];

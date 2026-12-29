@@ -225,11 +225,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return;
       }
 
-      if (firstCheck && mounted) {
+      // Asked at every check: this waits until the pages are copied, and Google's scanner may
+      // deliver them only after the first one.
+      final recovered = await _scannerChannel.getRecoveredScan();
+      if ((firstCheck || recovered.isNotEmpty) && mounted) {
         final paths = await resumeUnsavedScan(
           context,
           _scannerChannel,
           _fileService,
+          recovered: firstCheck ? null : recovered,
         );
         await _loadDocuments();
         await _editScannedPages(paths);
@@ -2807,11 +2811,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         final res = await FilePicker.pickFiles(
                           type: FileType.custom,
                           allowedExtensions: ['pdf'],
-                          allowMultiple: true,
                         );
-                        if (res == null) return;
                         int count = 0;
-                        for (final f in res.files) {
+                        for (final f in res) {
                           if (f.path != null) {
                             await _fileService.importExternalPdf(f.path!);
                             count++;

@@ -52,9 +52,8 @@ class _MergePdfSheetState extends State<MergePdfSheet> {
       final picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
-        allowMultiple: true,
       );
-      for (final file in picked?.files ?? const <PlatformFile>[]) {
+      for (final file in picked) {
         if (file.path == null) continue;
         final imported = await widget.fileService.importExternalPdf(file.path!);
         if (!mounted) return;

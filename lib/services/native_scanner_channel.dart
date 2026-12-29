@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'scan_session.dart';
+
 /// OS-level Android MethodChannel bridge for ML Kit Document Scanner, Share/Shortcut intents,
 /// Scoped Storage public exports (MediaStore / SAF), BiometricPrompt lock, and native PdfRenderer thumbnails.
 class NativeScannerChannel {
@@ -66,6 +68,18 @@ class NativeScannerChannel {
       return paths?.cast<String>() ?? const [];
     } catch (e) {
       debugPrint('NativeScannerChannel.getSharedPdfs error: $e');
+      return const [];
+    }
+  }
+
+  /// Takes the pages that Google's scanner delivered after Android had closed the app behind it, so
+  /// no [scanDocument] was waiting for them. They are in the folder of [ScanSession] already.
+  Future<List<String>> getRecoveredScan() async {
+    try {
+      final paths = await _channel.invokeListMethod<String>('getRecoveredScan');
+      return paths ?? const [];
+    } catch (e) {
+      debugPrint('NativeScannerChannel.getRecoveredScan error: $e');
       return const [];
     }
   }

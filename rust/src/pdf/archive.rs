@@ -64,7 +64,7 @@ mod tests {
         assert_eq!(size, fs::metadata(&out).unwrap().len());
         let mut zip = zip::ZipArchive::new(File::open(&out).unwrap()).unwrap();
         let names: Vec<_> = (0..zip.len())
-            .map(|i| zip.by_index(i).unwrap().name().to_string())
+            .map(|i| zip.by_index(i).unwrap().name().unwrap().into_owned())
             .collect();
         assert_eq!(names, ["02. Dodo.pdf", "Dokumen 1/01. Zoë.pdf"]);
         let mut text = String::new();
