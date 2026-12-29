@@ -225,11 +225,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return;
       }
 
-      if (firstCheck && mounted) {
+      // Asked at every check: this waits until the pages are copied, and Google's scanner may
+      // deliver them only after the first one.
+      final recovered = await _scannerChannel.getRecoveredScan();
+      if ((firstCheck || recovered.isNotEmpty) && mounted) {
         final paths = await resumeUnsavedScan(
           context,
           _scannerChannel,
           _fileService,
+          recovered: firstCheck ? null : recovered,
         );
         await _loadDocuments();
         await _editScannedPages(paths);

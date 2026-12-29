@@ -2,6 +2,7 @@ package com.example.coba_aplikasi_flutter
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -16,6 +17,7 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Log
+import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,18 +46,26 @@ class MainActivity : FlutterFragmentActivity() {
     // through the same single thread means a read always waits for copies that started earlier.
     private val sharedImagePaths: MutableList<String> = mutableListOf()
     private val sharedPdfPaths: MutableList<String> = mutableListOf()
+    private val recoveredScanPaths: MutableList<String> = mutableListOf()
     private var pendingQuickScan = false
 
     private var pendingScanResult: MethodChannel.Result? = null
     private var pendingSafResult: MethodChannel.Result? = null
-    private var pendingSafSourcePath: String? = null
+    private var pendingSave: PendingSave? = null
     private var pendingScreenLock: ((Boolean) -> Unit)? = null
     private val cameraPreview = CameraPreviewHost(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableHighRefreshRate()
-        handleIntent(intent)
+        // Results of the scanner and the "save as" dialog come after this, and before onResume.
+        pendingSave = PendingSave.fromStrings(savedInstanceState?.getStringArray(PENDING_SAVE))
+        handleIntent(intent, isRestored = savedInstanceState != null)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingSave?.let { outState.putStringArray(PENDING_SAVE, it.toStrings()) }
     }
 
     override fun onResume() {
@@ -114,8 +124,10 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun handleIntent(intent: Intent) {
-        if (intent.action == "com.example.coba_aplikasi_flutter.QUICK_SCAN") {
+    private fun handleIntent(intent: Intent, isRestored: Boolean = false) {
+        // An activity that Android closed and made again still has the intent of its first start.
+        // Scanning again would hide the pages that were scanned before it was closed.
+        if (!isRestored && intent.action == "com.example.coba_aplikasi_flutter.QUICK_SCAN") {
             Log.d(TAG, "Quick Scan shortcut activated")
             pendingQuickScan = true
         }
@@ -173,7 +185,6 @@ class MainActivity : FlutterFragmentActivity() {
     ) { result ->
         val callback = pendingScanResult
         pendingScanResult = null
-        if (callback == null) return@registerForActivityResult
 
         val uris = if (result.resultCode == Activity.RESULT_OK) {
             GmsDocumentScanningResult.fromActivityResultIntent(result.data)
@@ -182,7 +193,11 @@ class MainActivity : FlutterFragmentActivity() {
             emptyList()
         }
         if (uris.isEmpty()) {
-            callback.success(null)
+            callback?.success(null)
+            return@registerForActivityResult
+        }
+        if (callback == null) {
+            recoverScan(uris)
             return@registerForActivityResult
         }
         executor.execute {
@@ -194,6 +209,16 @@ class MainActivity : FlutterFragmentActivity() {
                     callback.success(pages)
                 }
             }
+        }
+    }
+
+    /** Keeps pages for "Lanjutkan scan terakhir?". Dart gets them from "getRecoveredScan". */
+    private fun recoverScan(uris: List<Uri>) {
+        executor.execute {
+            val copies = uris.mapNotNull { copyUriToCache(it, "scan_page", ".jpg") }.map(::File)
+            val pages = RecoveredScan.moveToSession(copies, filesDir, System.currentTimeMillis())
+            Log.i(TAG, "Recovered ${pages.size} of ${uris.size} scanned pages")
+            recoveredScanPaths.addAll(pages)
         }
     }
 
@@ -209,29 +234,43 @@ class MainActivity : FlutterFragmentActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val callback = pendingSafResult
-        val srcPath = pendingSafSourcePath
+        val save = pendingSave
         pendingSafResult = null
-        pendingSafSourcePath = null
+        pendingSave = null
 
-        if (callback == null) return@registerForActivityResult
         val destUri = result.data?.data
-        if (result.resultCode == Activity.RESULT_OK && destUri != null && srcPath != null) {
-            executor.execute {
-                try {
-                    FileInputStream(File(srcPath)).use { input ->
-                        contentResolver.openOutputStream(destUri)?.use { output ->
-                            input.copyTo(output)
-                        } ?: throw IllegalStateException("Tidak dapat membuka aliran tujuan SAF")
-                    }
-                    runOnUiThread { callback.success(destUri.toString()) }
-                } catch (e: Exception) {
-                    runOnUiThread { callback.error("SAF_SAVE_ERROR", e.message, null) }
+        if (result.resultCode != Activity.RESULT_OK || destUri == null || save == null) {
+            callback?.error("SAF_CANCELLED", "Penyimpanan dibatalkan pengguna", null)
+            return@registerForActivityResult
+        }
+        executor.execute {
+            try {
+                copyToDocument(save, destUri)
+                runOnUiThread {
+                    callback?.success(destUri.toString()) ?: showToast("File berhasil disimpan")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed saving to the chosen place: ${e.message}")
+                runOnUiThread {
+                    callback?.error("SAF_SAVE_ERROR", e.message, null)
+                        ?: showToast("File gagal disimpan. Coba simpan sekali lagi.")
                 }
             }
-        } else {
-            callback.error("SAF_CANCELLED", "Penyimpanan dibatalkan pengguna", null)
         }
     }
+
+    private fun copyToDocument(save: PendingSave, destUri: Uri) {
+        check(save.isUnchanged()) { "File sumber sudah berubah atau dihapus" }
+        FileInputStream(File(save.sourcePath)).use { input ->
+            contentResolver.openOutputStream(destUri)?.use { output ->
+                input.copyTo(output)
+            } ?: throw IllegalStateException("Tidak dapat membuka aliran tujuan SAF")
+        }
+    }
+
+    /** For a result that nothing in Flutter waits for any more. */
+    private fun showToast(message: String) =
+        Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -257,6 +296,8 @@ class MainActivity : FlutterFragmentActivity() {
                 "getSharedImages" -> takeSharedPaths(sharedImagePaths, result)
 
                 "getSharedPdfs" -> takeSharedPaths(sharedPdfPaths, result)
+
+                "getRecoveredScan" -> takeSharedPaths(recoveredScanPaths, result)
 
                 "consumeQuickScanFlag" -> {
                     val flag = pendingQuickScan
@@ -637,14 +678,25 @@ class MainActivity : FlutterFragmentActivity() {
         mimeType: String,
         result: MethodChannel.Result
     ) {
-        pendingSafSourcePath = sourcePath
-        pendingSafResult = result
+        if (pendingSave != null) {
+            // With two dialogs open, the file of one could end up under the name of the other.
+            result.error("SAF_BUSY", "Dialog simpan sebelumnya masih terbuka", null)
+            return
+        }
         val createIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = mimeType
             putExtra(Intent.EXTRA_TITLE, fileName)
         }
-        safCreateLauncher.launch(createIntent)
+        pendingSave = PendingSave.of(sourcePath)
+        pendingSafResult = result
+        try {
+            safCreateLauncher.launch(createIntent)
+        } catch (e: ActivityNotFoundException) {
+            pendingSave = null
+            pendingSafResult = null
+            result.error("SAF_SAVE_ERROR", "HP ini tidak punya dialog simpan", null)
+        }
     }
 
     private fun readPdfPageCount(pdfPath: String): Int {
@@ -697,5 +749,9 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
         return outputPath
+    }
+
+    private companion object {
+        const val PENDING_SAVE = "pendingSave"
     }
 }

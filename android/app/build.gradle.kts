@@ -45,6 +45,7 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.0")
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
+    testImplementation("junit:junit:4.13.2")
 }
 
 // Flutter does not build the Rust library, so an older one can end up in the APK. The app would
