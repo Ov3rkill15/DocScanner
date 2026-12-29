@@ -1,7 +1,9 @@
 package com.example.coba_aplikasi_flutter
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -47,6 +49,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingScanResult: MethodChannel.Result? = null
     private var pendingSafResult: MethodChannel.Result? = null
     private var pendingSafSourcePath: String? = null
+    private var pendingScreenLock: ((Boolean) -> Unit)? = null
     private val cameraPreview = CameraPreviewHost(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -194,6 +197,14 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private val screenLockLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val answer = pendingScreenLock
+        pendingScreenLock = null
+        answer?.invoke(result.resultCode == Activity.RESULT_OK)
+    }
+
     private val safCreateLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -331,6 +342,13 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    /**
+     * Asks for a fingerprint, a face, or the PIN, pattern or password of the phone.
+     *
+     * A phone without any screen lock has nothing to ask for, so it is let through: a document
+     * locked before the screen lock was removed could never be opened again otherwise. Every other
+     * problem, like a sensor that is busy, falls back to the PIN and never lets anyone through.
+     */
     private fun authenticateWithBiometric(
         title: String,
         subtitle: String,
@@ -343,50 +361,87 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
 
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+        // The one combination with DEVICE_CREDENTIAL that every Android version supports. It
+        // includes the strong sensors.
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
         val canAuth = BiometricManager.from(this).canAuthenticate(authenticators)
         if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
-            // If device has no lock screen / biometric enrolled, allow without blocking permanently
-            replyOnce(true)
+            Log.w(TAG, "Biometric prompt not available: $canAuth")
+            askForScreenLock(title, subtitle, ::replyOnce)
             return
         }
 
-        runOnUiThread {
-            try {
-                val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle(title)
-                    .setSubtitle(subtitle)
-                    .setAllowedAuthenticators(authenticators)
-                    .build()
+        try {
+            val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setAllowedAuthenticators(authenticators)
+                .build()
 
-                val biometricPrompt = BiometricPrompt(
-                    this,
-                    ContextCompat.getMainExecutor(this),
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(
-                            authResult: BiometricPrompt.AuthenticationResult
-                        ) {
-                            super.onAuthenticationSucceeded(authResult)
-                            replyOnce(true)
-                        }
+            val biometricPrompt = BiometricPrompt(
+                this,
+                ContextCompat.getMainExecutor(this),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(
+                        authResult: BiometricPrompt.AuthenticationResult
+                    ) {
+                        super.onAuthenticationSucceeded(authResult)
+                        replyOnce(true)
+                    }
 
-                        override fun onAuthenticationError(
-                            errorCode: Int,
-                            errString: CharSequence
-                        ) {
-                            super.onAuthenticationError(errorCode, errString)
-                            replyOnce(false)
+                    override fun onAuthenticationError(
+                        errorCode: Int,
+                        errString: CharSequence
+                    ) {
+                        super.onAuthenticationError(errorCode, errString)
+                        when (errorCode) {
+                            // The sensor is the problem, not the person.
+                            BiometricPrompt.ERROR_HW_UNAVAILABLE,
+                            BiometricPrompt.ERROR_HW_NOT_PRESENT,
+                            BiometricPrompt.ERROR_NO_BIOMETRICS,
+                            BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL,
+                            BiometricPrompt.ERROR_SECURITY_UPDATE_REQUIRED ->
+                                askForScreenLock(title, subtitle, ::replyOnce)
+
+                            else -> replyOnce(false)
                         }
                     }
-                )
-                biometricPrompt.authenticate(promptInfo)
-            } catch (e: Exception) {
-                Log.w(TAG, "BiometricPrompt error: ${e.message}")
-                replyOnce(false)
-            }
+                }
+            )
+            biometricPrompt.authenticate(promptInfo)
+        } catch (e: Exception) {
+            Log.w(TAG, "BiometricPrompt error: ${e.message}")
+            askForScreenLock(title, subtitle, ::replyOnce)
+        }
+    }
+
+    /** Asks for the PIN, pattern or password alone. Only true without asking when there is none. */
+    @Suppress("DEPRECATION")
+    private fun askForScreenLock(title: String, subtitle: String, answer: (Boolean) -> Unit) {
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (keyguard == null) {
+            answer(false)
+            return
+        }
+        if (!keyguard.isDeviceSecure) {
+            answer(true)
+            return
+        }
+        val intent = keyguard.createConfirmDeviceCredentialIntent(title, subtitle)
+        if (intent == null) {
+            answer(false)
+            return
+        }
+        pendingScreenLock?.invoke(false)
+        pendingScreenLock = answer
+        try {
+            screenLockLauncher.launch(intent)
+        } catch (e: Exception) {
+            Log.w(TAG, "Screen lock prompt error: ${e.message}")
+            pendingScreenLock = null
+            answer(false)
         }
     }
 
