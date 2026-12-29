@@ -4,7 +4,7 @@ DocScanner is an Android app for scanning, editing, organizing, and sharing docu
 
 The app's interface is in Indonesian.
 
-Current version: **2.2.0** ([download](https://github.com/Ov3rkill15/DocScanner/releases/latest), [what changed](https://github.com/Ov3rkill15/DocScanner/releases/tag/v2.2.0))
+Current version: **2.3.0** ([download](https://github.com/Ov3rkill15/DocScanner/releases/latest), [what changed](https://github.com/Ov3rkill15/DocScanner/releases/tag/v2.3.0))
 
 ## Screenshots
 
