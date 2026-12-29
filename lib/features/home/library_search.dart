@@ -40,26 +40,23 @@ class LibrarySearchRow extends StatelessWidget {
                 Icon(LucideIcons.search, size: 18, color: pal.mute),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: TextField(
-                    controller: controller,
-                    onChanged: onChanged,
-                    style: AppTheme.jakarta(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: pal.ink,
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
-                      hintText: 'Cari dokumen atau teks',
-                      hintStyle: AppTheme.jakarta(
+                  child: Semantics(
+                    label: 'Cari dokumen atau teks',
+                    child: TextField(
+                      controller: controller,
+                      onChanged: onChanged,
+                      style: AppTheme.jakarta(
                         fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        color: pal.mute,
+                        fontWeight: FontWeight.w600,
+                        color: pal.ink,
+                      ),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
                       ),
                     ),
                   ),

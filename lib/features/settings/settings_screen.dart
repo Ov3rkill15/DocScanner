@@ -396,7 +396,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           controller: _watermarkController,
                           decoration: const InputDecoration(
                             labelText: 'Teks Watermark Bawaan (opsional)',
-                            hintText: 'Misal: SALINAN atau Nama/NIM',
                           ),
                           onChanged: (value) {
                             final trimmed = value.trim();

@@ -241,7 +241,6 @@ class _TagSheetState extends State<_TagSheet> {
                         onSubmitted: (_) => _addTag(),
                         decoration: const InputDecoration(
                           labelText: 'Tambah Tag Baru',
-                          hintText: 'Contoh: Pajak 2026, Skripsi',
                         ),
                       ),
                     ),

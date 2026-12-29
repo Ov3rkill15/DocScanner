@@ -336,12 +336,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _createGroup() async {
-    final name = await askName(
-      context,
-      title: 'Grup baru',
-      hint: 'Misalnya Asdos',
-      action: 'Buat',
-    );
+    final name = await askName(context, title: 'Grup baru', action: 'Buat');
     if (name == null) return;
     final group = await _fileService.createGroup(name);
     if (mounted) await _openGroup(group.id);
@@ -603,7 +598,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       title: 'Ganti Nama Dokumen',
       initial: doc.name,
       action: 'Simpan',
-      decoration: const InputDecoration(hintText: 'Masukkan nama dokumen'),
     );
     if (newName == null) return;
     await _fileService.renamePerson(doc, from: doc.name, to: newName);

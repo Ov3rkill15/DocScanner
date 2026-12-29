@@ -80,6 +80,7 @@ class FileService {
   static void forgetStores() {
     _stores.clear();
     _opening.clear();
+    _changes.clear();
   }
 
   /// Runs [action] on the library, which stays open for the next one. After a failure it is opened

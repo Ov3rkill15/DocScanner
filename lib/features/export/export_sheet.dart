@@ -241,9 +241,7 @@ class _ExportSheetState extends State<ExportSheet> {
             fontWeight: FontWeight.w600,
             color: pal.ink,
           ),
-          decoration: const InputDecoration(
-            hintText: 'Misal: SALINAN atau RAHASIA',
-          ),
+          decoration: const InputDecoration(),
         ),
         actions: [
           TextButton(
@@ -601,25 +599,22 @@ class _ExportSheetState extends State<ExportSheet> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: _fileNameController,
-                          style: AppTheme.jakarta(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: pal.ink,
-                          ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            contentPadding: EdgeInsets.zero,
-                            hintText: 'Nama dokumen',
-                            hintStyle: AppTheme.jakarta(
+                        child: Semantics(
+                          label: 'Nama dokumen',
+                          child: TextField(
+                            controller: _fileNameController,
+                            style: AppTheme.jakarta(
                               fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: pal.mute,
+                              fontWeight: FontWeight.w700,
+                              color: pal.ink,
+                            ),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              filled: false,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
                             ),
                           ),
                         ),

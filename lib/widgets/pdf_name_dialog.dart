@@ -51,10 +51,7 @@ Future<PdfNameResult?> showPdfNameDialog(
               fontWeight: FontWeight.w600,
               color: pal.ink,
             ),
-            decoration: const InputDecoration(
-              labelText: 'Nama PDF',
-              hintText: 'Masukkan nama PDF',
-            ),
+            decoration: const InputDecoration(labelText: 'Nama PDF'),
           ),
           const SizedBox(height: AppSpacing.md),
           TextField(
@@ -66,7 +63,6 @@ Future<PdfNameResult?> showPdfNameDialog(
             ),
             decoration: const InputDecoration(
               labelText: 'Watermark (opsional)',
-              hintText: 'Contoh: SALINAN, kosongkan jika tidak perlu',
             ),
           ),
           const SizedBox(height: AppSpacing.xs),

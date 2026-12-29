@@ -76,23 +76,24 @@ class _NamesScreenState extends State<NamesScreen> {
                 ),
                 const SizedBox(height: 14),
                 Expanded(
-                  child: TextField(
-                    controller: _text,
-                    expands: true,
-                    maxLines: null,
-                    keyboardType: TextInputType.multiline,
-                    textCapitalization: TextCapitalization.words,
-                    textAlignVertical: TextAlignVertical.top,
-                    onChanged: (text) =>
-                        setState(() => _names = parseNames(text)),
-                    style: AppTheme.jakarta(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: pal.ink,
-                      height: 1.6,
-                    ),
-                    decoration: const InputDecoration(
-                      hintText: 'Aditya Nugroho\nBella Safitri\nCitra Lestari',
+                  child: Semantics(
+                    label: 'Daftar nama',
+                    child: TextField(
+                      controller: _text,
+                      expands: true,
+                      maxLines: null,
+                      keyboardType: TextInputType.multiline,
+                      textCapitalization: TextCapitalization.words,
+                      textAlignVertical: TextAlignVertical.top,
+                      onChanged: (text) =>
+                          setState(() => _names = parseNames(text)),
+                      style: AppTheme.jakarta(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: pal.ink,
+                        height: 1.6,
+                      ),
+                      decoration: const InputDecoration(),
                     ),
                   ),
                 ),

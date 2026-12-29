@@ -45,7 +45,7 @@ Future<String?> askDocumentName(
   required String title,
   required String initial,
   required String action,
-  required InputDecoration decoration,
+  InputDecoration decoration = const InputDecoration(),
   double titleSize = 17,
 }) async {
   final name = await showDialog<String>(

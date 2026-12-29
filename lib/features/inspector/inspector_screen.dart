@@ -298,9 +298,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
             color: pal.ink,
             height: 1.45,
           ),
-          decoration: const InputDecoration(
-            hintText: 'Koreksi teks hasil OCR...',
-          ),
+          decoration: const InputDecoration(),
         ),
         actions: [
           TextButton(
@@ -992,32 +990,34 @@ class _InspectorScreenState extends State<InspectorScreen> {
               const SizedBox(height: 10),
               SizedBox(
                 height: 44,
-                child: TextField(
-                  controller: _ocrSearchController,
-                  autofocus: true,
-                  style: AppTheme.jakarta(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: pal.ink,
-                  ),
-                  onChanged: (v) => setState(() => _ocrQuery = v),
-                  decoration: InputDecoration(
-                    hintText: 'Filter kata di dalam teks OCR...',
-                    prefixIcon: Icon(
-                      LucideIcons.search,
-                      size: 17,
-                      color: pal.mute,
+                child: Semantics(
+                  label: 'Cari kata di dalam teks',
+                  child: TextField(
+                    controller: _ocrSearchController,
+                    autofocus: true,
+                    style: AppTheme.jakarta(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: pal.ink,
                     ),
-                    suffixIcon: IconButton(
-                      icon: Icon(LucideIcons.x, size: 16, color: pal.mute),
-                      tooltip: 'Tutup pencarian',
-                      onPressed: () {
-                        setState(() {
-                          _ocrSearchController.clear();
-                          _ocrQuery = '';
-                          _showOcrSearch = false;
-                        });
-                      },
+                    onChanged: (v) => setState(() => _ocrQuery = v),
+                    decoration: InputDecoration(
+                      prefixIcon: Icon(
+                        LucideIcons.search,
+                        size: 17,
+                        color: pal.mute,
+                      ),
+                      suffixIcon: IconButton(
+                        icon: Icon(LucideIcons.x, size: 16, color: pal.mute),
+                        tooltip: 'Tutup pencarian',
+                        onPressed: () {
+                          setState(() {
+                            _ocrSearchController.clear();
+                            _ocrQuery = '';
+                            _showOcrSearch = false;
+                          });
+                        },
+                      ),
                     ),
                   ),
                 ),

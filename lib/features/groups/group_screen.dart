@@ -77,12 +77,7 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Future<void> _addGroup() async {
-    final name = await askName(
-      context,
-      title: 'Grup baru',
-      hint: 'Misalnya Dokumen 1',
-      action: 'Buat',
-    );
+    final name = await askName(context, title: 'Grup baru', action: 'Buat');
     if (name != null) {
       await _change(() => _files.createGroup(name, parentId: _id));
     }

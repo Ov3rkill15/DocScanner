@@ -13,13 +13,11 @@ Future<String?> askName(
   BuildContext context, {
   required String title,
   String initial = '',
-  String hint = '',
   String action = 'Simpan',
 }) async {
   final name = await showDialog<String>(
     context: context,
-    builder: (_) =>
-        _NameDialog(title: title, initial: initial, hint: hint, action: action),
+    builder: (_) => _NameDialog(title: title, initial: initial, action: action),
   );
   return name == null || name.trim().isEmpty ? null : name.trim();
 }
@@ -27,13 +25,11 @@ Future<String?> askName(
 class _NameDialog extends StatefulWidget {
   final String title;
   final String initial;
-  final String hint;
   final String action;
 
   const _NameDialog({
     required this.title,
     required this.initial,
-    required this.hint,
     required this.action,
   });
 
@@ -62,7 +58,6 @@ class _NameDialogState extends State<_NameDialog> {
         autofocus: true,
         textCapitalization: TextCapitalization.words,
         style: AppTheme.jakarta(fontWeight: FontWeight.w600, color: pal.ink),
-        decoration: InputDecoration(hintText: widget.hint),
         onSubmitted: (name) => Navigator.pop(context, name),
       ),
       actions: [
@@ -253,12 +248,7 @@ Future<({String? id})?> pickGroup(
   );
   if (chosen != wantsNew) return chosen;
   if (!context.mounted) return null;
-  final name = await askName(
-    context,
-    title: 'Grup baru',
-    hint: 'Misalnya Kelas A',
-    action: 'Buat',
-  );
+  final name = await askName(context, title: 'Grup baru', action: 'Buat');
   return name == null ? null : (id: (await files.createGroup(name)).id);
 }
 

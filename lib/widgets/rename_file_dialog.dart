@@ -65,11 +65,7 @@ class _RenameFileDialogState extends State<_RenameFileDialog> {
     content: TextField(
       controller: _name,
       autofocus: true,
-      decoration: InputDecoration(
-        hintText: 'Nama baru',
-        errorText: _error,
-        errorMaxLines: 2,
-      ),
+      decoration: InputDecoration(errorText: _error, errorMaxLines: 2),
       onChanged: (_) {
         if (_error != null) setState(() => _error = null);
       },

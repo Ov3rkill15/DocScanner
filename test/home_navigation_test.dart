@@ -41,6 +41,9 @@ void main() {
         );
   });
 
+  // The app of an earlier test may have been taken down while it opened the library.
+  setUp(FileService.forgetStores);
+
   testWidgets('only one home screen exists after the app starts', (
     tester,
   ) async {

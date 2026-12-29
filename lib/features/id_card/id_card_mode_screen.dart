@@ -498,7 +498,6 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                             ),
                             decoration: const InputDecoration(
                               labelText: 'Keperluan Verifikasi (opsional)',
-                              hintText: 'Contoh: Bank BCA, Pendaftaran Kampus',
                             ),
                           ),
                           const SizedBox(height: 10),
