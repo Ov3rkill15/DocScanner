@@ -933,6 +933,7 @@ class EditorController extends ChangeNotifier {
       targetDocumentId: targetDocumentId,
       sourcePages: pagesToMove,
       removeSourceDocumentId: shouldRemoveEntireSourceDoc ? _documentId : null,
+      isLocked: _isLocked,
     );
     await ScanSession.markSaved(pagesToMove.map((page) => page.imagePath));
 
@@ -977,6 +978,7 @@ class EditorController extends ChangeNotifier {
       newName: newGroupName,
       category: _category,
       groupId: _groupId,
+      isLocked: _isLocked,
     );
     await ScanSession.markSaved([currentPage.imagePath]);
 

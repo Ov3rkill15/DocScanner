@@ -706,10 +706,12 @@ class FileService {
   /// Appends [sourcePages] (from a new scan, gallery import, or another document group)
   /// as new pages at the end of [targetDocumentId], preserving all PageEditRecipe edits & cachedOcr.
   /// If [removeSourceDocumentId] is provided (e.g. Drag-and-Drop merge on HomeScreen), removes that old group.
+  /// Pages of a locked document stay locked: that one, or any other when [isLocked] is set.
   Future<ScanDocument> appendPagesToDocument({
     required String targetDocumentId,
     required List<ScanPage> sourcePages,
     String? removeSourceDocumentId,
+    bool isLocked = false,
   }) => _exclusive(() async {
     validateSafeId(targetDocumentId);
     if (removeSourceDocumentId != null &&
@@ -726,6 +728,10 @@ class FileService {
     }
 
     final targetDoc = allDocs[targetIdx];
+    if (isLocked ||
+        allDocs.any((d) => d.id == removeSourceDocumentId && d.isLocked)) {
+      targetDoc.isLocked = true;
+    }
     const uuid = Uuid();
 
     for (final srcPage in sourcePages) {
@@ -779,6 +785,7 @@ class FileService {
     required String newName,
     String category = DocumentCategories.document,
     String? groupId,
+    bool isLocked = false,
   }) async {
     const uuid = Uuid();
     final newDocId = 'doc_${uuid.v4().replaceAll('-', '').substring(0, 12)}';
@@ -813,6 +820,7 @@ class FileService {
       folderPath: folderPath,
       category: category,
       groupId: groupId,
+      isLocked: isLocked,
       pages: [newPage],
     );
 

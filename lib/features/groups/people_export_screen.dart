@@ -94,17 +94,10 @@ class _PeopleExportScreenState extends State<PeopleExportScreen> {
     _result = null;
   });
 
-  /// One fingerprint is enough for all locked documents in the group.
-  Future<bool> _unlock() async {
-    for (final folder in _folders) {
-      for (final person in folder.people) {
-        if (person.document.isLocked) {
-          return unlockDocument(context, widget.channel, person.document);
-        }
-      }
-    }
-    return true;
-  }
+  Future<bool> _unlock() => unlockDocuments(context, widget.channel, [
+    for (final folder in _folders)
+      for (final person in folder.people) person.document,
+  ]);
 
   Future<void> _run(Future<String?> Function(List<DocGroup> path) use) async {
     if (!await _unlock() || !mounted) return;

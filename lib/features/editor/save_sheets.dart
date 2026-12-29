@@ -240,7 +240,9 @@ Future<({ScanDocument target, bool onlyThisPage})?> pickTargetDocument(
                   itemCount: documents.length,
                   itemBuilder: (_, i) {
                     final document = documents[i];
-                    final picture = document.displayThumbnail;
+                    final picture = document.isLocked
+                        ? null
+                        : document.displayThumbnail;
                     return ListTile(
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 20,

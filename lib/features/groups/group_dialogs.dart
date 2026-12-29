@@ -4,6 +4,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../config/app_theme.dart';
 import '../../models/doc_group.dart';
 import '../../services/file_service.dart';
+import '../../services/native_scanner_channel.dart';
+import '../../widgets/unlock_document.dart';
 
 /// Asks for a name. Returns null when cancelled or left empty.
 Future<String?> askName(
@@ -110,6 +112,7 @@ Future<bool> confirmDelete(
 Future<bool> deleteGroup(
   BuildContext context,
   FileService files,
+  NativeScannerChannel channel,
   GroupTree tree,
   DocGroup group,
 ) async {
@@ -172,6 +175,10 @@ Future<bool> deleteGroup(
     await files.dissolveGroup(group.id);
     return true;
   }
+  final isUnlocked = await unlockDocuments(context, channel, [
+    for (final id in tree.withDescendants(group.id)) ...tree.documentsIn(id),
+  ]);
+  if (!isUnlocked || !context.mounted) return false;
   final confirmed = await confirmDelete(
     context,
     title: 'Hapus $contents?',

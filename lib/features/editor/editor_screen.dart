@@ -14,6 +14,7 @@ import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../services/scan_session.dart';
 import '../../services/settings_service.dart';
+import '../../widgets/unlock_document.dart';
 import '../../src/rust/pipeline/recipe.dart';
 import '../crop/crop_screen.dart';
 import '../export/export_sheet.dart';
@@ -456,6 +457,11 @@ class _EditorScreenState extends State<EditorScreen> {
       pageCount: _controller.pageCount,
     );
     if (picked == null || !mounted) return;
+    // This document was already unlocked to open it.
+    if (!await unlockDocument(context, _scannerChannel, picked.target) ||
+        !mounted) {
+      return;
+    }
     final movesAll = !picked.onlyThisPage || _controller.pageCount == 1;
     final target = await _whileSaving(
       () => _controller.savePagesIntoExistingGroup(
@@ -465,7 +471,8 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     if (target == null || !mounted) return;
     _showDone(
-      'Masuk ke "${target.name}", sekarang ${target.pageCount} halaman',
+      'Masuk ke "${target.name}", sekarang ${target.pageCount} halaman'
+      '${target.isLocked && !picked.target.isLocked ? ' dan terkunci' : ''}',
     );
     if (movesAll) Navigator.pop(context, target);
   }

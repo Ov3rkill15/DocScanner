@@ -5,15 +5,26 @@ import '../models/scan_document.dart';
 import '../services/native_scanner_channel.dart';
 
 /// Asks for a fingerprint or the screen lock when [document] is locked. Returns whether it may be
-/// opened.
+/// opened, changed or deleted.
 Future<bool> unlockDocument(
   BuildContext context,
   NativeScannerChannel channel,
   ScanDocument document,
+) => unlockDocuments(context, channel, [document]);
+
+/// Like [unlockDocument] for something done to several [documents]: one fingerprint is enough for
+/// all that are locked.
+Future<bool> unlockDocuments(
+  BuildContext context,
+  NativeScannerChannel channel,
+  Iterable<ScanDocument> documents,
 ) async {
-  if (!document.isLocked) return true;
+  final locked = documents.where((document) => document.isLocked).toList();
+  if (locked.isEmpty) return true;
   final ok = await channel.authenticateBiometric(
-    title: 'Buka "${document.name}"',
+    title: locked.length == 1
+        ? 'Buka "${locked.single.name}"'
+        : 'Buka ${locked.length} dokumen terkunci',
     subtitle: 'Gunakan sidik jari atau kunci layar perangkat',
   );
   if (!ok && context.mounted) {
@@ -21,7 +32,7 @@ Future<bool> unlockDocument(
       const SnackBar(
         backgroundColor: AppColors.crimson,
         content: Text(
-          'Verifikasi biometrik gagal atau dibatalkan',
+          'Verifikasi gagal atau dibatalkan',
           style: TextStyle(color: Colors.white),
         ),
       ),

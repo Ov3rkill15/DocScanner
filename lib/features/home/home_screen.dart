@@ -331,6 +331,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<bool> _unlockIfLocked(ScanDocument doc) =>
       unlockDocument(context, _scannerChannel, doc);
 
+  Future<bool> _unlockAll(Iterable<ScanDocument> docs) =>
+      unlockDocuments(context, _scannerChannel, docs);
+
+  List<ScanDocument> _documentsOf(Set<String> ids) => [
+    for (final doc in _allDocuments)
+      if (ids.contains(doc.id)) doc,
+  ];
+
   Future<void> _openGroup(String id) async {
     await Navigator.push<dynamic>(
       context,
@@ -358,6 +366,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _moveToGroup(Set<String> documentIds) async {
+    if (!await _unlockAll(_documentsOf(documentIds)) || !mounted) return;
     final target = await pickGroup(context, _fileService, _groups);
     if (target == null) return;
     await _fileService.moveToGroup(documentIds, target.id);
@@ -469,6 +478,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
 
     if (confirmed != true || !mounted) return;
+    if (!await _unlockAll([sourceDoc, targetDoc]) || !mounted) return;
     await _executeDocumentGroupAppend(
       sources: [sourceDoc],
       targetDoc: targetDoc,
@@ -508,7 +518,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onPressed: () => _openDocumentInEditor(latestTarget),
           ),
           content: Text(
-            'Halaman digabungkan ke "${latestTarget.name}" (${latestTarget.pageCount} halaman)',
+            'Halaman digabungkan ke "${latestTarget.name}" (${latestTarget.pageCount} halaman)'
+            '${latestTarget.isLocked && !targetDoc.isLocked ? '. Dokumen itu sekarang terkunci' : ''}',
             style: const TextStyle(color: Colors.white),
           ),
         ),
@@ -590,7 +601,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (_, idx) {
                     final target = candidates[idx];
-                    final thumb = target.displayThumbnail;
+                    final thumb = target.isLocked
+                        ? null
+                        : target.displayThumbnail;
                     return Material(
                       color: pal.surface,
                       borderRadius: BorderRadius.circular(16),
@@ -677,6 +690,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
 
     if (pickedTarget == null || !mounted) return;
+    if (!await _unlockAll([...sourceDocs, pickedTarget]) || !mounted) return;
     setState(() {
       _isSelectMode = false;
       _selectedDocIds.clear();
@@ -1023,12 +1037,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _mergeSelectedLibraryDocumentsToExport() async {
-    final selectedDocs = _allDocuments
-        .where((d) => _selectedDocIds.contains(d.id))
-        .toList();
+    final selectedDocs = _documentsOf(_selectedDocIds);
     if (selectedDocs.isEmpty) return;
     final combinedPages = [for (final d in selectedDocs) ...d.pages];
     if (combinedPages.isEmpty) return;
+    if (!await _unlockAll(selectedDocs) || !mounted) return;
 
     final initialTitle =
         'Gabungan_${DateFormat('ddMMM_HHmm').format(DateTime.now())}';
@@ -1044,8 +1057,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _deleteSelectedLibraryDocuments() async {
-    final count = _selectedDocIds.length;
+    // What was confirmed is deleted, whatever is selected by then.
+    final ids = {..._selectedDocIds};
+    final count = ids.length;
     if (count == 0) return;
+    if (!await _unlockAll(_documentsOf(ids)) || !mounted) return;
 
     final pal = AppPalette.of(context);
     final confirm = await showDialog<bool>(
@@ -1085,7 +1101,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
 
     if (confirm != true) return;
-    await _fileService.removeDocuments({..._selectedDocIds});
+    await _fileService.removeDocuments(ids);
     if (!mounted) return;
     setState(() {
       _selectedDocIds.clear();
@@ -1190,9 +1206,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       color: pal.body,
                     ),
                   ),
-                  onTap: () async {
+                  onTap: () {
                     Navigator.pop(ctx);
-                    if (!await _unlockIfLocked(doc) || !mounted) return;
                     _showMoveToAnotherGroupPicker([doc]);
                   },
                 ),

@@ -143,11 +143,12 @@ class _GroupScreenState extends State<GroupScreen> {
     );
   }
 
+  /// Whether [document] may be changed: it is not locked, or the fingerprint was right.
+  Future<bool> _unlock(ScanDocument document) async =>
+      await unlockDocument(context, widget.scannerChannel, document) && mounted;
+
   Future<void> _open(ScanDocument document) async {
-    if (!await unlockDocument(context, widget.scannerChannel, document) ||
-        !mounted) {
-      return;
-    }
+    if (!await _unlock(document)) return;
     await _afterEditing(await _edit(document), document.name);
   }
 
@@ -219,8 +220,13 @@ class _GroupScreenState extends State<GroupScreen> {
         () async {
           var isGone = false;
           await _change(
-            () async =>
-                isGone = await deleteGroup(context, _files, tree, group),
+            () async => isGone = await deleteGroup(
+              context,
+              _files,
+              widget.scannerChannel,
+              tree,
+              group,
+            ),
           );
           if (isGone && isThis && mounted) Navigator.pop(context);
         },
@@ -256,11 +262,18 @@ class _GroupScreenState extends State<GroupScreen> {
 
   Future<void> _showPersonActions(Person person, ScanDocument document) =>
       _showActions(document.name, [
-        (LucideIcons.scanLine, 'Tambah lembar', () => _scan(person)),
+        (
+          LucideIcons.scanLine,
+          'Tambah lembar',
+          () async {
+            if (await _unlock(document)) await _scan(person);
+          },
+        ),
         (
           LucideIcons.pencil,
           'Ganti nama',
           () async {
+            if (!await _unlock(document) || !mounted) return;
             final name = await askName(
               context,
               title: 'Ganti nama',
@@ -277,12 +290,7 @@ class _GroupScreenState extends State<GroupScreen> {
           LucideIcons.download,
           'Ekspor',
           () async {
-            final mayOpen = await unlockDocument(
-              context,
-              widget.scannerChannel,
-              document,
-            );
-            if (!mayOpen || !mounted) return;
+            if (!await _unlock(document) || !mounted) return;
             await showExportDocumentSheet(
               context,
               pages: document.pages,
@@ -296,6 +304,7 @@ class _GroupScreenState extends State<GroupScreen> {
           LucideIcons.folderInput,
           'Pindahkan',
           () async {
+            if (!await _unlock(document) || !mounted) return;
             final target = await pickGroup(context, _files, _tree!);
             if (target == null) return;
             await _change(() => _files.moveToGroup({document.id}, target.id));
@@ -305,6 +314,7 @@ class _GroupScreenState extends State<GroupScreen> {
           LucideIcons.trash2,
           'Hapus',
           () async {
+            if (!await _unlock(document) || !mounted) return;
             final confirmed = await confirmDelete(
               context,
               title: 'Hapus scan "${document.name}"?',
