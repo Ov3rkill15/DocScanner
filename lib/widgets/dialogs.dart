@@ -46,22 +46,26 @@ Future<String?> askDocumentName(
   required String initial,
   required String action,
   required InputDecoration decoration,
+  double titleSize = 17,
 }) async {
   final name = await showDialog<String>(
     context: context,
-    builder: (_) => _DocumentNameDialog(title, initial, action, decoration),
+    builder: (_) =>
+        _DocumentNameDialog(title, titleSize, initial, action, decoration),
   );
   return name == null || name.isEmpty ? null : name;
 }
 
 class _DocumentNameDialog extends StatefulWidget {
   final String title;
+  final double titleSize;
   final String initial;
   final String action;
   final InputDecoration decoration;
 
   const _DocumentNameDialog(
     this.title,
+    this.titleSize,
     this.initial,
     this.action,
     this.decoration,
@@ -86,7 +90,10 @@ class _DocumentNameDialogState extends State<_DocumentNameDialog> {
     return AlertDialog(
       backgroundColor: pal.sheet,
       shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-      title: Text(widget.title, style: _titleStyle(pal)),
+      title: Text(
+        widget.title,
+        style: _titleStyle(pal, size: widget.titleSize),
+      ),
       content: TextField(
         controller: _name,
         autofocus: true,
@@ -107,10 +114,13 @@ class _DocumentNameDialogState extends State<_DocumentNameDialog> {
   }
 }
 
-TextStyle _titleStyle(AppPalette pal, {bool isTabular = false}) =>
-    AppTheme.jakarta(
-      fontSize: 17,
-      fontWeight: FontWeight.w800,
-      color: pal.ink,
-      tabular: isTabular,
-    );
+TextStyle _titleStyle(
+  AppPalette pal, {
+  double size = 17,
+  bool isTabular = false,
+}) => AppTheme.jakarta(
+  fontSize: size,
+  fontWeight: FontWeight.w800,
+  color: pal.ink,
+  tabular: isTabular,
+);

@@ -5,6 +5,7 @@ import '../../config/app_theme.dart';
 import '../../models/doc_group.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
+import '../../widgets/dialogs.dart';
 import '../../widgets/unlock_document.dart';
 
 /// Asks for a name. Returns null when cancelled or left empty.
@@ -83,30 +84,7 @@ Future<bool> confirmDelete(
   BuildContext context, {
   required String title,
   required String message,
-}) async {
-  final pal = AppPalette.of(context);
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => AlertDialog(
-      backgroundColor: pal.sheet,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-      title: Text(title, style: _titleStyle(pal)),
-      content: Text(message, style: AppTheme.jakarta(color: pal.body)),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialog, true),
-          style: FilledButton.styleFrom(backgroundColor: AppColors.crimson),
-          child: const Text('Hapus'),
-        ),
-      ],
-    ),
-  );
-  return confirmed ?? false;
-}
+}) => confirmAction(context, title: title, message: message, action: 'Hapus');
 
 /// Asks what to do with a group and what is in it, and does it. Returns whether it is gone.
 Future<bool> deleteGroup(
