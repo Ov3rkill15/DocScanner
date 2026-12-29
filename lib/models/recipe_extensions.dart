@@ -55,9 +55,9 @@ extension Point2DJsonExt on Point2D {
   Map<String, dynamic> toJson() => {'x': x, 'y': y};
 
   static Point2D fromJson(Map<String, dynamic> json) => Point2D(
-        x: (json['x'] as num?)?.toDouble() ?? 0.0,
-        y: (json['y'] as num?)?.toDouble() ?? 0.0,
-      );
+    x: (json['x'] as num?)?.toDouble() ?? 0.0,
+    y: (json['y'] as num?)?.toDouble() ?? 0.0,
+  );
 }
 
 Point2DArray4 makeQuadFromList(List<Point2D> pts) {
@@ -103,15 +103,15 @@ extension SignaturePlacementJsonExt on SignaturePlacement {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'signaturePngPath': signaturePngPath,
-        'centerX': centerX,
-        'centerY': centerY,
-        'widthRatio': widthRatio,
-        'rotationDeg': rotationDeg,
-        'tintArgb': tintArgb,
-        'opacity': opacity,
-      };
+    'id': id,
+    'signaturePngPath': signaturePngPath,
+    'centerX': centerX,
+    'centerY': centerY,
+    'widthRatio': widthRatio,
+    'rotationDeg': rotationDeg,
+    'tintArgb': tintArgb,
+    'opacity': opacity,
+  };
 
   static SignaturePlacement fromJson(Map<String, dynamic> json) =>
       SignaturePlacement(
@@ -172,15 +172,15 @@ extension PageEditRecipeExt on PageEditRecipe {
   }
 
   Map<String, dynamic> toJson() => {
-        'sourcePath': sourcePath,
-        'cropQuad': quadToJson(cropQuad),
-        'rotationQuarters': rotationQuarters % 4,
-        'fineAngleDeg': fineAngleDeg,
-        'filter': filter.toJsonKey(),
-        'brightness': brightness,
-        'contrast': contrast,
-        'signatures': signatures.map((s) => s.toJson()).toList(),
-      };
+    'sourcePath': sourcePath,
+    'cropQuad': quadToJson(cropQuad),
+    'rotationQuarters': rotationQuarters % 4,
+    'fineAngleDeg': fineAngleDeg,
+    'filter': filter.toJsonKey(),
+    'brightness': brightness,
+    'contrast': contrast,
+    'signatures': signatures.map((s) => s.toJson()).toList(),
+  };
 
   static PageEditRecipe fromJson(
     Map<String, dynamic> json, {
@@ -194,7 +194,8 @@ extension PageEditRecipeExt on PageEditRecipe {
       filter: parseDocumentFilter(json['filter'] as String?),
       brightness: (json['brightness'] as num?)?.toDouble() ?? 0.0,
       contrast: (json['contrast'] as num?)?.toDouble() ?? 1.0,
-      signatures: (json['signatures'] as List<dynamic>?)
+      signatures:
+          (json['signatures'] as List<dynamic>?)
               ?.map(
                 (e) => SignaturePlacementJsonExt.fromJson(
                   e as Map<String, dynamic>,

@@ -85,19 +85,20 @@ class _CropScreenState extends State<CropScreen>
       _corners = _defaultInsetCorners();
     }
 
-    _tweenController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 360),
-    )..addListener(() {
-        if (_tweenStart == null || _tweenEnd == null) return;
-        final t = Curves.easeOutCubic.transform(_tweenController.value);
-        setState(() {
-          _corners = List<Offset>.generate(
-            4,
-            (i) => Offset.lerp(_tweenStart![i], _tweenEnd![i], t)!,
-          );
+    _tweenController =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 360),
+        )..addListener(() {
+          if (_tweenStart == null || _tweenEnd == null) return;
+          final t = Curves.easeOutCubic.transform(_tweenController.value);
+          setState(() {
+            _corners = List<Offset>.generate(
+              4,
+              (i) => Offset.lerp(_tweenStart![i], _tweenEnd![i], t)!,
+            );
+          });
         });
-      });
 
     _loadDimensionsAndPreview();
   }
@@ -110,11 +111,11 @@ class _CropScreenState extends State<CropScreen>
 
   /// Always returns a fresh, mutable growable list so frame-0 dragging never mutates a const list.
   List<Offset> _defaultInsetCorners() => <Offset>[
-        const Offset(0.04, 0.04),
-        const Offset(0.96, 0.04),
-        const Offset(0.96, 0.96),
-        const Offset(0.04, 0.96),
-      ];
+    const Offset(0.04, 0.04),
+    const Offset(0.96, 0.04),
+    const Offset(0.96, 0.96),
+    const Offset(0.04, 0.96),
+  ];
 
   List<Offset> _rotatePointsClockwise(List<Offset> pts) {
     final mapped = pts.map((p) => Offset(1.0 - p.dy, p.dx)).toList();
@@ -218,9 +219,9 @@ class _CropScreenState extends State<CropScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Deteksi otomatis gagal: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Deteksi otomatis gagal: $e')));
       }
     } finally {
       if (mounted) setState(() => _isDetecting = false);
@@ -267,18 +268,12 @@ class _CropScreenState extends State<CropScreen>
 
     final quad = makeQuadFromList([
       for (final pt in srcPts)
-        Point2D(
-          x: pt.dx.clamp(0.0, 1.0),
-          y: pt.dy.clamp(0.0, 1.0),
-        ),
+        Point2D(x: pt.dx.clamp(0.0, 1.0), y: pt.dy.clamp(0.0, 1.0)),
     ]);
 
     Navigator.pop(
       context,
-      CropScreenResult(
-        cropQuad: quad,
-        rotationQuarters: _quarters,
-      ),
+      CropScreenResult(cropQuad: quad, rotationQuarters: _quarters),
     );
   }
 
@@ -382,8 +377,10 @@ class _CropScreenState extends State<CropScreen>
     final ab = b - a;
     final len2 = ab.dx * ab.dx + ab.dy * ab.dy;
     if (len2 <= 1e-6) return (p - a).distance;
-    final t = (((p.dx - a.dx) * ab.dx + (p.dy - a.dy) * ab.dy) / len2)
-        .clamp(0.0, 1.0);
+    final t = (((p.dx - a.dx) * ab.dx + (p.dy - a.dy) * ab.dy) / len2).clamp(
+      0.0,
+      1.0,
+    );
     final proj = Offset(a.dx + ab.dx * t, a.dy + ab.dy * t);
     return (p - proj).distance;
   }
@@ -454,11 +451,7 @@ class _CropScreenState extends State<CropScreen>
                         minWidth: 48,
                         minHeight: 48,
                       ),
-                      icon: Icon(
-                        LucideIcons.x,
-                        color: pal.ink,
-                        size: 22,
-                      ),
+                      icon: Icon(LucideIcons.x, color: pal.ink, size: 22),
                     ),
                     Expanded(
                       child: Column(
@@ -503,8 +496,10 @@ class _CropScreenState extends State<CropScreen>
               // Main Interactive Crop Canvas
               Expanded(
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
                   child: Container(
                     decoration: BoxDecoration(
                       color: pal.previewBackdrop,
@@ -522,10 +517,12 @@ class _CropScreenState extends State<CropScreen>
                           math.max(40, canvasSize.width - 32),
                           math.max(40, canvasSize.height - 32),
                         );
-                        final innerRect = _computeContainedImageRect(paddedSize)
-                            .shift(const Offset(16, 16));
+                        final innerRect = _computeContainedImageRect(
+                          paddedSize,
+                        ).shift(const Offset(16, 16));
 
-                        final canInteract = innerRect.width > 0 &&
+                        final canInteract =
+                            innerRect.width > 0 &&
                             (_hasDimensions ||
                                 _uncroppedPreviewBytes != null ||
                                 File(widget.imagePath).existsSync());
@@ -533,10 +530,8 @@ class _CropScreenState extends State<CropScreen>
                         return GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onPanDown: canInteract
-                              ? (d) => _beginCanvasDrag(
-                                    d.localPosition,
-                                    innerRect,
-                                  )
+                              ? (d) =>
+                                    _beginCanvasDrag(d.localPosition, innerRect)
                               : null,
                           onPanStart: canInteract
                               ? (d) {
@@ -552,8 +547,9 @@ class _CropScreenState extends State<CropScreen>
                           onPanUpdate: canInteract
                               ? (d) => _updateCanvasDrag(d.delta, innerRect)
                               : null,
-                          onPanEnd:
-                              canInteract ? (_) => _endCanvasDrag() : null,
+                          onPanEnd: canInteract
+                              ? (_) => _endCanvasDrag()
+                              : null,
                           onPanCancel: canInteract ? _endCanvasDrag : null,
                           child: RepaintBoundary(
                             child: Stack(
@@ -706,11 +702,7 @@ class _CropScreenState extends State<CropScreen>
           foregroundColor: pal.ink,
           padding: const EdgeInsets.symmetric(horizontal: 14),
         ),
-        icon: Icon(
-          LucideIcons.refreshCcw,
-          size: 16,
-          color: pal.ink,
-        ),
+        icon: Icon(LucideIcons.refreshCcw, size: 16, color: pal.ink),
         label: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
@@ -741,11 +733,7 @@ class _CropScreenState extends State<CropScreen>
                   color: pal.amber,
                 ),
               )
-            : Icon(
-                LucideIcons.scan,
-                size: 16,
-                color: pal.ink,
-              ),
+            : Icon(LucideIcons.scan, size: 16, color: pal.ink),
         label: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
@@ -825,21 +813,13 @@ class _CropScreenState extends State<CropScreen>
     if (file.existsSync()) {
       return RotatedBox(
         quarterTurns: _quarters,
-        child: Image.file(
-          file,
-          fit: BoxFit.fill,
-          cacheWidth: 900,
-        ),
+        child: Image.file(file, fit: BoxFit.fill, cacheWidth: 900),
       );
     }
     return Container(color: pal.surface);
   }
 
-  Widget _buildMagnifierLoupe(
-    Size canvasSize,
-    Rect imageRect,
-    AppPalette pal,
-  ) {
+  Widget _buildMagnifierLoupe(Size canvasSize, Rect imageRect, AppPalette pal) {
     const double radius = 54.0;
     const double diameter = radius * 2;
     const double zoom = 2.5;
@@ -858,10 +838,14 @@ class _CropScreenState extends State<CropScreen>
     final offsetX = hx < canvasSize.width * 0.5 ? 92.0 : -92.0;
     final offsetY = hy < canvasSize.height * 0.5 ? 104.0 : -104.0;
 
-    final loupeCenterX =
-        (hx + offsetX).clamp(radius + 8.0, canvasSize.width - radius - 8.0);
-    final loupeCenterY =
-        (hy + offsetY).clamp(radius + 8.0, canvasSize.height - radius - 16.0);
+    final loupeCenterX = (hx + offsetX).clamp(
+      radius + 8.0,
+      canvasSize.width - radius - 8.0,
+    );
+    final loupeCenterY = (hy + offsetY).clamp(
+      radius + 8.0,
+      canvasSize.height - radius - 16.0,
+    );
 
     final relX = normFocus.dx * imageRect.width;
     final relY = normFocus.dy * imageRect.height;
@@ -958,11 +942,7 @@ class _LoupeCrosshairPainter extends CustomPainter {
     canvas.drawLine(Offset(cx - arm, cy), Offset(cx + arm, cy), innerPaint);
     canvas.drawLine(Offset(cx, cy - arm), Offset(cx, cy + arm), innerPaint);
 
-    canvas.drawCircle(
-      Offset(cx, cy),
-      2.8,
-      Paint()..color = AppColors.sage,
-    );
+    canvas.drawCircle(Offset(cx, cy), 2.8, Paint()..color = AppColors.sage);
   }
 
   @override

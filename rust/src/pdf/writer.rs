@@ -225,7 +225,10 @@ fn materialize_inherited_page_attrs(doc: &mut Document, page_id: ObjectId) {
                 missing.push(key);
             }
         }
-        current_parent = page_dict.get(b"Parent").ok().and_then(|o| o.as_reference().ok());
+        current_parent = page_dict
+            .get(b"Parent")
+            .ok()
+            .and_then(|o| o.as_reference().ok());
     }
 
     if missing.is_empty() {
@@ -248,7 +251,10 @@ fn materialize_inherited_page_attrs(doc: &mut Document, page_id: ObjectId) {
                     true
                 }
             });
-            current_parent = pdict.get(b"Parent").ok().and_then(|o| o.as_reference().ok());
+            current_parent = pdict
+                .get(b"Parent")
+                .ok()
+                .and_then(|o| o.as_reference().ok());
         } else {
             break;
         }

@@ -24,8 +24,8 @@ use super::still::{process_still, save_photo};
 use super::tracker::{AutoShutter, QuadTracker, SAME_PAGE};
 use crate::api::camera_api::{CameraEvent, CameraEventKind, CameraInfo};
 use crate::error::DocError;
-use crate::imaging::codec::store_view;
 use crate::frb_generated::StreamSink;
+use crate::imaging::codec::store_view;
 use crate::pipeline::recipe::Point2D;
 
 #[link(name = "camera2ndk")]
@@ -142,10 +142,7 @@ impl Drop for Metadata {
     }
 }
 
-unsafe fn entry(
-    metadata: *const ACameraMetadata,
-    tag: Tag,
-) -> Option<ACameraMetadata_const_entry> {
+unsafe fn entry(metadata: *const ACameraMetadata, tag: Tag) -> Option<ACameraMetadata_const_entry> {
     let mut entry: ACameraMetadata_const_entry = std::mem::zeroed();
     let status = ACameraMetadata_getConstEntry(metadata, tag.0, &mut entry);
     (status == camera_status_t::ACAMERA_OK && entry.count > 0).then_some(entry)
@@ -166,7 +163,10 @@ unsafe fn read_i32s(metadata: *const ACameraMetadata, tag: Tag) -> Vec<i32> {
 fn choose_camera(manager: &Manager) -> Result<Chosen, DocError> {
     let ids: Vec<CString> = unsafe {
         let mut list = null_mut();
-        check(ACameraManager_getCameraIdList(manager.0, &mut list), "Membaca daftar kamera")?;
+        check(
+            ACameraManager_getCameraIdList(manager.0, &mut list),
+            "Membaca daftar kamera",
+        )?;
         let ids = (0..(*list).numCameras as usize)
             .map(|i| CStr::from_ptr(*(*list).cameraIds.add(i)).to_owned())
             .collect();
@@ -204,7 +204,10 @@ fn describe_back_camera(manager: &Manager, id: CString) -> Result<Option<Chosen>
         configs
             .chunks_exact(4)
             .filter(|c| formats.contains(&c[0]) && c[3] == 0)
-            .map(|c| Size { width: c[1], height: c[2] })
+            .map(|c| Size {
+                width: c[1],
+                height: c[2],
+            })
             .collect()
     };
     let yuv = sizes(&[FORMAT_YUV]);
@@ -224,7 +227,10 @@ fn describe_back_camera(manager: &Manager, id: CString) -> Result<Option<Chosen>
     let array = i32s(Tag::ACAMERA_SENSOR_INFO_ACTIVE_ARRAY_SIZE);
     Ok(Some(Chosen {
         id,
-        orientation: i32s(Tag::ACAMERA_SENSOR_ORIENTATION).first().copied().unwrap_or(90),
+        orientation: i32s(Tag::ACAMERA_SENSOR_ORIENTATION)
+            .first()
+            .copied()
+            .unwrap_or(90),
         has_torch: u8s(Tag::ACAMERA_FLASH_INFO_AVAILABLE).first() == Some(&1),
         af_mode: [AF_CONTINUOUS_PICTURE, AF_AUTO]
             .into_iter()
@@ -316,7 +322,10 @@ impl Shared {
     }
 
     fn emit_message(&self, kind: CameraEventKind, message: &str) {
-        self.emit(CameraEvent { message: Some(message.to_string()), ..CameraEvent::new(kind) });
+        self.emit(CameraEvent {
+            message: Some(message.to_string()),
+            ..CameraEvent::new(kind)
+        });
     }
 
     fn focus_settled(&self) -> bool {
@@ -355,7 +364,10 @@ unsafe extern "C" fn on_disconnected(context: *mut c_void, _: *mut ACameraDevice
 
 unsafe extern "C" fn on_device_error(context: *mut c_void, _: *mut ACameraDevice, code: c_int) {
     if let Some(shared) = active_for(context) {
-        shared.emit_message(CameraEventKind::Stopped, &format!("Kamera berhenti (kode {code})"));
+        shared.emit_message(
+            CameraEventKind::Stopped,
+            &format!("Kamera berhenti (kode {code})"),
+        );
     }
 }
 
@@ -367,14 +379,18 @@ unsafe extern "C" fn on_preview_result(
     _: *mut ACaptureRequest,
     result: *const ACameraMetadata,
 ) {
-    let Some(shared) = active_for(context) else { return };
+    let Some(shared) = active_for(context) else {
+        return;
+    };
     if let Some(state) = entry(result, Tag::ACAMERA_CONTROL_AF_STATE) {
         shared.af_state.store(*state.data.u8_, Ordering::Relaxed);
     }
     let stats = &shared.stats;
     stats.frames.fetch_add(1, Ordering::Relaxed);
     if let Some(exposure) = entry(result, Tag::ACAMERA_SENSOR_EXPOSURE_TIME) {
-        stats.exposure_ns.store(*exposure.data.i64_, Ordering::Relaxed);
+        stats
+            .exposure_ns
+            .store(*exposure.data.i64_, Ordering::Relaxed);
     }
 }
 
@@ -407,7 +423,9 @@ impl Drop for Image {
 }
 
 unsafe extern "C" fn on_frame(context: *mut c_void, reader: *mut AImageReader) {
-    let Some(shared) = active_for(context) else { return };
+    let Some(shared) = active_for(context) else {
+        return;
+    };
     let _reading = lock(&shared.reading);
     if shared.closed.load(Ordering::Acquire) {
         return;
@@ -436,13 +454,20 @@ unsafe extern "C" fn on_frame(context: *mut c_void, reader: *mut AImageReader) {
     luma.clear();
     luma.extend_from_slice(&plane[..plane.len().min(stride * height)]);
     luma.resize(stride * height, 0);
-    slot.latest = Some(Frame { luma, width, height, stride });
+    slot.latest = Some(Frame {
+        luma,
+        width,
+        height,
+        stride,
+    });
     drop(slot);
     shared.frame_ready.notify_one();
 }
 
 unsafe extern "C" fn on_photo(context: *mut c_void, reader: *mut AImageReader) {
-    let Some(shared) = active_for(context) else { return };
+    let Some(shared) = active_for(context) else {
+        return;
+    };
     let _reading = lock(&shared.reading);
     if shared.closed.load(Ordering::Acquire) {
         return;
@@ -501,7 +526,9 @@ fn analyze_frames(shared: &Shared) {
 
         let begin = Instant::now();
         if let Some(gravity) = &mut gravity {
-            shared.quarter_turns.store(gravity.quarter_turns(), Ordering::Relaxed);
+            shared
+                .quarter_turns
+                .store(gravity.quarter_turns(), Ordering::Relaxed);
         }
         let expected = lock(&shared.live_quad)
             .as_ref()
@@ -513,7 +540,9 @@ fn analyze_frames(shared: &Shared) {
             frame.stride as u32,
             expected.as_ref(),
         );
-        let found = detection.page.map(|page| rotate_quad(&page.quad, shared.orientation));
+        let found = detection
+            .page
+            .map(|page| rotate_quad(&page.quad, shared.orientation));
         let now_ms = started.elapsed().as_millis() as u64;
         let tracked = tracker.update(found, now_ms);
         let look = tracked.quad.as_ref().map(|quad| {
@@ -533,7 +562,11 @@ fn analyze_frames(shared: &Shared) {
         last_frame = begin;
         if interval > 0.0 {
             let now = 1.0 / interval;
-            fps = if fps == 0.0 { now } else { fps * 0.9 + now * 0.1 };
+            fps = if fps == 0.0 {
+                now
+            } else {
+                fps * 0.9 + now * 0.1
+            };
         }
         let analysis_ms = begin.elapsed().as_secs_f32() * 1000.0;
         report.add(analysis_ms, &shared.stats);
@@ -584,14 +617,13 @@ fn end_tap_focus(shared: &Shared) {
     }
 }
 
-fn process_photos(
-    shared: &Shared,
-    photos: std::sync::mpsc::Receiver<Photo>,
-    output_dir: PathBuf,
-) {
+fn process_photos(shared: &Shared, photos: std::sync::mpsc::Receiver<Photo>, output_dir: PathBuf) {
     let mut previous: Option<PageLook> = None;
     for photo in photos {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
         let path = output_dir.join(format!("scan_page_{stamp}.jpg"));
         let path_text = path.to_string_lossy().into_owned();
         if let Err(e) = save_photo(&photo.bytes, &path) {
@@ -685,7 +717,12 @@ impl Drop for Hardware {
 }
 
 impl Hardware {
-    fn open(manager: Manager, chosen: Chosen, window: Window, number: u64) -> Result<Self, DocError> {
+    fn open(
+        manager: Manager,
+        chosen: Chosen,
+        window: Window,
+        number: u64,
+    ) -> Result<Self, DocError> {
         let mut hw = Self {
             session_number: number,
             chosen,
@@ -721,7 +758,10 @@ impl Hardware {
             hw.frame_reader = hw.new_reader(hw.chosen.analysis, FORMAT_YUV, 3, on_frame)?;
             hw.photo_reader = hw.new_reader(hw.chosen.photo, FORMAT_JPEG, 2, on_photo)?;
 
-            check(ACaptureSessionOutputContainer_create(&mut hw.outputs), "Menyiapkan kamera")?;
+            check(
+                ACaptureSessionOutputContainer_create(&mut hw.outputs),
+                "Menyiapkan kamera",
+            )?;
             let preview = hw.add_output(hw._window.0)?;
             let frames = hw.add_output(reader_window(hw.frame_reader)?)?;
             let photo = hw.add_output(reader_window(hw.photo_reader)?)?;
@@ -834,11 +874,20 @@ impl Hardware {
         window: *mut ANativeWindow,
     ) -> Result<*mut ACameraOutputTarget, DocError> {
         let mut output = null_mut();
-        check(ACaptureSessionOutput_create(window, &mut output), "Menyiapkan kamera")?;
+        check(
+            ACaptureSessionOutput_create(window, &mut output),
+            "Menyiapkan kamera",
+        )?;
         self.output_list.push(output);
-        check(ACaptureSessionOutputContainer_add(self.outputs, output), "Menyiapkan kamera")?;
+        check(
+            ACaptureSessionOutputContainer_add(self.outputs, output),
+            "Menyiapkan kamera",
+        )?;
         let mut target = null_mut();
-        check(ACameraOutputTarget_create(window, &mut target), "Menyiapkan kamera")?;
+        check(
+            ACameraOutputTarget_create(window, &mut target),
+            "Menyiapkan kamera",
+        )?;
         self.targets.push(target);
         Ok(target)
     }
@@ -902,7 +951,13 @@ impl Hardware {
             return Err(failed("Lampu kamera tidak tersedia"));
         }
         for request in [self.preview_request, self.photo_request] {
-            unsafe { set_u8(request, Tag::ACAMERA_FLASH_MODE, if enabled { 2 } else { 0 })? };
+            unsafe {
+                set_u8(
+                    request,
+                    Tag::ACAMERA_FLASH_MODE,
+                    if enabled { 2 } else { 0 },
+                )?
+            };
         }
         self.start_preview()
     }
@@ -926,7 +981,10 @@ impl Hardware {
         unsafe {
             for request in [self.preview_request, self.photo_request] {
                 set_u8(request, Tag::ACAMERA_CONTROL_AF_MODE, AF_AUTO)?;
-                for tag in [Tag::ACAMERA_CONTROL_AF_REGIONS, Tag::ACAMERA_CONTROL_AE_REGIONS] {
+                for tag in [
+                    Tag::ACAMERA_CONTROL_AF_REGIONS,
+                    Tag::ACAMERA_CONTROL_AE_REGIONS,
+                ] {
                     check(
                         ACaptureRequest_setEntry_i32(request, tag.0, 5, region.as_ptr()),
                         "Mengatur fokus",
@@ -955,7 +1013,10 @@ impl Hardware {
         for request in [self.preview_request, self.photo_request] {
             unsafe {
                 set_u8(request, Tag::ACAMERA_CONTROL_AF_MODE, self.chosen.af_mode)?;
-                for tag in [Tag::ACAMERA_CONTROL_AF_REGIONS, Tag::ACAMERA_CONTROL_AE_REGIONS] {
+                for tag in [
+                    Tag::ACAMERA_CONTROL_AF_REGIONS,
+                    Tag::ACAMERA_CONTROL_AE_REGIONS,
+                ] {
                     // Zero entries removes the region, which gives metering back to the camera.
                     ACaptureRequest_setEntry_i32(request, tag.0, 0, null());
                 }
@@ -979,18 +1040,27 @@ unsafe fn create_with_parameters() -> Option<CreateWithParameters> {
     if library.is_null() {
         return None;
     }
-    let found = dlsym(library, c"ACameraDevice_createCaptureSessionWithSessionParameters".as_ptr());
+    let found = dlsym(
+        library,
+        c"ACameraDevice_createCaptureSessionWithSessionParameters".as_ptr(),
+    );
     (!found.is_null()).then(|| std::mem::transmute::<*mut c_void, CreateWithParameters>(found))
 }
 
 unsafe fn reader_window(reader: *mut AImageReader) -> Result<*mut ANativeWindow, DocError> {
     let mut window = null_mut();
-    check_media(AImageReader_getWindow(reader, &mut window), "Menyiapkan penerima gambar")?;
+    check_media(
+        AImageReader_getWindow(reader, &mut window),
+        "Menyiapkan penerima gambar",
+    )?;
     Ok(window)
 }
 
 unsafe fn set_u8(request: *mut ACaptureRequest, tag: Tag, value: u8) -> Result<(), DocError> {
-    check(ACaptureRequest_setEntry_u8(request, tag.0, 1, &value), "Mengatur kamera")
+    check(
+        ACaptureRequest_setEntry_u8(request, tag.0, 1, &value),
+        "Mengatur kamera",
+    )
 }
 
 fn no_callbacks(context: *mut c_void) -> ACameraCaptureSession_captureCallbacks {
@@ -1096,8 +1166,7 @@ fn close_current() {
 pub fn capture() -> Result<bool, DocError> {
     let shared = active().ok_or_else(|| failed("Kamera belum terbuka"))?;
     // Someone who taps just as the camera takes the page itself wants one photo, not two.
-    let just_taken =
-        lock(&shared.last_auto_shot).is_some_and(|at| at.elapsed() < TAP_AFTER_AUTO);
+    let just_taken = lock(&shared.last_auto_shot).is_some_and(|at| at.elapsed() < TAP_AFTER_AUTO);
     Ok(!just_taken && request_shot(&shared))
 }
 

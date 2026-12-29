@@ -111,8 +111,10 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
   }
 
   /// The front takes two photos in one go while the back is still empty.
-  Future<void> _captureSide(
-      {required bool isFront, required bool fromCamera}) async {
+  Future<void> _captureSide({
+    required bool isFront,
+    required bool fromCamera,
+  }) async {
     final both = isFront && _backRecipe == null;
     var paths = const <String>[];
     try {
@@ -148,10 +150,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
     for (final (index, path) in paths.indexed) {
       final recipe = await _upright(await _recipeFor(path));
       if (!mounted) return;
-      await _applyAndRenderSide(
-        isFront: isFront && index == 0,
-        recipe: recipe,
-      );
+      await _applyAndRenderSide(isFront: isFront && index == 0, recipe: recipe);
     }
     if (mounted) setState(() => _isPreparing = false);
   }
@@ -277,7 +276,8 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
 
     final doc = ScanDocument(
       id: docId,
-      name: saved?.name ??
+      name:
+          saved?.name ??
           'KTP_2Sisi_${DateFormat('ddMMM_HHmm').format(DateTime.now())}',
       folderPath: folderPath,
       category: DocumentCategories.idCard,
@@ -288,7 +288,8 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
           imagePath: composedPath,
           orderIndex: 0,
           recipe: PageEditRecipeExt.defaultsForSource(composedPath),
-          issue: ScanSession.issueOf(sides.$1.sourcePath) ??
+          issue:
+              ScanSession.issueOf(sides.$1.sourcePath) ??
               ScanSession.issueOf(sides.$2?.sourcePath ?? ''),
         ),
       ],
@@ -644,43 +645,43 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
             child: previewBytes != null
                 ? Image.memory(previewBytes, fit: BoxFit.contain)
                 : (hasFile && File(recipe.sourcePath).existsSync()
-                    ? Image.file(
-                        File(recipe.sourcePath),
-                        fit: BoxFit.contain,
-                        cacheWidth: 640,
-                      )
-                    : Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (_isPreparing)
-                              SizedBox.square(
-                                dimension: 28,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: pal.accent,
+                      ? Image.file(
+                          File(recipe.sourcePath),
+                          fit: BoxFit.contain,
+                          cacheWidth: 640,
+                        )
+                      : Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_isPreparing)
+                                SizedBox.square(
+                                  dimension: 28,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: pal.accent,
+                                  ),
+                                )
+                              else
+                                Icon(
+                                  LucideIcons.creditCard,
+                                  size: 28,
+                                  color: pal.mute,
                                 ),
-                              )
-                            else
-                              Icon(
-                                LucideIcons.creditCard,
-                                size: 28,
-                                color: pal.mute,
+                              const SizedBox(height: 6),
+                              Text(
+                                _isPreparing
+                                    ? 'Merapikan foto'
+                                    : 'Belum ada foto kartu',
+                                style: AppTheme.jakarta(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: pal.mute,
+                                ),
                               ),
-                            const SizedBox(height: 6),
-                            Text(
-                              _isPreparing
-                                  ? 'Merapikan foto'
-                                  : 'Belum ada foto kartu',
-                              style: AppTheme.jakarta(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: pal.mute,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )),
+                            ],
+                          ),
+                        )),
           ),
           const SizedBox(height: 10),
           Row(
@@ -733,11 +734,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
                     minimumSize: const Size(0, 42),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
-                  icon: Icon(
-                    LucideIcons.crop,
-                    size: 15,
-                    color: pal.ink,
-                  ),
+                  icon: Icon(LucideIcons.crop, size: 15, color: pal.ink),
                   label: Text(
                     'Potong',
                     style: AppTheme.jakarta(

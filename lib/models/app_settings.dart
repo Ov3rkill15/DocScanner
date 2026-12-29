@@ -51,12 +51,15 @@ class AppSettings {
     bool? useInAppCamera,
   }) {
     return AppSettings(
-      defaultTargetMb:
-          (defaultTargetMb ?? this.defaultTargetMb).clamp(0.5, 8.0),
+      defaultTargetMb: (defaultTargetMb ?? this.defaultTargetMb).clamp(
+        0.5,
+        8.0,
+      ),
       defaultFilter: defaultFilter ?? this.defaultFilter,
       showPageNumbers: showPageNumbers ?? this.showPageNumbers,
-      watermarkText:
-          clearWatermarkText ? null : (watermarkText ?? this.watermarkText),
+      watermarkText: clearWatermarkText
+          ? null
+          : (watermarkText ?? this.watermarkText),
       autoOcrOnExport: autoOcrOnExport ?? this.autoOcrOnExport,
       themePreference: themePreference ?? this.themePreference,
       useInAppCamera: useInAppCamera ?? this.useInAppCamera,
@@ -64,15 +67,15 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => {
-        'schemaVersion': 2,
-        'defaultTargetMb': defaultTargetMb,
-        'defaultFilter': defaultFilter.toJsonKey(),
-        'showPageNumbers': showPageNumbers,
-        'watermarkText': watermarkText,
-        'autoOcrOnExport': autoOcrOnExport,
-        'themePreference': themePreference,
-        'useInAppCamera': useInAppCamera,
-      };
+    'schemaVersion': 2,
+    'defaultTargetMb': defaultTargetMb,
+    'defaultFilter': defaultFilter.toJsonKey(),
+    'showPageNumbers': showPageNumbers,
+    'watermarkText': watermarkText,
+    'autoOcrOnExport': autoOcrOnExport,
+    'themePreference': themePreference,
+    'useInAppCamera': useInAppCamera,
+  };
 
   /// Deserializes v2 settings.json and deterministically migrates legacy v1 CompressionLevel keys.
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -83,16 +86,16 @@ class AppSettings {
         json['targetSizeMb'] is num) {
       migratedTargetMb = (json['targetSizeMb'] as num).toDouble();
     } else if (json['compressionLevel'] is String) {
-      migratedTargetMb =
-          CompressionLevel.fromName(json['compressionLevel'] as String)
-              .targetMb;
+      migratedTargetMb = CompressionLevel.fromName(
+        json['compressionLevel'] as String,
+      ).targetMb;
     }
 
     final rawTheme = json['themePreference'] as String?;
     final safeTheme =
         (rawTheme == 'light' || rawTheme == 'dark' || rawTheme == 'system')
-            ? rawTheme!
-            : 'system';
+        ? rawTheme!
+        : 'system';
 
     return AppSettings(
       defaultTargetMb: migratedTargetMb.clamp(0.5, 8.0),

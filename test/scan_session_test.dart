@@ -20,9 +20,9 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (_) async => folder.path,
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => folder.path,
+        );
   });
 
   late Directory dir;
@@ -44,10 +44,10 @@ void main() {
       '{"scan_page_1.jpg":{"turns":3,"corners":'
       '[[0.1,0.1],[0.9,0.1],[0.9,0.9],[0.1,0.9]]}}',
     );
-    expect(
-      await ScanSession.unsaved(),
-      [photo('scan_page_1.jpg'), photo('scan_page_2.jpg')],
-    );
+    expect(await ScanSession.unsaved(), [
+      photo('scan_page_1.jpg'),
+      photo('scan_page_2.jpg'),
+    ]);
     expect(ScanSession.cropOf(photo('scan_page_1.jpg'))!.quarterTurns, 3);
     expect(ScanSession.cropOf(photo('scan_page_1.jpg'))!.corners![2].x, 0.9);
     expect(ScanSession.cropOf(photo('scan_page_2.jpg'))!.corners, isNull);

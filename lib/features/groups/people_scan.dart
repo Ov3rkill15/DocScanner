@@ -27,9 +27,10 @@ class ScanPerson {
     this.number,
     String? documentId,
     this.isAbsent = false,
-  })  : isScanned = documentId != null,
-        documentId = documentId ??
-            'doc_${const Uuid().v4().replaceAll('-', '').substring(0, 12)}';
+  }) : isScanned = documentId != null,
+       documentId =
+           documentId ??
+           'doc_${const Uuid().v4().replaceAll('-', '').substring(0, 12)}';
 
   PersonKey get key => (name: name, number: number);
 }
@@ -58,17 +59,17 @@ class PeopleScan extends ChangeNotifier {
 
   /// Starts with [start], or else with whoever is next.
   PeopleScan(this._files, GroupTree tree, this.groupId, {Person? start})
-      : groupName = tree[groupId]?.name ?? '',
-        people = [
-          for (final person in tree.peopleIn(groupId))
-            ScanPerson(
-              person.name,
-              isListed: person.isListed,
-              number: person.number,
-              documentId: person.document?.id,
-              isAbsent: person.isAbsent,
-            ),
-        ] {
+    : groupName = tree[groupId]?.name ?? '',
+      people = [
+        for (final person in tree.peopleIn(groupId))
+          ScanPerson(
+            person.name,
+            isListed: person.isListed,
+            number: person.number,
+            documentId: person.document?.id,
+            isAbsent: person.isAbsent,
+          ),
+      ] {
     final first = start ?? tree.nextIn(groupId);
     final index = first == null ? -1 : tree.peopleIn(groupId).indexOf(first);
     _position = index;
@@ -83,11 +84,11 @@ class PeopleScan extends ChangeNotifier {
   ScanOwner get owner => _ownerOf(current);
 
   ScanOwner _ownerOf(ScanPerson person) => (
-        groupId: groupId,
-        name: person.name,
-        number: person.number,
-        documentId: person.documentId,
-      );
+    groupId: groupId,
+    name: person.name,
+    number: person.number,
+    documentId: person.documentId,
+  );
 
   /// Done once everyone handed over so far is saved.
   Future<void> get done => _saving;
@@ -169,15 +170,18 @@ class PeopleScan extends ChangeNotifier {
     return null;
   }
 
-  String _unnamed({ScanPerson? besides}) => GroupTree.unnamedAfter(
-        [for (final person in people) person.name, besides?.name ?? ''],
-        scanned: scanned + (besides != null && !besides.isScanned ? 1 : 0),
-      );
+  String _unnamed({ScanPerson? besides}) => GroupTree.unnamedAfter([
+    for (final person in people) person.name,
+    besides?.name ?? '',
+  ], scanned: scanned + (besides != null && !besides.isScanned ? 1 : 0));
 
   void _enqueue(Future<void> Function() step) {
-    _saving = _saving.then((_) => step()).catchError((Object e) {
-      debugPrint('PeopleScan: $e');
-    }).then((_) => _changed());
+    _saving = _saving
+        .then((_) => step())
+        .catchError((Object e) {
+          debugPrint('PeopleScan: $e');
+        })
+        .then((_) => _changed());
   }
 
   void _changed() {
@@ -202,10 +206,12 @@ Future<void> savePerson(
     ScanSession.setIssue(page.path, page.issue?.label);
   }
   // A page that takes this long to read keeps the direction the phone was held in.
-  await PageDirection.checked(paths)
-      .timeout(const Duration(seconds: 8), onTimeout: () {});
-  final exists =
-      (await files.loadDocuments()).any((doc) => doc.id == owner.documentId);
+  await PageDirection.checked(
+    paths,
+  ).timeout(const Duration(seconds: 8), onTimeout: () {});
+  final exists = (await files.loadDocuments()).any(
+    (doc) => doc.id == owner.documentId,
+  );
   final editor = EditorController.fromImagePaths(
     paths,
     documentId: owner.documentId,

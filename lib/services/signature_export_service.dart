@@ -24,7 +24,7 @@ class SignatureExportService {
   final Future<Directory> Function() _outputDir;
 
   SignatureExportService({Future<Directory> Function()? outputDirOverride})
-      : _outputDir = outputDirOverride ?? getTemporaryDirectory;
+    : _outputDir = outputDirOverride ?? getTemporaryDirectory;
 
   /// Renders [points] centred in a transparent 2:1 frame. Drawings larger than
   /// the frame are scaled down to fit, so no stroke is ever cut off.

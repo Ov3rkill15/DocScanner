@@ -89,10 +89,10 @@ class _PeopleExportScreenState extends State<PeopleExportScreen> {
   }
 
   void _change(VoidCallback change) => setState(() {
-        change();
-        _isMade = false;
-        _result = null;
-      });
+    change();
+    _isMade = false;
+    _result = null;
+  });
 
   /// One fingerprint is enough for all locked documents in the group.
   Future<bool> _unlock() async {
@@ -115,7 +115,8 @@ class _PeopleExportScreenState extends State<PeopleExportScreen> {
     });
     String? result;
     try {
-      _isMade = _isMade ||
+      _isMade =
+          _isMade ||
           await _export.make(
             _folders,
             size: _size,
@@ -132,7 +133,8 @@ class _PeopleExportScreenState extends State<PeopleExportScreen> {
         result = await use(_tree!.pathTo(widget.groupId));
       }
       if (_isMade && _export.failed.isNotEmpty) {
-        final failed = 'Gagal dibuat: ${_export.failed.join(', ')}. Buka '
+        final failed =
+            'Gagal dibuat: ${_export.failed.join(', ')}. Buka '
             'orangnya dan periksa fotonya.';
         result = result == null ? failed : '$result\n$failed';
       }
@@ -147,17 +149,17 @@ class _PeopleExportScreenState extends State<PeopleExportScreen> {
   }
 
   Future<void> _save() => _run((path) async {
-        final place = await _export.save(path);
-        return place == null ? null : '${_export.made} PDF disimpan di $place';
-      });
+    final place = await _export.save(path);
+    return place == null ? null : '${_export.made} PDF disimpan di $place';
+  });
 
   Future<void> _share() => _run((path) async {
-        final zip = await _export.zip(path);
-        await SharePlus.instance.share(
-          ShareParams(files: [XFile(zip.path, mimeType: 'application/zip')]),
-        );
-        return null;
-      });
+    final zip = await _export.zip(path);
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(zip.path, mimeType: 'application/zip')]),
+    );
+    return null;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -355,46 +357,43 @@ class _PeopleExportScreenState extends State<PeopleExportScreen> {
   }
 
   Widget _buildProgress(AppPalette pal) => ValueListenableBuilder(
-        valueListenable: _done,
-        builder: (_, done, _) => Row(
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    done < _count
-                        ? 'Membuat PDF ${done + 1} dari $_count'
-                        : 'Menyiapkan file',
-                    style: AppTheme.jakarta(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: pal.ink,
-                      tabular: true,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    value: done / _count,
-                    minHeight: 6,
-                    borderRadius: BorderRadius.circular(3),
-                    color: pal.ink,
-                    backgroundColor: pal.track,
-                  ),
-                ],
+    valueListenable: _done,
+    builder: (_, done, _) => Row(
+      children: [
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                done < _count
+                    ? 'Membuat PDF ${done + 1} dari $_count'
+                    : 'Menyiapkan file',
+                style: AppTheme.jakarta(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: pal.ink,
+                  tabular: true,
+                ),
               ),
-            ),
-            if (done < _count) ...[
-              const SizedBox(width: 14),
-              OutlinedButton(
-                onPressed: _export.cancel,
-                child: const Text('Batal'),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: done / _count,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(3),
+                color: pal.ink,
+                backgroundColor: pal.track,
               ),
             ],
-          ],
+          ),
         ),
-      );
+        if (done < _count) ...[
+          const SizedBox(width: 14),
+          OutlinedButton(onPressed: _export.cancel, child: const Text('Batal')),
+        ],
+      ],
+    ),
+  );
 
   Widget _buildButtons(AppPalette pal) {
     final share = OutlinedButton(

@@ -21,17 +21,22 @@ void main() {
     await RustLib.init();
   });
 
-  test('Phase 1 FFI smoke: getImageDimensions reads header dimensions via Rust', () async {
-    final tempDir = await Directory.systemTemp.createTemp('docscanner_frb_test_');
-    try {
-      final pngFile = File('${tempDir.path}${Platform.pathSeparator}one.png');
-      await pngFile.writeAsBytes(_kOneByOnePng);
+  test(
+    'Phase 1 FFI smoke: getImageDimensions reads header dimensions via Rust',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'docscanner_frb_test_',
+      );
+      try {
+        final pngFile = File('${tempDir.path}${Platform.pathSeparator}one.png');
+        await pngFile.writeAsBytes(_kOneByOnePng);
 
-      final dims = await getImageDimensions(path: pngFile.path);
-      expect(dims.$1, 1);
-      expect(dims.$2, 1);
-    } finally {
-      await tempDir.delete(recursive: true);
-    }
-  });
+        final dims = await getImageDimensions(path: pngFile.path);
+        expect(dims.$1, 1);
+        expect(dims.$2, 1);
+      } finally {
+        await tempDir.delete(recursive: true);
+      }
+    },
+  );
 }

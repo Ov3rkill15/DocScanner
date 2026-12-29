@@ -27,14 +27,14 @@ class ScanPage {
     this.cachedOcr,
     this.thumbnailPath,
     this.issue,
-  })  : capturedAt = capturedAt ?? DateTime.now(),
-        recipe = recipe ?? PageEditRecipeExt.defaultsForSource(imagePath);
+  }) : capturedAt = capturedAt ?? DateTime.now(),
+       recipe = recipe ?? PageEditRecipeExt.defaultsForSource(imagePath);
 
   /// Best local preview image on disk for list/grid thumbnails before Rust renders a fresh cache.
   String get displayPath =>
       (thumbnailPath != null && File(thumbnailPath!).existsSync())
-          ? thumbnailPath!
-          : recipe.sourcePath;
+      ? thumbnailPath!
+      : recipe.sourcePath;
 
   bool get hasSignatures => recipe.signatures.isNotEmpty;
 
@@ -57,22 +57,23 @@ class ScanPage {
       capturedAt: capturedAt ?? this.capturedAt,
       recipe: recipe ?? this.recipe,
       cachedOcr: clearOcr ? null : (cachedOcr ?? this.cachedOcr),
-      thumbnailPath:
-          clearThumbnail ? null : (thumbnailPath ?? this.thumbnailPath),
+      thumbnailPath: clearThumbnail
+          ? null
+          : (thumbnailPath ?? this.thumbnailPath),
       issue: clearIssue ? null : issue,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'imagePath': imagePath,
-        'orderIndex': orderIndex,
-        'capturedAt': capturedAt.toIso8601String(),
-        'recipe': recipe.toJson(),
-        'cachedOcr': cachedOcr?.toJson(),
-        'thumbnailPath': thumbnailPath,
-        if (issue != null) 'issue': issue,
-      };
+    'id': id,
+    'imagePath': imagePath,
+    'orderIndex': orderIndex,
+    'capturedAt': capturedAt.toIso8601String(),
+    'recipe': recipe.toJson(),
+    'cachedOcr': cachedOcr?.toJson(),
+    'thumbnailPath': thumbnailPath,
+    if (issue != null) 'issue': issue,
+  };
 
   /// Deserializes v2 ScanPage schemas and deterministically upgrades legacy v1 ScanPage entries.
   factory ScanPage.fromJson(Map<String, dynamic> json) {
@@ -96,7 +97,8 @@ class ScanPage {
     } else {
       // Deterministic v1 -> v2 migration rule (MIGRATION_AND_API_CONTRACT.md 3.3)
       final legacyProcessed = json['processedImagePath'] as String?;
-      final resolvedSource = (legacyProcessed != null &&
+      final resolvedSource =
+          (legacyProcessed != null &&
               legacyProcessed.isNotEmpty &&
               File(legacyProcessed).existsSync())
           ? legacyProcessed

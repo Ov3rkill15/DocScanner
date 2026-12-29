@@ -53,16 +53,18 @@ Future<void> showPeopleSheet(
                 final status = person.isScanned
                     ? 'Sudah discan, lembar baru ditambahkan'
                     : person.isAbsent
-                        ? 'Tidak hadir'
-                        : null;
+                    ? 'Tidak hadir'
+                    : null;
                 return ListTile(
                   leading: Icon(
                     person == people.current ? LucideIcons.check : null,
                     size: 19,
                     color: pal.ink,
                   ),
-                  title:
-                      _text(person.name, status == null ? pal.ink : pal.body),
+                  title: _text(
+                    person.name,
+                    status == null ? pal.ink : pal.body,
+                  ),
                   subtitle: status == null
                       ? null
                       : Text(
@@ -103,12 +105,12 @@ Future<void> showPeopleSheet(
 }
 
 Text _text(String text, Color color) => Text(
-      text,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: AppTheme.jakarta(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        color: color,
-      ),
-    );
+  text,
+  maxLines: 2,
+  overflow: TextOverflow.ellipsis,
+  style: AppTheme.jakarta(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    color: color,
+  ),
+);

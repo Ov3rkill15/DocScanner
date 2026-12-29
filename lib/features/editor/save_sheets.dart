@@ -18,13 +18,12 @@ Future<({String name, SaveChoice choice})?> askHowToSave(
   required String name,
   required int pageCount,
   required bool canAddToDocument,
-}) =>
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppPalette.of(context).sheet,
-      builder: (_) => _SaveSheet(name, pageCount, canAddToDocument),
-    );
+}) => showModalBottomSheet(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: AppPalette.of(context).sheet,
+  builder: (_) => _SaveSheet(name, pageCount, canAddToDocument),
+);
 
 class _SaveSheet extends StatefulWidget {
   final String name;
@@ -117,24 +116,23 @@ Future<EditorAction?> showEditorActions(
     IconData icon,
     String title,
     String subtitle,
-  ) =>
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: Icon(icon, size: 20, color: pal.ink),
-        title: Text(
-          title,
-          style: AppTheme.jakarta(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
-            color: pal.ink,
-          ),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: AppTheme.jakarta(fontSize: 12, color: pal.body),
-        ),
-        onTap: () => Navigator.pop(sheet, action),
-      );
+  ) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(icon, size: 20, color: pal.ink),
+    title: Text(
+      title,
+      style: AppTheme.jakarta(
+        fontSize: 14.5,
+        fontWeight: FontWeight.w700,
+        color: pal.ink,
+      ),
+    ),
+    subtitle: Text(
+      subtitle,
+      style: AppTheme.jakarta(fontSize: 12, color: pal.body),
+    ),
+    onTap: () => Navigator.pop(sheet, action),
+  );
 
   return showModalBottomSheet(
     context: context,
@@ -221,8 +219,9 @@ Future<({ScanDocument target, bool onlyThisPage})?> pickTargetDocument(
                             style: AppTheme.jakarta(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
-                              color:
-                                  isOnly == onlyThisPage ? pal.canvas : pal.ink,
+                              color: isOnly == onlyThisPage
+                                  ? pal.canvas
+                                  : pal.ink,
                             ),
                           ),
                           showCheckmark: false,
@@ -243,8 +242,9 @@ Future<({ScanDocument target, bool onlyThisPage})?> pickTargetDocument(
                     final document = documents[i];
                     final picture = document.displayThumbnail;
                     return ListTile(
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 20),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                      ),
                       leading: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
                         child: SizedBox(
@@ -273,10 +273,10 @@ Future<({ScanDocument target, bool onlyThisPage})?> pickTargetDocument(
                         '${document.pageCount} halaman',
                         style: AppTheme.jakarta(fontSize: 12, color: pal.body),
                       ),
-                      onTap: () => Navigator.pop(
-                        sheet,
-                        (target: document, onlyThisPage: onlyThisPage),
-                      ),
+                      onTap: () => Navigator.pop(sheet, (
+                        target: document,
+                        onlyThisPage: onlyThisPage,
+                      )),
                     );
                   },
                 ),
@@ -289,11 +289,8 @@ Future<({ScanDocument target, bool onlyThisPage})?> pickTargetDocument(
   );
 }
 
-TextStyle _titleStyle(AppPalette pal) => AppTheme.jakarta(
-      fontSize: 18,
-      fontWeight: FontWeight.w800,
-      color: pal.ink,
-    );
+TextStyle _titleStyle(AppPalette pal) =>
+    AppTheme.jakarta(fontSize: 18, fontWeight: FontWeight.w800, color: pal.ink);
 
 class _SheetBody extends StatelessWidget {
   final String title;

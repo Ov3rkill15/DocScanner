@@ -42,6 +42,7 @@ dev_dependencies:
   freezed: ^3.2.5
   build_runner: ^2.15.1
 
+  share_plus_platform_interface: any
 flutter:
   uses-material-design: true
   assets:

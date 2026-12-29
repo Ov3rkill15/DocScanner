@@ -13,7 +13,7 @@ class RustImagingService {
   final FileService _fileService;
 
   RustImagingService({FileService? fileService})
-      : _fileService = fileService ?? FileService();
+    : _fileService = fileService ?? FileService();
 
   Future<(int, int)> getImageDimensions(String path) {
     return rust_api.getImageDimensions(path: path);
@@ -92,8 +92,10 @@ class RustImagingService {
       final safeDoc = FileService.sanitizeIdentifier(doc.id);
       final safePage = FileService.sanitizeIdentifier(page.id);
       final hash = page.recipe.shortHash;
-      final outPath =
-          p.join(thumbsDir.path, '${safeDoc}_${safePage}_$hash.jpg');
+      final outPath = p.join(
+        thumbsDir.path,
+        '${safeDoc}_${safePage}_$hash.jpg',
+      );
       targetPaths[i] = outPath;
 
       if (!File(outPath).existsSync()) {

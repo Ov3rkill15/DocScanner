@@ -423,7 +423,11 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
               const SizedBox(height: 12),
               Divider(color: pal.border, height: 1),
               ListTile(
-                leading: Icon(LucideIcons.externalLink, size: 20, color: pal.ink),
+                leading: Icon(
+                  LucideIcons.externalLink,
+                  size: 20,
+                  color: pal.ink,
+                ),
                 title: Text('Buka Gambar', style: TextStyle(color: pal.ink)),
                 onTap: () {
                   Navigator.pop(ctx);
@@ -431,7 +435,11 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
                 },
               ),
               ListTile(
-                leading: Icon(LucideIcons.download, size: 20, color: pal.accent),
+                leading: Icon(
+                  LucideIcons.download,
+                  size: 20,
+                  color: pal.accent,
+                ),
                 title: Text(
                   'Simpan ke Download/DocScanner/Foto',
                   style: TextStyle(color: pal.ink),
@@ -458,11 +466,7 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
                 },
               ),
               ListTile(
-                leading: Icon(
-                  LucideIcons.share2,
-                  size: 20,
-                  color: pal.sage,
-                ),
+                leading: Icon(LucideIcons.share2, size: 20, color: pal.sage),
                 title: Text('Bagikan', style: TextStyle(color: pal.ink)),
                 onTap: () {
                   Navigator.pop(ctx);
@@ -470,11 +474,7 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
                 },
               ),
               ListTile(
-                leading: Icon(
-                  LucideIcons.trash2,
-                  size: 20,
-                  color: pal.danger,
-                ),
+                leading: Icon(LucideIcons.trash2, size: 20, color: pal.danger),
                 title: Text(
                   'Hapus',
                   style: TextStyle(
@@ -533,8 +533,9 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
       width: 24,
       height: 24,
       decoration: BoxDecoration(
-        color:
-            isSelected ? AppColors.accent2 : Colors.black.withValues(alpha: 0.3),
+        color: isSelected
+            ? AppColors.accent2
+            : Colors.black.withValues(alpha: 0.3),
         shape: BoxShape.circle,
         border: Border.all(
           color: isSelected ? AppColors.accent2 : Colors.white,
@@ -562,11 +563,7 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
                 color: pal.tray,
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                LucideIcons.image,
-                size: 32,
-                color: pal.ink,
-              ),
+              child: Icon(LucideIcons.image, size: 32, color: pal.ink),
             ),
             const SizedBox(height: 16),
             Text(
@@ -621,8 +618,10 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
                 left: 0,
                 right: 0,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
                   color: Colors.black.withValues(alpha: 0.55),
                   child: Text(
                     name,
@@ -714,10 +713,7 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
                       const SizedBox(height: 4),
                       Text(
                         '$dateStr · $sizeFormatted',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: pal.body,
-                        ),
+                        style: TextStyle(fontSize: 12, color: pal.body),
                       ),
                     ],
                   ),

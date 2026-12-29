@@ -5,9 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   List<DirectedText> card(double angle) => [
-        (text: 'PROVINSI JAWA BARAT', angle: angle + 3),
-        (text: 'NIK 0000000000000000', angle: angle - 4),
-      ];
+    (text: 'PROVINSI JAWA BARAT', angle: angle + 3),
+    (text: 'NIK 0000000000000000', angle: angle - 4),
+  ];
 
   test('the turn makes the text read from left to right', () {
     expect(turnsToReadUpright(card(0)), 0);

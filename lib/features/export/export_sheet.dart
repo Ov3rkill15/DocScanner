@@ -155,10 +155,7 @@ class _ExportSheetState extends State<ExportSheet> {
     if (immediate) {
       _runEstimate();
     } else {
-      _estimateDebounce = Timer(
-        const Duration(milliseconds: 80),
-        _runEstimate,
-      );
+      _estimateDebounce = Timer(const Duration(milliseconds: 80), _runEstimate);
     }
   }
 
@@ -287,8 +284,8 @@ class _ExportSheetState extends State<ExportSheet> {
       !isPart
           ? typedName
           : from == to
-              ? '${typedName}_hal_$from'
-              : '${typedName}_hal_$from-$to',
+          ? '${typedName}_hal_$from'
+          : '${typedName}_hal_$from-$to',
     );
 
     try {
@@ -306,8 +303,9 @@ class _ExportSheetState extends State<ExportSheet> {
           final texts = {
             for (final page in widget.pages) page.id: page.cachedOcr,
           };
-          await _fileService.updateDocument(widget.persistedDocument!.id,
-              (saved) {
+          await _fileService.updateDocument(widget.persistedDocument!.id, (
+            saved,
+          ) {
             if (!isPart) saved.pdfPath = built.outputPath;
             for (final page in saved.pages) {
               page.cachedOcr = texts[page.id] ?? page.cachedOcr;
@@ -322,10 +320,7 @@ class _ExportSheetState extends State<ExportSheet> {
           if (!mounted) return;
           Navigator.pop(context, true);
           await SharePlus.instance.share(
-            ShareParams(
-              files: [XFile(built.outputPath)],
-              subject: baseName,
-            ),
+            ShareParams(files: [XFile(built.outputPath)], subject: baseName),
           );
         } else {
           final publicLoc = await _nativeChannel.saveToDownloads(
@@ -419,7 +414,8 @@ class _ExportSheetState extends State<ExportSheet> {
     final megabytes = estimate != null
         ? estimate.estimatedBytes.toDouble() / (1024.0 * 1024.0)
         : target * 0.85;
-    final dpi = estimate?.effectiveDpi ??
+    final dpi =
+        estimate?.effectiveDpi ??
         (((72.0 + ((target - 0.5) / 7.5) * 228.0) / 10.0).round() * 10);
     return '~ ${megabytes.toStringAsFixed(2)} MB · ${_pages.length} $unitWord · $dpi dpi';
   }
@@ -459,19 +455,21 @@ class _ExportSheetState extends State<ExportSheet> {
     }
 
     Widget number(String label, TextEditingController text) => Expanded(
-          child: TextField(
-            controller: text,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            onTap: () => text.selection =
-                TextSelection(baseOffset: 0, extentOffset: text.text.length),
-            onChanged: (_) {
-              setState(() {});
-              _scheduleEstimate();
-            },
-            decoration: InputDecoration(labelText: label),
-          ),
-        );
+      child: TextField(
+        controller: text,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        onTap: () => text.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: text.text.length,
+        ),
+        onChanged: (_) {
+          setState(() {});
+          _scheduleEstimate();
+        },
+        decoration: InputDecoration(labelText: label),
+      ),
+    );
 
     return Column(
       children: [
@@ -502,8 +500,9 @@ class _ExportSheetState extends State<ExportSheet> {
     final pageCount = _pages.length;
     final isPdf = _format == ExportFormat.pdf;
     final unitWord = isPdf ? 'halaman' : 'gambar';
-    final destHint =
-        isPdf ? 'Download/DocScanner/PDF' : 'Download/DocScanner/Foto';
+    final destHint = isPdf
+        ? 'Download/DocScanner/PDF'
+        : 'Download/DocScanner/Foto';
 
     return Padding(
       padding: EdgeInsets.only(
@@ -572,14 +571,8 @@ class _ExportSheetState extends State<ExportSheet> {
                         minWidth: 48,
                         minHeight: 48,
                       ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: pal.track,
-                      ),
-                      icon: Icon(
-                        LucideIcons.x,
-                        size: 18,
-                        color: pal.ink,
-                      ),
+                      style: IconButton.styleFrom(backgroundColor: pal.track),
+                      icon: Icon(LucideIcons.x, size: 18, color: pal.ink),
                     ),
                   ],
                 ),
@@ -753,8 +746,9 @@ class _ExportSheetState extends State<ExportSheet> {
                                 (target - preset.targetMb).abs() < 0.12;
                             return Expanded(
                               child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 3),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(999),
                                   onTap: () {
@@ -770,7 +764,8 @@ class _ExportSheetState extends State<ExportSheet> {
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 8),
+                                        horizontal: 8,
+                                      ),
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
                                         child: Text(
@@ -779,8 +774,9 @@ class _ExportSheetState extends State<ExportSheet> {
                                           style: AppTheme.jakarta(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w700,
-                                            color:
-                                                active ? pal.canvas : pal.ink,
+                                            color: active
+                                                ? pal.canvas
+                                                : pal.ink,
                                             tabular: true,
                                           ),
                                         ),
@@ -826,8 +822,10 @@ class _ExportSheetState extends State<ExportSheet> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: ListenableBuilder(
-                              listenable:
-                                  Listenable.merge([_targetMb, _estimate]),
+                              listenable: Listenable.merge([
+                                _targetMb,
+                                _estimate,
+                              ]),
                               builder: (_, _) => Text(
                                 _estimateText(unitWord),
                                 textAlign: TextAlign.end,

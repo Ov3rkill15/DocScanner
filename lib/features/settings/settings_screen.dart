@@ -64,7 +64,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (reclaimable == 0) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Tidak ada cache sisa yang perlu dibersihkan')),
+            content: Text('Tidak ada cache sisa yang perlu dibersihkan'),
+          ),
         );
         return;
       }
@@ -72,8 +73,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           title: const Text('Bersihkan Cache?'),
           content: Text(
             'Thumbnail lama dan salinan sementara tidak terpakai akan dihapus.\n\n'
@@ -103,8 +105,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content:
-              Text('Berhasil membebaskan ${_fileService.formatBytes(freed)}'),
+          content: Text(
+            'Berhasil membebaskan ${_fileService.formatBytes(freed)}',
+          ),
           backgroundColor: const Color(0xFF4E7A5B),
           behavior: SnackBarBehavior.floating,
         ),
@@ -126,11 +129,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark ? const Color(0xFF16140F) : const Color(0xFFF6F4EF);
     final cardColor = isDark ? const Color(0xFF211E19) : Colors.white;
-    final borderColor =
-        isDark ? const Color(0xFF362F27) : const Color(0xFFE6E0D6);
+    final borderColor = isDark
+        ? const Color(0xFF362F27)
+        : const Color(0xFFE6E0D6);
     final inkColor = isDark ? const Color(0xFFF2ECE3) : const Color(0xFF1C1917);
-    final muteColor =
-        isDark ? const Color(0xFFA99C8C) : const Color(0xFF78716C);
+    final muteColor = isDark
+        ? const Color(0xFFA99C8C)
+        : const Color(0xFF78716C);
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -192,12 +197,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: CompressionLevel.values.map((preset) {
                             final active =
                                 (_settings.defaultTargetMb - preset.targetMb)
-                                        .abs() <
-                                    0.15;
+                                    .abs() <
+                                0.15;
                             return Expanded(
                               child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 3),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(999),
                                   onTap: () => _update(
@@ -212,13 +218,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       color: active
                                           ? inkColor
                                           : (isDark
-                                              ? const Color(0xFF2B2720)
-                                              : const Color(0xFFF2EEE7)),
+                                                ? const Color(0xFF2B2720)
+                                                : const Color(0xFFF2EEE7)),
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 8),
+                                        horizontal: 8,
+                                      ),
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
                                         child: Text(
@@ -250,13 +257,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           min: 0.5,
                           max: 8.0,
                           onChanged: (v) => setState(
-                            () => _settings =
-                                _settings.copyWith(defaultTargetMb: v),
+                            () => _settings = _settings.copyWith(
+                              defaultTargetMb: v,
+                            ),
                           ),
                           onChangeEnd: (v) => _update(
                             (s) => s.copyWith(
-                              defaultTargetMb:
-                                  double.parse(v.toStringAsFixed(1)),
+                              defaultTargetMb: double.parse(
+                                v.toStringAsFixed(1),
+                              ),
                             ),
                           ),
                         ),
@@ -304,7 +313,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               onChanged: (flt) {
                                 if (flt != null) {
                                   _update(
-                                      (s) => s.copyWith(defaultFilter: flt));
+                                    (s) => s.copyWith(defaultFilter: flt),
+                                  );
                                 }
                               },
                               items: DocumentFilter.values
@@ -409,8 +419,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     children: [
                       ListTile(
-                        leading: Icon(LucideIcons.sunMoon,
-                            color: inkColor, size: 20),
+                        leading: Icon(
+                          LucideIcons.sunMoon,
+                          color: inkColor,
+                          size: 20,
+                        ),
                         title: Text(
                           'Tema Aplikasi',
                           style: TextStyle(
@@ -429,7 +442,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             onChanged: (val) {
                               if (val != null) {
                                 _update(
-                                    (s) => s.copyWith(themePreference: val));
+                                  (s) => s.copyWith(themePreference: val),
+                                );
                               }
                             },
                             items: const [
@@ -472,11 +486,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
-                            : Icon(LucideIcons.chevronRight,
-                                color: muteColor, size: 18),
+                            : Icon(
+                                LucideIcons.chevronRight,
+                                color: muteColor,
+                                size: 18,
+                              ),
                         onTap: _isCleaning ? null : _handleCleanupCache,
                       ),
                     ],

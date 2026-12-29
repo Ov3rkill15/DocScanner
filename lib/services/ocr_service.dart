@@ -25,28 +25,28 @@ class OcrLine {
   });
 
   Map<String, dynamic> toJson() => {
-        'text': text,
-        'left': left,
-        'top': top,
-        'width': width,
-        'height': height,
-      };
+    'text': text,
+    'left': left,
+    'top': top,
+    'width': width,
+    'height': height,
+  };
 
   factory OcrLine.fromJson(Map<String, dynamic> json) => OcrLine(
-        text: json['text'] as String? ?? '',
-        left: (json['left'] as num?)?.toDouble() ?? 0.0,
-        top: (json['top'] as num?)?.toDouble() ?? 0.0,
-        width: (json['width'] as num?)?.toDouble() ?? 0.0,
-        height: (json['height'] as num?)?.toDouble() ?? 0.0,
-      );
+    text: json['text'] as String? ?? '',
+    left: (json['left'] as num?)?.toDouble() ?? 0.0,
+    top: (json['top'] as num?)?.toDouble() ?? 0.0,
+    width: (json['width'] as num?)?.toDouble() ?? 0.0,
+    height: (json['height'] as num?)?.toDouble() ?? 0.0,
+  );
 
   rust_pdf.OcrLineInput toRustInput() => rust_pdf.OcrLineInput(
-        text: text,
-        left: left,
-        top: top,
-        width: width,
-        height: height,
-      );
+    text: text,
+    left: left,
+    top: top,
+    width: width,
+    height: height,
+  );
 }
 
 /// A detected paragraph block used by InspectorScreen for interactive bounding-box highlighting.
@@ -71,30 +71,29 @@ class OcrBlock {
     double? top,
     double? width,
     double? height,
-  }) =>
-      OcrBlock(
-        text: text ?? this.text,
-        left: left ?? this.left,
-        top: top ?? this.top,
-        width: width ?? this.width,
-        height: height ?? this.height,
-      );
+  }) => OcrBlock(
+    text: text ?? this.text,
+    left: left ?? this.left,
+    top: top ?? this.top,
+    width: width ?? this.width,
+    height: height ?? this.height,
+  );
 
   Map<String, dynamic> toJson() => {
-        'text': text,
-        'left': left,
-        'top': top,
-        'width': width,
-        'height': height,
-      };
+    'text': text,
+    'left': left,
+    'top': top,
+    'width': width,
+    'height': height,
+  };
 
   factory OcrBlock.fromJson(Map<String, dynamic> json) => OcrBlock(
-        text: json['text'] as String? ?? '',
-        left: (json['left'] as num?)?.toDouble() ?? 0.0,
-        top: (json['top'] as num?)?.toDouble() ?? 0.0,
-        width: (json['width'] as num?)?.toDouble() ?? 0.0,
-        height: (json['height'] as num?)?.toDouble() ?? 0.0,
-      );
+    text: json['text'] as String? ?? '',
+    left: (json['left'] as num?)?.toDouble() ?? 0.0,
+    top: (json['top'] as num?)?.toDouble() ?? 0.0,
+    width: (json['width'] as num?)?.toDouble() ?? 0.0,
+    height: (json['height'] as num?)?.toDouble() ?? 0.0,
+  );
 }
 
 /// Result of running on-device OCR on one upright cropped+rotated page image.
@@ -124,7 +123,9 @@ class OcrResult {
   OcrResult withUpdatedBlockText(int blockIndex, String newText) {
     if (blockIndex < 0 || blockIndex >= blocks.length) return this;
     final updatedBlocks = List<OcrBlock>.of(blocks);
-    updatedBlocks[blockIndex] = updatedBlocks[blockIndex].copyWith(text: newText);
+    updatedBlocks[blockIndex] = updatedBlocks[blockIndex].copyWith(
+      text: newText,
+    );
     final updatedFullText = updatedBlocks
         .map((b) => b.text.trim())
         .where((t) => t.isNotEmpty)
@@ -139,15 +140,16 @@ class OcrResult {
   }
 
   Map<String, dynamic> toJson() => {
-        'fullText': fullText,
-        'imageWidth': imageWidth,
-        'imageHeight': imageHeight,
-        'lines': lines.map((l) => l.toJson()).toList(),
-        'blocks': blocks.map((b) => b.toJson()).toList(),
-      };
+    'fullText': fullText,
+    'imageWidth': imageWidth,
+    'imageHeight': imageHeight,
+    'lines': lines.map((l) => l.toJson()).toList(),
+    'blocks': blocks.map((b) => b.toJson()).toList(),
+  };
 
   factory OcrResult.fromJson(Map<String, dynamic> json) {
-    final lines = (json['lines'] as List<dynamic>?)
+    final lines =
+        (json['lines'] as List<dynamic>?)
             ?.map((e) => OcrLine.fromJson(e as Map<String, dynamic>))
             .toList() ??
         const <OcrLine>[];
@@ -157,16 +159,16 @@ class OcrResult {
     final blocks = (rawBlocks != null && rawBlocks.isNotEmpty)
         ? rawBlocks
         : lines
-            .map(
-              (l) => OcrBlock(
-                text: l.text,
-                left: l.left,
-                top: l.top,
-                width: l.width,
-                height: l.height,
-              ),
-            )
-            .toList();
+              .map(
+                (l) => OcrBlock(
+                  text: l.text,
+                  left: l.left,
+                  top: l.top,
+                  width: l.width,
+                  height: l.height,
+                ),
+              )
+              .toList();
 
     return OcrResult(
       fullText: json['fullText'] as String? ?? '',
@@ -178,10 +180,10 @@ class OcrResult {
   }
 
   rust_pdf.OcrPageInput toRustPageInput() => rust_pdf.OcrPageInput(
-        sourceWidth: imageWidth,
-        sourceHeight: imageHeight,
-        lines: lines.map((l) => l.toRustInput()).toList(),
-      );
+    sourceWidth: imageWidth,
+    sourceHeight: imageHeight,
+    lines: lines.map((l) => l.toRustInput()).toList(),
+  );
 }
 
 /// On-device Latin/Indonesian text recognition aligned to Rust's upright cropped+rotated geometry.
@@ -252,16 +254,19 @@ class OcrService {
           quality: 85,
           maxDimension: 1280,
         );
-        final found =
-            await recognizer.processImage(InputImage.fromFilePath(path));
+        final found = await recognizer.processImage(
+          InputImage.fromFilePath(path),
+        );
         final turns = turnsToReadUpright([
           for (final block in found.blocks)
             for (final line in block.lines)
               if (line.cornerPoints.length == 4)
                 (
                   text: line.text,
-                  angle:
-                      readingAngle(line.cornerPoints[0], line.cornerPoints[1]),
+                  angle: readingAngle(
+                    line.cornerPoints[0],
+                    line.cornerPoints[1],
+                  ),
                 ),
         ]);
         if (turns != null) return (tried + turns) % 4;

@@ -33,13 +33,19 @@ void main() {
         if (call.method != 'scanDocument') return null;
         final page = img.Image(width: 400, height: 560)
           ..clear(img.ColorRgb8(250, 250, 250));
-        img.fillRect(page,
-            x1: 40, y1: 60, x2: 300, y2: 70, color: img.ColorRgb8(20, 20, 20));
+        img.fillRect(
+          page,
+          x1: 40,
+          y1: 60,
+          x2: 300,
+          y2: 70,
+          color: img.ColorRgb8(20, 20, 20),
+        );
         return [
           for (var i = 0; i < 4; i++)
-            (File(p.join(dir.path, 'photo_${scans++}.jpg'))
-                  ..writeAsBytesSync(img.encodeJpg(page)))
-                .path,
+            (File(
+              p.join(dir.path, 'photo_${scans++}.jpg'),
+            )..writeAsBytesSync(img.encodeJpg(page))).path,
         ];
       },
     );
@@ -47,8 +53,9 @@ void main() {
   tearDownAll(() => dir.deleteSync(recursive: true));
 
   testWidgets('scanning a class of people into groups', (tester) async {
-    SettingsService.notifier.value =
-        SettingsService.notifier.value.copyWith(useInAppCamera: false);
+    SettingsService.notifier.value = SettingsService.notifier.value.copyWith(
+      useInAppCamera: false,
+    );
     tester.view
       ..physicalSize = const Size(1080, 2340)
       ..devicePixelRatio = 3;
@@ -133,8 +140,11 @@ void main() {
     expect(find.text('1 grup, 3 sudah discan'), findsOneWidget);
     expect(find.text('Terbaru'), findsNothing);
     final saved = await tester.runAsync(() => FileService().loadDocuments());
-    expect(saved!.map((d) => (d.name, d.pageCount)).toSet(),
-        {('Mahasiswa 1', 4), ('Bella', 4), ('Mahasiswa 4', 4)});
+    expect(saved!.map((d) => (d.name, d.pageCount)).toSet(), {
+      ('Mahasiswa 1', 4),
+      ('Bella', 4),
+      ('Mahasiswa 4', 4),
+    });
     for (final page in saved.expand((d) => d.pages)) {
       expect(File(page.imagePath).existsSync(), isTrue);
     }

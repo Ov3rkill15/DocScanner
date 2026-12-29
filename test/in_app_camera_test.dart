@@ -37,8 +37,7 @@ class _FakeChannel extends NativeScannerChannel {
   Future<({int textureId, bool isUpright})> openCameraPreview({
     required int width,
     required int height,
-  }) async =>
-      (textureId: 1, isUpright: false);
+  }) async => (textureId: 1, isUpright: false);
 
   @override
   Future<void> closeCameraPreview() async => previewClosed = true;
@@ -58,18 +57,17 @@ class _FakeRust implements RustLibApi {
 
   @override
   Future<CameraInfo> crateApiCameraApiCameraInfo() async => const CameraInfo(
-        previewWidth: 1440,
-        previewHeight: 1080,
-        sensorOrientation: 90,
-        hasTorch: true,
-      );
+    previewWidth: 1440,
+    previewHeight: 1080,
+    sensorOrientation: 90,
+    hasTorch: true,
+  );
 
   @override
   Stream<CameraEvent> crateApiCameraApiCameraStart({
     required String outputDir,
     required bool autoCapture,
-  }) =>
-      (events = StreamController<CameraEvent>()).stream;
+  }) => (events = StreamController<CameraEvent>()).stream;
 
   @override
   Future<bool> crateApiCameraApiCameraCapture() async {
@@ -83,8 +81,7 @@ class _FakeRust implements RustLibApi {
   @override
   Future<void> crateApiCameraApiCameraSetAutoCapture({
     required bool enabled,
-  }) async =>
-      autoCaptures.add(enabled);
+  }) async => autoCaptures.add(enabled);
 
   @override
   Future<void> crateApiCameraApiCameraStop() async => stops++;
@@ -119,8 +116,7 @@ class _FakeRust implements RustLibApi {
   @override
   Future<(int, int)> crateApiImagingApiGetImageDimensions({
     required String path,
-  }) async =>
-      (1200, 1600);
+  }) async => (1200, 1600);
 
   @override
   Future<Uint8List> crateApiImagingApiRenderPagePreview({
@@ -170,10 +166,10 @@ class _FakeLibrary extends FileService {
 
   @override
   Future<void> saveDocument(ScanDocument document) async => documents = [
-        document,
-        for (final other in documents)
-          if (other.id != document.id) other,
-      ];
+    document,
+    for (final other in documents)
+      if (other.id != document.id) other,
+  ];
 
   @override
   Future<bool> deleteFile(String filePath) async => true;
@@ -200,9 +196,9 @@ void main() {
     RustLib.initMock(api: rust);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (_) async => folder.path,
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => folder.path,
+        );
   });
 
   setUp(() => PageDirection.readTurns = (_) async => null);
@@ -384,8 +380,8 @@ void main() {
 
   testWidgets('pages turn the way their text reads', (tester) async {
     SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
-    PageDirection.readTurns =
-        (page) async => page.sourcePath == 'sideways.jpg' ? 1 : null;
+    PageDirection.readTurns = (page) async =>
+        page.sourcePath == 'sideways.jpg' ? 1 : null;
     final channel = _FakeChannel()..permission = true;
     final pages = await startScan(tester, channel);
     for (final path in ['sideways.jpg', 'drawing.jpg']) {
@@ -451,8 +447,9 @@ void main() {
     expect(find.textContaining('mundurkan sedikit'), findsNothing);
   });
 
-  testWidgets('a photo opens in full while scanning, and none is taken then',
-      (tester) async {
+  testWidgets('a photo opens in full while scanning, and none is taken then', (
+    tester,
+  ) async {
     SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
     final channel = _FakeChannel()..permission = true;
     await startScan(tester, channel);
@@ -485,8 +482,9 @@ void main() {
     expect(rust.autoCaptures, [false, true]);
   });
 
-  testWidgets('pages are dragged into another order, and every place is felt',
-      (tester) async {
+  testWidgets('pages are dragged into another order, and every place is felt', (
+    tester,
+  ) async {
     SettingsService.notifier.value = const AppSettings(useInAppCamera: true);
     final channel = _FakeChannel()..permission = true;
     final pages = await startScan(tester, channel);
@@ -518,8 +516,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await finger.up();
     await tester.pumpAndSettle();
-    tester.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, null);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      null,
+    );
     expect(felt, [
       'HapticFeedbackType.mediumImpact',
       'HapticFeedbackType.selectionClick',

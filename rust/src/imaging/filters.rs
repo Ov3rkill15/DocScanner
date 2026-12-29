@@ -150,8 +150,8 @@ fn apply_shadow_removal(img: &RgbImage) -> RgbImage {
                 let b10 = bg_small[gy0 * sw + gx1];
                 let b01 = bg_small[gy1 * sw + gx0];
                 let b11 = bg_small[gy1 * sw + gx1];
-                let bg = (b00 * (1.0 - fx) + b10 * fx) * (1.0 - fy)
-                    + (b01 * (1.0 - fx) + b11 * fx) * fy;
+                let bg =
+                    (b00 * (1.0 - fx) + b10 * fx) * (1.0 - fy) + (b01 * (1.0 - fx) + b11 * fx) * fy;
 
                 let gain = 246.0 / bg.max(24.0);
                 let off = x * 3;

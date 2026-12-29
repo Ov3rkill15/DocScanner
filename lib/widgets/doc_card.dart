@@ -76,8 +76,9 @@ class DocCard extends StatelessWidget {
     final Color borderColor = isDropTargetHighlighted
         ? pal.sage
         : (isSelected ? pal.accent : pal.border);
-    final double borderWidth =
-        (isDropTargetHighlighted || isSelected) ? 2.2 : 1.0;
+    final double borderWidth = (isDropTargetHighlighted || isSelected)
+        ? 2.2
+        : 1.0;
 
     final bytes = document.computeApproxBytes();
     final notes = document.issueNotes;
@@ -98,10 +99,7 @@ class DocCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: borderColor,
-              width: borderWidth,
-            ),
+            border: Border.all(color: borderColor, width: borderWidth),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -239,8 +237,9 @@ class DocCard extends StatelessWidget {
     final Color borderColor = isDropTargetHighlighted
         ? pal.sage
         : (isSelected ? pal.accent : pal.border);
-    final double borderWidth =
-        (isDropTargetHighlighted || isSelected) ? 2.2 : 1.0;
+    final double borderWidth = (isDropTargetHighlighted || isSelected)
+        ? 2.2
+        : 1.0;
 
     final bytes = document.computeApproxBytes();
     final notes = document.issueNotes;
@@ -266,10 +265,7 @@ class DocCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: borderColor,
-              width: borderWidth,
-            ),
+            border: Border.all(color: borderColor, width: borderWidth),
           ),
           child: Row(
             children: [
@@ -287,10 +283,7 @@ class DocCard extends StatelessWidget {
                 child: Stack(
                   children: [
                     Center(
-                      child: _buildStackedPaperPreview(
-                        compact: true,
-                        pal: pal,
-                      ),
+                      child: _buildStackedPaperPreview(compact: true, pal: pal),
                     ),
                     if (document.hasSignature || document.hasOcr)
                       Positioned(
@@ -345,8 +338,8 @@ class DocCard extends StatelessWidget {
                         color: isDropTargetHighlighted
                             ? pal.sageSoftText
                             : notes.isEmpty
-                                ? pal.body
-                                : pal.amberLabel,
+                            ? pal.body
+                            : pal.amberLabel,
                         tabular: true,
                       ),
                     ),
@@ -363,11 +356,7 @@ class DocCard extends StatelessWidget {
                 child: IconButton(
                   tooltip: 'Opsi dokumen',
                   onPressed: onMoreTap,
-                  icon: Icon(
-                    LucideIcons.ellipsis,
-                    size: 19,
-                    color: pal.body,
-                  ),
+                  icon: Icon(LucideIcons.ellipsis, size: 19, color: pal.body),
                 ),
               ),
             ],
@@ -465,10 +454,7 @@ class DocCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(compact ? 5 : 8),
-              border: Border.all(
-                color: AppColors.paperStackStroke,
-                width: 1,
-              ),
+              border: Border.all(color: AppColors.paperStackStroke, width: 1),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x161C1917),
@@ -504,19 +490,19 @@ class DocCard extends StatelessWidget {
                     ),
                   )
                 : (thumbPath != null
-                    ? Image.file(
-                        File(thumbPath),
-                        fit: BoxFit.cover,
-                        cacheWidth: compact ? 140 : 280,
-                        filterQuality: FilterQuality.low,
-                      )
-                    : Center(
-                        child: Icon(
-                          LucideIcons.fileText,
-                          size: compact ? 18 : 26,
-                          color: AppColors.mute,
-                        ),
-                      )),
+                      ? Image.file(
+                          File(thumbPath),
+                          fit: BoxFit.cover,
+                          cacheWidth: compact ? 140 : 280,
+                          filterQuality: FilterQuality.low,
+                        )
+                      : Center(
+                          child: Icon(
+                            LucideIcons.fileText,
+                            size: compact ? 18 : 26,
+                            color: AppColors.mute,
+                          ),
+                        )),
           ),
         ],
       ),
@@ -528,15 +514,8 @@ class DocCard extends StatelessWidget {
       return Container(
         width: 28,
         height: 28,
-        decoration: BoxDecoration(
-          color: pal.accent,
-          shape: BoxShape.circle,
-        ),
-        child: const Icon(
-          LucideIcons.lock,
-          size: 14,
-          color: Colors.white,
-        ),
+        decoration: BoxDecoration(color: pal.accent, shape: BoxShape.circle),
+        child: const Icon(LucideIcons.lock, size: 14, color: Colors.white),
       );
     }
 
@@ -544,15 +523,8 @@ class DocCard extends StatelessWidget {
       return Container(
         width: 28,
         height: 28,
-        decoration: BoxDecoration(
-          color: pal.sage,
-          shape: BoxShape.circle,
-        ),
-        child: const Icon(
-          LucideIcons.penTool,
-          size: 14.5,
-          color: Colors.white,
-        ),
+        decoration: BoxDecoration(color: pal.sage, shape: BoxShape.circle),
+        child: const Icon(LucideIcons.penTool, size: 14.5, color: Colors.white),
       );
     }
 
@@ -566,11 +538,7 @@ class DocCard extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              LucideIcons.scanText,
-              size: 12.5,
-              color: Colors.white,
-            ),
+            const Icon(LucideIcons.scanText, size: 12.5, color: Colors.white),
             const SizedBox(width: 4),
             Text(
               'OCR',
@@ -635,10 +603,7 @@ class DocCard extends StatelessWidget {
           Container(
             width: 6,
             height: 6,
-            decoration: BoxDecoration(
-              color: pal.amber,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: pal.amber, shape: BoxShape.circle),
           ),
           const SizedBox(width: 5),
           Flexible(

@@ -38,44 +38,46 @@ class DocGroup {
     List<PersonKey>? kept,
     DateTime? createdAt,
     this.isNumbered = true,
-  })  : names = names ?? [],
-        absent = absent ?? [],
-        kept = kept ?? [],
-        createdAt = createdAt ?? DateTime.now();
+  }) : names = names ?? [],
+       absent = absent ?? [],
+       kept = kept ?? [],
+       createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        if (parentId != null) 'parentId': parentId,
-        if (names.isNotEmpty) 'names': names,
-        if (absent.isNotEmpty) 'absent': absent.map(_keyToJson).toList(),
-        if (kept.isNotEmpty) 'kept': kept.map(_keyToJson).toList(),
-        'createdAt': createdAt.toIso8601String(),
-        if (isNumbered) 'isNumbered': true,
-      };
+    'id': id,
+    'name': name,
+    if (parentId != null) 'parentId': parentId,
+    if (names.isNotEmpty) 'names': names,
+    if (absent.isNotEmpty) 'absent': absent.map(_keyToJson).toList(),
+    if (kept.isNotEmpty) 'kept': kept.map(_keyToJson).toList(),
+    'createdAt': createdAt.toIso8601String(),
+    if (isNumbered) 'isNumbered': true,
+  };
 
   factory DocGroup.fromJson(Map<String, dynamic> json) => DocGroup(
-        id: json['id'] as String,
-        name: json['name'] as String? ?? 'Grup',
-        parentId: json['parentId'] as String?,
-        names: (json['names'] as List<dynamic>?)?.whereType<String>().toList(),
-        absent: _keysFrom(json['absent']),
-        kept: _keysFrom(json['kept']),
-        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
-        isNumbered: json['isNumbered'] == true,
-      );
+    id: json['id'] as String,
+    name: json['name'] as String? ?? 'Grup',
+    parentId: json['parentId'] as String?,
+    names: (json['names'] as List<dynamic>?)?.whereType<String>().toList(),
+    absent: _keysFrom(json['absent']),
+    kept: _keysFrom(json['kept']),
+    createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+    isNumbered: json['isNumbered'] == true,
+  );
 
-  static Object _keyToJson(PersonKey person) =>
-      {'name': person.name, 'number': ?person.number};
+  static Object _keyToJson(PersonKey person) => {
+    'name': person.name,
+    'number': ?person.number,
+  };
 
   /// Before people had a number of their own, this was a list of plain names.
   static List<PersonKey> _keysFrom(Object? json) => [
-        for (final entry in json as List<dynamic>? ?? const [])
-          if (entry case final String name)
-            (name: name, number: null)
-          else if (entry case {'name': final String name})
-            (name: name, number: entry['number'] as int?),
-      ];
+    for (final entry in json as List<dynamic>? ?? const [])
+      if (entry case final String name)
+        (name: name, number: null)
+      else if (entry case {'name': final String name})
+        (name: name, number: entry['number'] as int?),
+  ];
 }
 
 /// Someone in a group: on its list of names, scanned, or both.
@@ -96,7 +98,7 @@ class GroupTree {
   final Map<String, List<ScanDocument>> _documents = {};
 
   GroupTree(this.groups, List<ScanDocument> documents)
-      : _byId = {for (final group in groups) group.id: group} {
+    : _byId = {for (final group in groups) group.id: group} {
     for (final document in documents) {
       if (_byId.containsKey(document.groupId)) {
         (_documents[document.groupId!] ??= []).add(document);
@@ -111,9 +113,9 @@ class GroupTree {
 
   /// The groups directly inside [id], or those on the home screen for null.
   List<DocGroup> inside(String? id) => [
-        for (final group in groups)
-          if (group.id != id && _parentOf(group) == id) group,
-      ];
+    for (final group in groups)
+      if (group.id != id && _parentOf(group) == id) group,
+  ];
 
   /// The documents directly inside [id], in the order they were made.
   List<ScanDocument> documentsIn(String id) =>
@@ -132,15 +134,18 @@ class GroupTree {
     return found;
   }
 
-  int countDocuments(String id) => withDescendants(id)
-      .fold(0, (sum, group) => sum + (_documents[group]?.length ?? 0));
+  int countDocuments(String id) => withDescendants(
+    id,
+  ).fold(0, (sum, group) => sum + (_documents[group]?.length ?? 0));
 
   /// From the home screen down to [id] itself.
   List<DocGroup> pathTo(String? id) {
     final path = <DocGroup>[];
-    for (var group = _byId[id];
-        group != null && !path.contains(group);
-        group = _byId[group.parentId]) {
+    for (
+      var group = _byId[id];
+      group != null && !path.contains(group);
+      group = _byId[group.parentId]
+    ) {
       path.insert(0, group);
     }
     return path;
@@ -174,7 +179,8 @@ class GroupTree {
     final others = <ScanDocument>[];
     for (final document in documentsIn(id)) {
       final place = (document.number ?? 0) - 1;
-      final isTheirs = place >= 0 &&
+      final isTheirs =
+          place >= 0 &&
           place < expected.length &&
           onList[place] == null &&
           plain[place] == _plain(document.name);
@@ -209,7 +215,8 @@ class GroupTree {
           name: name,
           document: onList[place],
           isListed: true,
-          isAbsent: onList[place] == null &&
+          isAbsent:
+              onList[place] == null &&
               switch (absent[plain[place]]) {
                 null => false,
                 final numbers =>
@@ -256,12 +263,12 @@ class GroupTree {
     final people = <Person>[];
     final unnumbered = <({int? number, String name, ScanDocument? document})>[];
     void add(int number, String name, ScanDocument? document) => people.add((
-          number: number,
-          name: name,
-          document: document,
-          isListed: false,
-          isAbsent: false,
-        ));
+      number: number,
+      name: name,
+      document: document,
+      isListed: false,
+      isAbsent: false,
+    ));
     for (final entry in entries) {
       final number = entry.number;
       if (number != null && number > listed.length && taken.add(number)) {
@@ -463,8 +470,9 @@ final _heading = RegExp(
 /// since a class or a study programme repeats and a student number has no letters.
 int _nameColumn(List<List<String>> rows) {
   if (rows.isEmpty) return 0;
-  final headed =
-      rows.first.indexWhere((cell) => _heading.hasMatch(cell.trim()));
+  final headed = rows.first.indexWhere(
+    (cell) => _heading.hasMatch(cell.trim()),
+  );
   if (headed >= 0) return headed;
   final texts = <int, Set<String>>{};
   for (final row in rows) {

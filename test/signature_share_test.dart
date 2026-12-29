@@ -31,10 +31,10 @@ class _FakeShare extends SharePlatform {
 
 /// A diagonal stroke on a phone-sized pad, taller than the old 360 px export.
 List<Point> _tallStroke() => [
-      Point(const Offset(40, 20), PointType.tap, 1),
-      Point(const Offset(150, 300), PointType.move, 1),
-      Point(const Offset(300, 520), PointType.move, 1),
-    ];
+  Point(const Offset(40, 20), PointType.tap, 1),
+  Point(const Offset(150, 300), PointType.move, 1),
+  Point(const Offset(300, 520), PointType.move, 1),
+];
 
 Future<({int width, int height, Uint8List rgba})> _decode(List<int> png) async {
   final codec = await ui.instantiateImageCodec(Uint8List.fromList(png));
@@ -70,89 +70,97 @@ void main() {
       penWidth: 2.4,
     );
     final sigDir = await files.getSignaturesDirectory();
-    return File(p.join(sigDir.path, 'signature_$stamp.png'))
-        .writeAsBytes(png!);
+    return File(p.join(sigDir.path, 'signature_$stamp.png')).writeAsBytes(png!);
   }
 
-  test('drawing taller than the frame is saved whole inside the 2:1 frame',
-      () async {
-    final img = await _decode(await (await saveSignature()).readAsBytes());
-    expect((img.width, img.height), (1440, 720));
+  test(
+    'drawing taller than the frame is saved whole inside the 2:1 frame',
+    () async {
+      final img = await _decode(await (await saveSignature()).readAsBytes());
+      expect((img.width, img.height), (1440, 720));
 
-    var top = img.height, bottom = -1;
-    for (var y = 0; y < img.height; y++) {
-      for (var x = 0; x < img.width; x++) {
-        if (img.rgba[(y * img.width + x) * 4 + 3] != 0) {
-          if (y < top) top = y;
-          bottom = y;
+      var top = img.height, bottom = -1;
+      for (var y = 0; y < img.height; y++) {
+        for (var x = 0; x < img.width; x++) {
+          if (img.rgba[(y * img.width + x) * 4 + 3] != 0) {
+            if (y < top) top = y;
+            bottom = y;
+          }
         }
       }
-    }
-    expect(top, greaterThan(0));
-    expect(bottom, lessThan(img.height - 1));
-    expect(bottom - top, greaterThan(690));
-  });
+      expect(top, greaterThan(0));
+      expect(bottom, lessThan(img.height - 1));
+      expect(bottom - top, greaterThan(690));
+    },
+  );
 
-  test('export crops to ink and honours the background, original untouched',
-      () async {
-    final source = await saveSignature();
-    final before = await source.readAsBytes();
+  test(
+    'export crops to ink and honours the background, original untouched',
+    () async {
+      final source = await saveSignature();
+      final before = await source.readAsBytes();
 
-    final clear = await exporter.exportPng(source);
-    final white = await exporter.exportPng(
-      source,
-      background: SignatureBackground.white,
-    );
-    expect(clear.path, isNot(white.path));
+      final clear = await exporter.exportPng(source);
+      final white = await exporter.exportPng(
+        source,
+        background: SignatureBackground.white,
+      );
+      expect(clear.path, isNot(white.path));
 
-    final clearImg = await _decode(await clear.readAsBytes());
-    final whiteImg = await _decode(await white.readAsBytes());
-    expect(clearImg.width, lessThan(1440));
-    expect(clearImg.rgba.sublist(0, 4), [0, 0, 0, 0]);
-    expect(whiteImg.rgba.sublist(0, 4), [255, 255, 255, 255]);
-    for (var i = 3; i < whiteImg.rgba.length; i += 4) {
-      if (whiteImg.rgba[i] != 255) fail('white export has transparent pixels');
-    }
-    expect(await source.readAsBytes(), before);
-  });
+      final clearImg = await _decode(await clear.readAsBytes());
+      final whiteImg = await _decode(await white.readAsBytes());
+      expect(clearImg.width, lessThan(1440));
+      expect(clearImg.rgba.sublist(0, 4), [0, 0, 0, 0]);
+      expect(whiteImg.rgba.sublist(0, 4), [255, 255, 255, 255]);
+      for (var i = 3; i < whiteImg.rgba.length; i += 4) {
+        if (whiteImg.rgba[i] != 255) {
+          fail('white export has transparent pixels');
+        }
+      }
+      expect(await source.readAsBytes(), before);
+    },
+  );
 
-  test('isSignatureInUse detects signatures placed on saved documents',
-      () async {
-    final used = await saveSignature();
-    final unused = await saveSignature(1700000001000);
-    await files.saveDocuments([
-      ScanDocument(
-        id: 'doc_1',
-        name: 'Kontrak',
-        folderPath: dir.path,
-        pages: [
-          ScanPage(
-            id: 'p_1',
-            imagePath: 'a.jpg',
-            orderIndex: 0,
-            recipe: PageEditRecipeExt.defaultsForSource('a.jpg').copyWith(
-              signatures: [
-                SignaturePlacement(
-                  id: 's',
-                  signaturePngPath: used.path,
-                  centerX: 0.5,
-                  centerY: 0.5,
-                  widthRatio: 0.3,
-                  rotationDeg: 0,
-                  opacity: 1,
-                ),
-              ],
+  test(
+    'isSignatureInUse detects signatures placed on saved documents',
+    () async {
+      final used = await saveSignature();
+      final unused = await saveSignature(1700000001000);
+      await files.saveDocuments([
+        ScanDocument(
+          id: 'doc_1',
+          name: 'Kontrak',
+          folderPath: dir.path,
+          pages: [
+            ScanPage(
+              id: 'p_1',
+              imagePath: 'a.jpg',
+              orderIndex: 0,
+              recipe: PageEditRecipeExt.defaultsForSource('a.jpg').copyWith(
+                signatures: [
+                  SignaturePlacement(
+                    id: 's',
+                    signaturePngPath: used.path,
+                    centerX: 0.5,
+                    centerY: 0.5,
+                    widthRatio: 0.3,
+                    rotationDeg: 0,
+                    opacity: 1,
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
-    ]);
-    expect(await files.isSignatureInUse(used.path), isTrue);
-    expect(await files.isSignatureInUse(unused.path), isFalse);
-  });
+          ],
+        ),
+      ]);
+      expect(await files.isSignatureInUse(used.path), isTrue);
+      expect(await files.isSignatureInUse(unused.path), isFalse);
+    },
+  );
 
-  testWidgets('library shares the chosen PNG and deletes after confirmation',
-      (tester) async {
+  testWidgets('library shares the chosen PNG and deletes after confirmation', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(360, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 

@@ -14,13 +14,7 @@ class DocumentCategories {
   /// Tag of an A4 sheet with both sides of a card, which is upright unlike a single card.
   static const String idCardSheetTag = 'KTP 2 Sisi';
 
-  static const List<String> filterOrder = [
-    all,
-    document,
-    pdf,
-    idCard,
-    receipt,
-  ];
+  static const List<String> filterOrder = [all, document, pdf, idCard, receipt];
 }
 
 /// Represents a multi-page scanned document persisted in documents.json (schemaVersion: 2).
@@ -72,12 +66,12 @@ class ScanDocument {
     DateTime? createdAt,
     DateTime? updatedAt,
     List<ScanPage>? pages,
-  })  : tags = _normalizeTags(tags, smartTag),
-        pages = pages ?? [],
-        createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? DateTime.now(),
-        hasOcr = hasOcr ?? false,
-        hasSignature = hasSignature ?? false {
+  }) : tags = _normalizeTags(tags, smartTag),
+       pages = pages ?? [],
+       createdAt = createdAt ?? DateTime.now(),
+       updatedAt = updatedAt ?? DateTime.now(),
+       hasOcr = hasOcr ?? false,
+       hasSignature = hasSignature ?? false {
     syncMetadataFlags();
   }
 
@@ -272,7 +266,8 @@ class ScanDocument {
 
   /// Deserializes v2 ScanDocument and deterministically migrates legacy v1 entries without data loss.
   factory ScanDocument.fromJson(Map<String, dynamic> json) {
-    final pages = (json['pages'] as List<dynamic>?)
+    final pages =
+        (json['pages'] as List<dynamic>?)
             ?.map((p) => ScanPage.fromJson(p as Map<String, dynamic>))
             .toList() ??
         <ScanPage>[];
@@ -281,17 +276,20 @@ class ScanDocument {
     final migratedCategory = (rawCategory != null && rawCategory.isNotEmpty)
         ? rawCategory
         : (pdfPath != null && pdfPath.isNotEmpty
-            ? DocumentCategories.pdf
-            : DocumentCategories.document);
+              ? DocumentCategories.pdf
+              : DocumentCategories.document);
 
-    final rawTags =
-        (json['tags'] as List<dynamic>?)?.whereType<String>().toList();
+    final rawTags = (json['tags'] as List<dynamic>?)
+        ?.whereType<String>()
+        .toList();
 
-    final hasOcrFlag = (json['hasOcr'] as bool?) ??
+    final hasOcrFlag =
+        (json['hasOcr'] as bool?) ??
         pages.any(
           (p) => p.cachedOcr != null && p.cachedOcr!.fullText.trim().isNotEmpty,
         );
-    final hasSigFlag = (json['hasSignature'] as bool?) ??
+    final hasSigFlag =
+        (json['hasSignature'] as bool?) ??
         pages.any((p) => p.recipe.signatures.isNotEmpty);
 
     return ScanDocument(

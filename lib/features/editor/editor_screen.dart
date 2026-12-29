@@ -57,9 +57,9 @@ class EditorScreen extends StatefulWidget {
     this.autoOpenInspectorTab,
     this.controllerOverride,
   }) : assert(
-          document != null || imagePaths != null || controllerOverride != null,
-          'EditorScreen requires document, imagePaths, or controllerOverride',
-        );
+         document != null || imagePaths != null || controllerOverride != null,
+         'EditorScreen requires document, imagePaths, or controllerOverride',
+       );
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -111,7 +111,8 @@ class _EditorScreenState extends State<EditorScreen> {
     } else if (widget.document != null) {
       _controller = EditorController.fromDocument(
         widget.document!,
-        initialIndex: widget.initialPageIndex ??
+        initialIndex:
+            widget.initialPageIndex ??
             math.max(
               0,
               widget.document!.pages.indexWhere((page) => page.issue != null),
@@ -385,8 +386,9 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// The same person can be in several groups, so those from this group come first.
   Future<List<ScanDocument>> _otherDocuments() async {
-    final others = (await _fileService.loadDocuments())
-        .where((d) => d.id != _controller.documentId);
+    final others = (await _fileService.loadDocuments()).where(
+      (d) => d.id != _controller.documentId,
+    );
     return [
       ...others.where((d) => d.groupId == _controller.groupId),
       ...others.where((d) => d.groupId != _controller.groupId),
@@ -417,11 +419,11 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _showDone(String text) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.sage,
-          content: Text(text, style: const TextStyle(color: Colors.white)),
-        ),
-      );
+    SnackBar(
+      backgroundColor: AppColors.sage,
+      content: Text(text, style: const TextStyle(color: Colors.white)),
+    ),
+  );
 
   Future<ScanDocument?> _save() async {
     final saved = await _whileSaving(_controller.persistToLibrary);
@@ -463,7 +465,8 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     if (target == null || !mounted) return;
     _showDone(
-        'Masuk ke "${target.name}", sekarang ${target.pageCount} halaman');
+      'Masuk ke "${target.name}", sekarang ${target.pageCount} halaman',
+    );
     if (movesAll) Navigator.pop(context, target);
   }
 
@@ -495,9 +498,7 @@ class _EditorScreenState extends State<EditorScreen> {
             fontWeight: FontWeight.w600,
             color: pal.ink,
           ),
-          decoration: const InputDecoration(
-            labelText: 'Nama dokumen baru',
-          ),
+          decoration: const InputDecoration(labelText: 'Nama dokumen baru'),
         ),
         actions: [
           TextButton(
@@ -516,8 +517,9 @@ class _EditorScreenState extends State<EditorScreen> {
     if (confirmedName == null || confirmedName.isEmpty || !mounted) return;
     setState(() => _isSaving = true);
     try {
-      final newDoc =
-          await _controller.extractCurrentPageToNewGroup(confirmedName);
+      final newDoc = await _controller.extractCurrentPageToNewGroup(
+        confirmedName,
+      );
       if (!mounted) return;
       setState(() => _isSaving = false);
       if (newDoc != null) {
@@ -588,11 +590,14 @@ class _EditorScreenState extends State<EditorScreen> {
     }
 
     // Without its last page there is no document left. In a group the person stays.
-    final savedId =
-        _controller.isNewScanSession ? null : _controller.documentId;
-    final isInGroup = savedId != null &&
-        (await _fileService.loadGroups())
-            .any((group) => group.id == _controller.groupId);
+    final savedId = _controller.isNewScanSession
+        ? null
+        : _controller.documentId;
+    final isInGroup =
+        savedId != null &&
+        (await _fileService.loadGroups()).any(
+          (group) => group.id == _controller.groupId,
+        );
     if (!mounted) return;
     final confirmed = await confirmDelete(
       context,
@@ -602,10 +607,10 @@ class _EditorScreenState extends State<EditorScreen> {
       message: savedId == null
           ? 'Ini satu-satunya halaman, jadi tidak ada yang disimpan.'
           : isInGroup
-              ? 'Ini satu-satunya halaman, jadi hasil scannya terhapus. '
-                  'Namanya tetap ada di grup.'
-              : 'Ini satu-satunya halaman, jadi dokumen dan fotonya ikut '
-                  'terhapus.',
+          ? 'Ini satu-satunya halaman, jadi hasil scannya terhapus. '
+                'Namanya tetap ada di grup.'
+          : 'Ini satu-satunya halaman, jadi dokumen dan fotonya ikut '
+                'terhapus.',
     );
     if (!confirmed || !mounted) return;
     if (savedId != null) {
@@ -817,11 +822,11 @@ class _EditorScreenState extends State<EditorScreen> {
                       controller: scrollCtrl,
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: 0.72,
-                      ),
+                            crossAxisCount: 3,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: 0.72,
+                          ),
                       itemCount: pages.length,
                       itemBuilder: (_, idx) {
                         final page = pages[idx];
@@ -841,10 +846,11 @@ class _EditorScreenState extends State<EditorScreen> {
                                 color: isSelected
                                     ? pal.accent
                                     : page.issue != null
-                                        ? pal.amber
-                                        : pal.border,
-                                width:
-                                    isSelected || page.issue != null ? 2.2 : 1,
+                                    ? pal.amber
+                                    : pal.border,
+                                width: isSelected || page.issue != null
+                                    ? 2.2
+                                    : 1,
                               ),
                             ),
                             clipBehavior: Clip.antiAlias,
@@ -861,8 +867,9 @@ class _EditorScreenState extends State<EditorScreen> {
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.72),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.72,
+                                      ),
                                       borderRadius: BorderRadius.circular(99),
                                     ),
                                     child: Text(
@@ -889,8 +896,9 @@ class _EditorScreenState extends State<EditorScreen> {
                                       icon: Container(
                                         padding: const EdgeInsets.all(5),
                                         decoration: BoxDecoration(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.65),
+                                          color: Colors.black.withValues(
+                                            alpha: 0.65,
+                                          ),
                                           shape: BoxShape.circle,
                                         ),
                                         child: const Icon(
@@ -941,9 +949,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                        child: RepaintBoundary(
-                          child: _buildPreviewCanvas(pal),
-                        ),
+                        child: RepaintBoundary(child: _buildPreviewCanvas(pal)),
                       ),
                     ),
                     if (_controller.currentPage.issue case final issue?)
@@ -996,11 +1002,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: IconButton(
                   tooltip: 'Kembali',
                   onPressed: _handleBackTap,
-                  icon: Icon(
-                    LucideIcons.arrowLeft,
-                    color: pal.ink,
-                    size: 21,
-                  ),
+                  icon: Icon(LucideIcons.arrowLeft, color: pal.ink, size: 21),
                 ),
               ),
               Expanded(
@@ -1070,11 +1072,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   onPressed: _controller.canUndo ? _controller.undo : null,
                   icon: Opacity(
                     opacity: _controller.canUndo ? 1.0 : 0.32,
-                    child: Icon(
-                      LucideIcons.undo2,
-                      color: pal.ink,
-                      size: 19,
-                    ),
+                    child: Icon(LucideIcons.undo2, color: pal.ink, size: 19),
                   ),
                 ),
               ),
@@ -1086,11 +1084,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   onPressed: _controller.canRedo ? _controller.redo : null,
                   icon: Opacity(
                     opacity: _controller.canRedo ? 1.0 : 0.32,
-                    child: Icon(
-                      LucideIcons.redo2,
-                      color: pal.ink,
-                      size: 19,
-                    ),
+                    child: Icon(LucideIcons.redo2, color: pal.ink, size: 19),
                   ),
                 ),
               ),
@@ -1111,8 +1105,10 @@ class _EditorScreenState extends State<EditorScreen> {
                   behavior: HitTestBehavior.opaque,
                   onTap: _isSaving ? null : _handleSaveTap,
                   child: ConstrainedBox(
-                    constraints:
-                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
                     child: Center(
                       child: Container(
                         height: 44,
@@ -1160,7 +1156,8 @@ class _EditorScreenState extends State<EditorScreen> {
     if (bytes != null) {
       return Image.memory(bytes, fit: BoxFit.contain, gaplessPlayback: true);
     }
-    final path = page.thumbnailPath ??
+    final path =
+        page.thumbnailPath ??
         (page.recipe.showsWholePhoto ? page.recipe.sourcePath : null);
     if (path == null || !File(path).existsSync()) return null;
     return Image.file(
@@ -1176,7 +1173,8 @@ class _EditorScreenState extends State<EditorScreen> {
     final beforeBytes = _controller.originalPreviewBytes;
     final recipe = _controller.currentRecipe;
     final activeFilterLabel = recipe.filter.uiLabel;
-    final hasFilterDelta = recipe.filter != DocumentFilter.original ||
+    final hasFilterDelta =
+        recipe.filter != DocumentFilter.original ||
         recipe.brightness != 0.0 ||
         recipe.contrast != 1.0;
 
@@ -1208,8 +1206,10 @@ class _EditorScreenState extends State<EditorScreen> {
                 bottom: 12,
                 right: 12,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
                   decoration: BoxDecoration(
                     color: pal.surface.withValues(alpha: 0.94),
                     borderRadius: BorderRadius.circular(999),
@@ -1360,8 +1360,9 @@ class _EditorScreenState extends State<EditorScreen> {
                     top: 10,
                     right: 10,
                     child: GestureDetector(
-                      onTap: () => _controller
-                          .setCompareMode(!_controller.compareModeEnabled),
+                      onTap: () => _controller.setCompareMode(
+                        !_controller.compareModeEnabled,
+                      ),
                       child: _CanvasBadgePill(
                         pal: pal,
                         label: _controller.compareModeEnabled
@@ -1378,10 +1379,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     bottom: 0,
                     left: (splitX - 1).clamp(0.0, maxW - 2),
                     child: IgnorePointer(
-                      child: Container(
-                        width: 2,
-                        color: Colors.white,
-                      ),
+                      child: Container(width: 2, color: Colors.white),
                     ),
                   ),
                   Positioned(
@@ -1390,8 +1388,10 @@ class _EditorScreenState extends State<EditorScreen> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onHorizontalDragUpdate: (details) {
-                        final next = ((splitX + details.delta.dx) / maxW)
-                            .clamp(0.04, 0.96);
+                        final next = ((splitX + details.delta.dx) / maxW).clamp(
+                          0.04,
+                          0.96,
+                        );
                         setState(() {
                           _splitRatio = next;
                         });
@@ -1473,8 +1473,10 @@ class _EditorScreenState extends State<EditorScreen> {
     final from = _stripFrom;
     if (from == null) return;
     final moved = finger + _stripScroll.offset - _stripStart;
-    final place = (from + (moved / _stripStep).round())
-        .clamp(0, _controller.pages.length - 1);
+    final place = (from + (moved / _stripStep).round()).clamp(
+      0,
+      _controller.pages.length - 1,
+    );
     if (place == _stripPlace) return;
     _stripPlace = place;
     HapticFeedback.selectionClick();
@@ -1506,8 +1508,8 @@ class _EditorScreenState extends State<EditorScreen> {
               isOutline
                   ? 'Tepi belum pasti'
                   : issue == PageIssue.blurry.label
-                      ? 'Foto ini buram'
-                      : 'Mirip halaman lain',
+                  ? 'Foto ini buram'
+                  : 'Mirip halaman lain',
               style: AppTheme.jakarta(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -1552,10 +1554,8 @@ class _EditorScreenState extends State<EditorScreen> {
                   scrollController: _stripScroll,
                   scrollDirection: Axis.horizontal,
                   buildDefaultDragHandles: true,
-                  proxyDecorator: (child, _, _) => Material(
-                    color: Colors.transparent,
-                    child: child,
-                  ),
+                  proxyDecorator: (child, _, _) =>
+                      Material(color: Colors.transparent, child: child),
                   onReorderStart: _pickUpStripPage,
                   onReorderEnd: (_) => _dropStripPage(),
                   onReorderItem: _controller.reorderPagesTarget,
@@ -1566,8 +1566,11 @@ class _EditorScreenState extends State<EditorScreen> {
                     final memThumb = _controller.filmstripBytesFor(page);
                     return Padding(
                       key: ValueKey('filmstrip_${page.id}'),
-                      padding:
-                          const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                      padding: const EdgeInsets.only(
+                        right: 8,
+                        top: 4,
+                        bottom: 4,
+                      ),
                       child: GestureDetector(
                         onTap: () {
                           _resetZoom();
@@ -1585,8 +1588,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                 color: isActive
                                     ? pal.accent
                                     : page.issue != null
-                                        ? pal.amber
-                                        : pal.border,
+                                    ? pal.amber
+                                    : pal.border,
                                 width: isActive || page.issue != null ? 2 : 1,
                               ),
                             ),
@@ -1625,10 +1628,12 @@ class _EditorScreenState extends State<EditorScreen> {
                                           vertical: 1,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.75),
-                                          borderRadius:
-                                              BorderRadius.circular(4),
+                                          color: Colors.black.withValues(
+                                            alpha: 0.75,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
                                         ),
                                         child: Text(
                                           '${idx + 1}',
@@ -1706,17 +1711,9 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _buildThumbWidget(
-    ScanPage page,
-    Uint8List? memThumb,
-    AppPalette pal,
-  ) {
+  Widget _buildThumbWidget(ScanPage page, Uint8List? memThumb, AppPalette pal) {
     if (memThumb != null) {
-      return Image.memory(
-        memThumb,
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-      );
+      return Image.memory(memThumb, fit: BoxFit.cover, gaplessPlayback: true);
     }
     // An edited page must not show up as the whole photo first.
     final displayFile = File(page.displayPath);
@@ -1732,11 +1729,7 @@ class _EditorScreenState extends State<EditorScreen> {
     return Container(
       color: pal.tray,
       alignment: Alignment.center,
-      child: Icon(
-        LucideIcons.fileText,
-        size: 16,
-        color: pal.mute,
-      ),
+      child: Icon(LucideIcons.fileText, size: 16, color: pal.mute),
     );
   }
 
@@ -1778,7 +1771,9 @@ class _EditorScreenState extends State<EditorScreen> {
                       ),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 9, vertical: 4),
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: _showFineAdjustments
                               ? pal.accent.withValues(alpha: 0.14)
@@ -1791,8 +1786,9 @@ class _EditorScreenState extends State<EditorScreen> {
                             Icon(
                               LucideIcons.sunMedium,
                               size: 12,
-                              color:
-                                  _showFineAdjustments ? pal.accent : pal.body,
+                              color: _showFineAdjustments
+                                  ? pal.accent
+                                  : pal.body,
                             ),
                             const SizedBox(width: 4),
                             Text(
@@ -1893,8 +1889,9 @@ class _EditorScreenState extends State<EditorScreen> {
                           textAlign: TextAlign.center,
                           style: AppTheme.jakarta(
                             fontSize: 10.5,
-                            fontWeight:
-                                isSelected ? FontWeight.w800 : FontWeight.w600,
+                            fontWeight: isSelected
+                                ? FontWeight.w800
+                                : FontWeight.w600,
                             color: isSelected ? pal.ink : pal.body,
                           ),
                         ),
@@ -1954,8 +1951,9 @@ class _EditorScreenState extends State<EditorScreen> {
               child: SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   trackHeight: 3,
-                  thumbShape:
-                      const RoundSliderThumbShape(enabledThumbRadius: 7),
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 7,
+                  ),
                   activeTrackColor: pal.sage,
                   inactiveTrackColor: pal.track,
                   thumbColor: pal.sage,
@@ -1992,8 +1990,9 @@ class _EditorScreenState extends State<EditorScreen> {
               child: SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   trackHeight: 3,
-                  thumbShape:
-                      const RoundSliderThumbShape(enabledThumbRadius: 7),
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 7,
+                  ),
                   activeTrackColor: pal.sage,
                   inactiveTrackColor: pal.track,
                   thumbColor: pal.sage,
@@ -2029,7 +2028,8 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _buildBottomToolDock(AppPalette pal) {
     final hasSig = _controller.currentPage.hasSignatures;
-    final hasOcr = _controller.currentPage.cachedOcr != null &&
+    final hasOcr =
+        _controller.currentPage.cachedOcr != null &&
         _controller.currentPage.cachedOcr!.fullText.trim().isNotEmpty;
 
     return Container(
@@ -2134,9 +2134,7 @@ class _CanvasBadgePill extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: active ? pal.accent : pal.border,
-        ),
+        border: Border.all(color: active ? pal.accent : pal.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2178,8 +2176,9 @@ class _DockToolItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color fg =
-        isDestructive ? pal.danger : (isActive ? pal.ink : pal.body);
+    final Color fg = isDestructive
+        ? pal.danger
+        : (isActive ? pal.ink : pal.body);
 
     return Expanded(
       child: Semantics(
@@ -2194,8 +2193,10 @@ class _DockToolItem extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: isActive ? pal.track : Colors.transparent,
                     borderRadius: BorderRadius.circular(999),
@@ -2279,11 +2280,7 @@ class _EditorSheetTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(
-                LucideIcons.chevronRight,
-                size: 18,
-                color: pal.mute,
-              ),
+              Icon(LucideIcons.chevronRight, size: 18, color: pal.mute),
             ],
           ),
         ),

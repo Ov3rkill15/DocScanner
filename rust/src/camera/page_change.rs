@@ -89,12 +89,19 @@ impl PageLook {
         let shade = shade(&cells);
         // Twice, so a page seen from further away does not look different.
         let cells = soften(&soften(&cells));
-        let paper = spread(&spread(&cells, PRINT_REACH, u16::max), PRINT_REACH, u16::min);
+        let paper = spread(
+            &spread(&cells, PRINT_REACH, u16::max),
+            PRINT_REACH,
+            u16::min,
+        );
         let darkness = |(&cell, &paper): (&u16, &u16)| {
             let missing = u32::from(paper.saturating_sub(cell));
             (missing * 100 * STEP / u32::from(paper.max(1))).min(255) as u8
         };
-        Self { print: cells.iter().zip(&paper).map(darkness).collect(), shade }
+        Self {
+            print: cells.iter().zip(&paper).map(darkness).collect(),
+            shade,
+        }
     }
 
     /// Share of cells that changed place or brightness since a moment ago, 0.0..=1.0. Quick, but
@@ -187,9 +194,12 @@ fn find_block<const N: usize>(
 ) -> Option<(f32, [f32; 2])> {
     let block: [[u8; N]; N] = std::array::from_fn(|i| *row(page, left, top + i));
     let count = (N * N) as f32;
-    let (sum, squares) = block.iter().flatten().fold((0u32, 0u32), |(sum, squares), &v| {
-        (sum + u32::from(v), squares + u32::from(v) * u32::from(v))
-    });
+    let (sum, squares) = block
+        .iter()
+        .flatten()
+        .fold((0u32, 0u32), |(sum, squares), &v| {
+            (sum + u32::from(v), squares + u32::from(v) * u32::from(v))
+        });
     let mean = sum as f32 / count;
     let variance = squares as f32 / count - mean * mean;
     if variance < BLANK {
@@ -217,7 +227,10 @@ fn find_block<const N: usize>(
             // Almost blank paper is like nothing, however its noise happens to lie.
             let likeness = shared / (variance * other_variance.max(BLANK / 4.0)).sqrt();
             if likeness > best.0 {
-                best = (likeness, [(x - left as i32) as f32, (y - top as i32) as f32]);
+                best = (
+                    likeness,
+                    [(x - left as i32) as f32, (y - top as i32) as f32],
+                );
             }
         }
     }
@@ -270,11 +283,15 @@ impl Shift {
             for (j, row) in m.iter_mut().enumerate() {
                 if j != i {
                     let share = row[i] / pivot[i];
-                    row.iter_mut().zip(pivot).for_each(|(cell, p)| *cell -= share * p);
+                    row.iter_mut()
+                        .zip(pivot)
+                        .for_each(|(cell, p)| *cell -= share * p);
                 }
             }
         }
-        Some(Self(std::array::from_fn(|i| [m[i][4] / m[i][i], m[i][5] / m[i][i]])))
+        Some(Self(std::array::from_fn(|i| {
+            [m[i][4] / m[i][i], m[i][5] / m[i][i]]
+        })))
     }
 
     fn apply(&self, terms: &[f32; 4]) -> (f32, f32) {
@@ -300,7 +317,12 @@ fn soften(cells: &[u16]) -> Vec<u16> {
     let mut out = Vec::with_capacity(cells.len());
     for y in 0..SIDE {
         let [a, b, c] = near(y).map(|i| &across[i * SIDE..][..SIDE]);
-        out.extend(a.iter().zip(b).zip(c).map(|((a, b), c)| ((a + b + c) / 9) as u16));
+        out.extend(
+            a.iter()
+                .zip(b)
+                .zip(c)
+                .map(|((a, b), c)| ((a + b + c) / 9) as u16),
+        );
     }
     out
 }
@@ -407,8 +429,16 @@ pub(crate) mod sample {
 
     pub fn corners(x: f32, y: f32, width: f32) -> Quad {
         let height = width * 1.41;
-        [(x + 4.0, y), (x + width - 4.0, y + 2.0), (x + width, y + height), (x, y + height - 2.0)]
-            .map(|(x, y)| Point2D { x: x / 480.0, y: y / 640.0 })
+        [
+            (x + 4.0, y),
+            (x + width - 4.0, y + 2.0),
+            (x + width, y + height),
+            (x, y + height - 2.0),
+        ]
+        .map(|(x, y)| Point2D {
+            x: x / 480.0,
+            y: y / 640.0,
+        })
     }
 
     /// The sheet lying on a table, 480 x 640.
@@ -437,7 +467,11 @@ mod tests {
     fn a_moved_page_looks_the_same() {
         let sheet = form(1);
         let first = look(&sheet, &corners(45.0, 40.0, 380.0));
-        for (x, y, width) in [(50.0, 43.0, 380.0), (20.0, 60.0, 360.0), (90.0, 90.0, 330.0)] {
+        for (x, y, width) in [
+            (50.0, 43.0, 380.0),
+            (20.0, 60.0, 360.0),
+            (90.0, 90.0, 330.0),
+        ] {
             let change = first.difference(&look(&sheet, &corners(x, y, width)));
             assert!(change <= SAME_PAGE, "{change} at {x}, {y}");
         }
@@ -448,7 +482,10 @@ mod tests {
         let sheet = form(1);
         let quad = corners(45.0, 40.0, 380.0);
         let picture = view(&sheet, 60, &quad);
-        let off = quad.clone().map(|p| Point2D { x: p.x + 0.004, y: p.y - 0.004 });
+        let off = quad.clone().map(|p| Point2D {
+            x: p.x + 0.004,
+            y: p.y - 0.004,
+        });
         let seen = |quad| super::PageLook::new(picture.as_raw(), 480, 640, 480, quad);
         assert!(seen(&quad).difference(&seen(&off)) <= SAME_PAGE);
     }
@@ -457,11 +494,14 @@ mod tests {
     fn an_outline_pulled_off_by_a_folded_corner_is_no_change() {
         let quad = corners(45.0, 40.0, 380.0);
         let picture = view(&form(1), 60, &quad);
-        let seen =
-            |quad: &super::Quad| super::PageLook::new(picture.as_raw(), 480, 640, 480, quad);
+        let seen = |quad: &super::Quad| super::PageLook::new(picture.as_raw(), 480, 640, 480, quad);
         for corner in 0..4 {
             let mut off = quad.clone();
-            off[corner].x += if corner == 0 || corner == 3 { 0.04 } else { -0.04 };
+            off[corner].x += if corner == 0 || corner == 3 {
+                0.04
+            } else {
+                -0.04
+            };
             off[corner].y += if corner < 2 { 0.04 } else { -0.04 };
             let difference = seen(&quad).difference(&seen(&off));
             assert!(difference <= SAME_PAGE, "{difference} at corner {corner}");
@@ -488,7 +528,10 @@ mod tests {
         let quad = corners(45.0, 40.0, 380.0);
         let blank = image::GrayImage::from_pixel(600, 848, image::Luma([238]));
         let empty = look(&blank, &quad);
-        assert_eq!(empty.difference(&look(&blank, &corners(60.0, 50.0, 360.0))), 0.0);
+        assert_eq!(
+            empty.difference(&look(&blank, &corners(60.0, 50.0, 360.0))),
+            0.0
+        );
         assert!(empty.difference(&look(&form(1), &quad)) > 0.9);
     }
 

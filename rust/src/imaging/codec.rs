@@ -80,18 +80,18 @@ pub fn load_view(source: &str) -> Result<Arc<RgbImage>, DocError> {
     Ok(image)
 }
 
-fn remember_view(
-    source: &str,
-    file_len: u64,
-    modified: Option<SystemTime>,
-    image: Arc<RgbImage>,
-) {
+fn remember_view(source: &str, file_len: u64, modified: Option<SystemTime>, image: Arc<RgbImage>) {
     let mut cache = VIEW_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     cache.retain(|v| v.path != source);
     if cache.len() >= VIEWS_IN_MEMORY {
         cache.remove(0);
     }
-    cache.push(CachedView { path: source.to_string(), file_len, modified, image });
+    cache.push(CachedView {
+        path: source.to_string(),
+        file_len,
+        modified,
+        image,
+    });
 }
 
 /// Stores the working copy next to the photo.
@@ -184,7 +184,12 @@ pub fn encode_jpeg_bytes(img: &RgbImage, quality: u8) -> Result<Vec<u8>, DocErro
     let mut out = Vec::with_capacity((img.width() as usize * img.height() as usize) / 4 + 1024);
     let mut encoder = JpegEncoder::new_with_quality(&mut out, q);
     encoder
-        .encode(img.as_raw(), img.width(), img.height(), ColorType::Rgb8.into())
+        .encode(
+            img.as_raw(),
+            img.width(),
+            img.height(),
+            ColorType::Rgb8.into(),
+        )
         .map_err(|e| DocError::IoError(format!("Gagal mengenkode JPEG: {}", e)))?;
     Ok(out)
 }
@@ -200,8 +205,7 @@ pub fn write_jpeg_to_path(img: &RgbImage, output_path: &str, quality: u8) -> Res
         }
     }
     let tmp_path = format!("{}.tmp", output_path);
-    fs::write(&tmp_path, &bytes)
-        .map_err(|e| DocError::IoError(format!("{}: {}", tmp_path, e)))?;
+    fs::write(&tmp_path, &bytes).map_err(|e| DocError::IoError(format!("{}: {}", tmp_path, e)))?;
     fs::rename(&tmp_path, out_path).or_else(|_| {
         let res = fs::copy(&tmp_path, out_path).map(|_| ());
         let _ = fs::remove_file(&tmp_path);
@@ -230,7 +234,8 @@ mod tests {
     fn a_stored_view_is_used_until_the_photo_changes() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("photo.jpg").to_string_lossy().into_owned();
-        let photo = |v| encode_jpeg_bytes(&RgbImage::from_pixel(3000, 2000, Rgb([v; 3])), 90).unwrap();
+        let photo =
+            |v| encode_jpeg_bytes(&RgbImage::from_pixel(3000, 2000, Rgb([v; 3])), 90).unwrap();
         fs::write(&path, photo(200)).unwrap();
         assert!(!has_stored_view(&path));
         // A different shade shows which of the two files was read.

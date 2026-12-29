@@ -42,13 +42,13 @@ class LibraryTile extends StatelessWidget {
     super.key,
     required this.onTap,
     this.onMore,
-  })  : picture = null,
-        icon = LucideIcons.folder,
-        number = null,
-        title = group.name,
-        subtitle = _groupStatus(group, tree),
-        isDimmed = false,
-        isWarning = false;
+  }) : picture = null,
+       icon = LucideIcons.folder,
+       number = null,
+       title = group.name,
+       subtitle = _groupStatus(group, tree),
+       isDimmed = false,
+       isWarning = false;
 
   LibraryTile.person(
     Person person, {
@@ -57,21 +57,21 @@ class LibraryTile extends StatelessWidget {
     int? usualPages,
     required this.onTap,
     this.onMore,
-  })  : picture = _thumbnail(person.document),
-        icon = person.document?.isLocked ?? false
-            ? LucideIcons.lock
-            : LucideIcons.fileText,
-        number = showsNumber ? person.number : null,
-        title = person.name,
-        subtitle = [
-          if (person.document case final document?)
-            '${document.pageCount} lembar'
-          else
-            person.isAbsent ? 'Tidak hadir' : 'Belum discan',
-          ..._warnings(person.document, usualPages),
-        ].join(', '),
-        isWarning = _warnings(person.document, usualPages).isNotEmpty,
-        isDimmed = person.document == null;
+  }) : picture = _thumbnail(person.document),
+       icon = person.document?.isLocked ?? false
+           ? LucideIcons.lock
+           : LucideIcons.fileText,
+       number = showsNumber ? person.number : null,
+       title = person.name,
+       subtitle = [
+         if (person.document case final document?)
+           '${document.pageCount} lembar'
+         else
+           person.isAbsent ? 'Tidak hadir' : 'Belum discan',
+         ..._warnings(person.document, usualPages),
+       ].join(', '),
+       isWarning = _warnings(person.document, usualPages).isNotEmpty,
+       isDimmed = person.document == null;
 
   static List<String> _warnings(ScanDocument? document, int? usualPages) {
     if (document == null) return const [];
@@ -85,8 +85,9 @@ class LibraryTile extends StatelessWidget {
   static String _groupStatus(DocGroup group, GroupTree tree) {
     final groups = tree.inside(group.id).length;
     final documents = tree.countDocuments(group.id);
-    final scanned =
-        documents == 0 ? 'belum ada yang discan' : '$documents sudah discan';
+    final scanned = documents == 0
+        ? 'belum ada yang discan'
+        : '$documents sudah discan';
     if (groups > 0) return '$groups grup, $scanned';
     return '${scanned[0].toUpperCase()}${scanned.substring(1)}';
   }
@@ -141,7 +142,8 @@ class LibraryTile extends StatelessWidget {
                   color: pal.tray,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: picture ??
+                child:
+                    picture ??
                     Icon(icon, size: 19, color: isDimmed ? pal.mute : pal.ink),
               ),
               const SizedBox(width: 14),

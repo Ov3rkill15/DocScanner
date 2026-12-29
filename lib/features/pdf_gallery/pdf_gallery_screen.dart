@@ -47,8 +47,9 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
   static final Map<String, Future<Uint8List?>> _thumbnailJobs = {};
 
   Future<Uint8List?> _generatePdfThumbnail(File file) =>
-      _thumbnailJobs[file.path] ??= _drawPdfThumbnail(file)
-          .whenComplete(() => _thumbnailJobs.remove(file.path));
+      _thumbnailJobs[file.path] ??= _drawPdfThumbnail(
+        file,
+      ).whenComplete(() => _thumbnailJobs.remove(file.path));
 
   Future<Uint8List?> _drawPdfThumbnail(File file) async {
     if (_thumbnailCache.containsKey(file.path)) {
@@ -417,7 +418,11 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                 const SizedBox(height: 12),
                 Divider(color: pal.border, height: 1),
                 ListTile(
-                  leading: Icon(LucideIcons.externalLink, size: 20, color: pal.ink),
+                  leading: Icon(
+                    LucideIcons.externalLink,
+                    size: 20,
+                    color: pal.ink,
+                  ),
                   title: Text('Buka PDF', style: TextStyle(color: pal.ink)),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -445,15 +450,26 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                   },
                 ),
                 ListTile(
-                  leading: Icon(LucideIcons.minimize2, size: 20, color: pal.ink),
-                  title: Text('Kompres Ukuran', style: TextStyle(color: pal.ink)),
+                  leading: Icon(
+                    LucideIcons.minimize2,
+                    size: 20,
+                    color: pal.ink,
+                  ),
+                  title: Text(
+                    'Kompres Ukuran',
+                    style: TextStyle(color: pal.ink),
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     _compressPdf(file, info['name'] as String);
                   },
                 ),
                 ListTile(
-                  leading: Icon(LucideIcons.download, size: 20, color: pal.accent),
+                  leading: Icon(
+                    LucideIcons.download,
+                    size: 20,
+                    color: pal.accent,
+                  ),
                   title: Text(
                     'Simpan ke Download/DocScanner/PDF',
                     style: TextStyle(color: pal.ink),
@@ -472,11 +488,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                   },
                 ),
                 ListTile(
-                  leading: Icon(
-                    LucideIcons.share2,
-                    size: 20,
-                    color: pal.sage,
-                  ),
+                  leading: Icon(LucideIcons.share2, size: 20, color: pal.sage),
                   title: Text('Bagikan', style: TextStyle(color: pal.ink)),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -566,11 +578,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                 color: pal.tray,
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                LucideIcons.fileText,
-                size: 32,
-                color: pal.ink,
-              ),
+              child: Icon(LucideIcons.fileText, size: 32, color: pal.ink),
             ),
             const SizedBox(height: 16),
             Text(
@@ -595,8 +603,9 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
       width: 26,
       height: 26,
       decoration: BoxDecoration(
-        color:
-            isSelected ? AppColors.accent2 : Colors.black.withValues(alpha: 0.3),
+        color: isSelected
+            ? AppColors.accent2
+            : Colors.black.withValues(alpha: 0.3),
         shape: BoxShape.circle,
         border: Border.all(
           color: isSelected ? AppColors.accent2 : Colors.white,
@@ -665,11 +674,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                   top: 6,
                   right: 6,
                   child: IconButton(
-                    icon: Icon(
-                      LucideIcons.ellipsis,
-                      size: 18,
-                      color: pal.ink,
-                    ),
+                    icon: Icon(LucideIcons.ellipsis, size: 18, color: pal.ink),
                     style: IconButton.styleFrom(
                       backgroundColor: pal.surface.withValues(alpha: 0.92),
                       minimumSize: const Size(36, 36),
@@ -702,10 +707,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                         const SizedBox(height: 2),
                         Text(
                           '$dateStr · ${info['sizeFormatted']}',
-                          style: TextStyle(
-                            color: pal.body,
-                            fontSize: 11,
-                          ),
+                          style: TextStyle(color: pal.body, fontSize: 11),
                         ),
                       ],
                     ),
@@ -807,10 +809,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                       const SizedBox(height: 4),
                       Text(
                         '$dateStr · ${info['sizeFormatted']}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: pal.body,
-                        ),
+                        style: TextStyle(fontSize: 12, color: pal.body),
                       ),
                     ],
                   ),

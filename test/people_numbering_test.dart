@@ -212,12 +212,7 @@ void main() {
 
     test('moves only those after a name that is put in between', () async {
       await list(['Aditya', 'Bagas', 'Bella', 'Citra']);
-      expect(await exported(), [
-        '1. Aditya',
-        '4. Citra',
-        '5. Tamu',
-        '6. Umi',
-      ]);
+      expect(await exported(), ['1. Aditya', '4. Citra', '5. Tamu', '6. Umi']);
       expect(
         [
           for (final person in (await tree()).peopleIn(paper.id))
@@ -229,32 +224,17 @@ void main() {
 
     test('moves nobody when a name at the end goes', () async {
       await list(['Aditya', 'Bella']);
-      expect(await exported(), [
-        '1. Aditya',
-        '3. Citra',
-        '4. Tamu',
-        '5. Umi',
-      ]);
+      expect(await exported(), ['1. Aditya', '3. Citra', '4. Tamu', '5. Umi']);
     });
 
     test('moves nobody when the whole list goes', () async {
       await list([]);
-      expect(await exported(), [
-        '1. Aditya',
-        '3. Citra',
-        '4. Tamu',
-        '5. Umi',
-      ]);
+      expect(await exported(), ['1. Aditya', '3. Citra', '4. Tamu', '5. Umi']);
     });
 
     test('gives a guest who gets on the list their place there', () async {
       await list(['Aditya', 'Bella', 'Citra', 'Umi']);
-      expect(await exported(), [
-        '1. Aditya',
-        '3. Citra',
-        '4. Umi',
-        '5. Tamu',
-      ]);
+      expect(await exported(), ['1. Aditya', '3. Citra', '4. Umi', '5. Tamu']);
     });
 
     test('leaves everyone in place when a name is corrected', () async {

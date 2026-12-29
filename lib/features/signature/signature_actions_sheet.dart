@@ -86,66 +86,64 @@ class _SignatureActionsSheetState extends State<_SignatureActionsSheet> {
   }
 
   Future<void> _share() => _run('Gagal membagikan', () async {
-        final png = await widget.exportService.exportPng(
-          widget.file,
-          background: _background,
-        );
-        await SharePlus.instance.share(
-          ShareParams(files: [XFile(png.path, mimeType: 'image/png')]),
-        );
-      });
+    final png = await widget.exportService.exportPng(
+      widget.file,
+      background: _background,
+    );
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(png.path, mimeType: 'image/png')]),
+    );
+  });
 
   Future<void> _saveToDevice() => _run('Gagal menyimpan', () async {
-        final png = await widget.exportService.exportPng(
-          widget.file,
-          background: _background,
-        );
-        final dest = await NativeScannerChannel().saveToGallery(
-          sourcePath: png.path,
-          fileName: p.basename(png.path),
-        );
-        _showMessage('Disimpan ke $dest');
-      });
+    final png = await widget.exportService.exportPng(
+      widget.file,
+      background: _background,
+    );
+    final dest = await NativeScannerChannel().saveToGallery(
+      sourcePath: png.path,
+      fileName: p.basename(png.path),
+    );
+    _showMessage('Disimpan ke $dest');
+  });
 
   Future<void> _delete() => _run('Gagal menghapus', () async {
-        // Pages reference the PNG by path, so removing it would break them.
-        if (widget.usedOnCurrentPage ||
-            await widget.fileService.isSignatureInUse(widget.file.path)) {
-          _showMessage(
-            'Tanda tangan ini masih dipakai di dokumen, jadi belum bisa dihapus.',
-            isError: true,
-          );
-          return;
-        }
-        if (!mounted) return;
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-            title: const Text('Hapus Tanda Tangan?'),
-            content: const Text('Tanda tangan ini akan dihapus dari aplikasi.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Batal'),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.error,
-                ),
-                child: const Text('Hapus'),
-              ),
-            ],
+    // Pages reference the PNG by path, so removing it would break them.
+    if (widget.usedOnCurrentPage ||
+        await widget.fileService.isSignatureInUse(widget.file.path)) {
+      _showMessage(
+        'Tanda tangan ini masih dipakai di dokumen, jadi belum bisa dihapus.',
+        isError: true,
+      );
+      return;
+    }
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
+        title: const Text('Hapus Tanda Tangan?'),
+        content: const Text('Tanda tangan ini akan dihapus dari aplikasi.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
           ),
-        );
-        if (confirmed != true) return;
-        if (!await widget.fileService.deleteFile(widget.file.path)) {
-          _showMessage('Gagal menghapus tanda tangan', isError: true);
-          return;
-        }
-        if (mounted) Navigator.pop(context, true);
-      });
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    if (!await widget.fileService.deleteFile(widget.file.path)) {
+      _showMessage('Gagal menghapus tanda tangan', isError: true);
+      return;
+    }
+    if (mounted) Navigator.pop(context, true);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -249,9 +247,7 @@ class _SignatureActionsSheetState extends State<_SignatureActionsSheet> {
               height: 52,
               child: OutlinedButton(
                 onPressed: _busy ? null : _saveToDevice,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: pal.ink,
-                ),
+                style: OutlinedButton.styleFrom(foregroundColor: pal.ink),
                 child: const Text('Simpan ke Perangkat'),
               ),
             ),

@@ -29,7 +29,10 @@ fn photo(seed: u32) -> RgbImage {
         let light = 255 - (x * 40 / WIDTH + y * 50 / HEIGHT) as i32;
         let on_page = (left..right).contains(&x) && (top..bottom).contains(&y);
         let (px, py) = (x.wrapping_sub(left), y.wrapping_sub(top));
-        let word = (px / 26).wrapping_mul(2_654_435_761).wrapping_add(py / 78 * 97 + seed) >> 28;
+        let word = (px / 26)
+            .wrapping_mul(2_654_435_761)
+            .wrapping_add(py / 78 * 97 + seed)
+            >> 28;
         let ink = on_page
             && (200..2300).contains(&px)
             && py > 240
@@ -47,7 +50,10 @@ fn photo(seed: u32) -> RgbImage {
 }
 
 fn recipe(path: &str, filter: DocumentFilter) -> PageEditRecipe {
-    let at = |x: u32, y: u32| Point2D { x: x as f32 / WIDTH as f32, y: y as f32 / HEIGHT as f32 };
+    let at = |x: u32, y: u32| Point2D {
+        x: x as f32 / WIDTH as f32,
+        y: y as f32 / HEIGHT as f32,
+    };
     PageEditRecipe {
         source_path: path.to_string(),
         crop_quad: Some([
@@ -69,7 +75,9 @@ fn recipe(path: &str, filter: DocumentFilter) -> PageEditRecipe {
 fn peak_mb() -> u64 {
     let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
     let line = status.lines().find(|line| line.starts_with("VmHWM"));
-    line.and_then(|line| line.split_whitespace().nth(1)?.parse::<u64>().ok()).unwrap_or(0) / 1024
+    line.and_then(|line| line.split_whitespace().nth(1)?.parse::<u64>().ok())
+        .unwrap_or(0)
+        / 1024
 }
 
 fn reset_peak() {
@@ -88,20 +96,33 @@ fn measure(name: &str, runs: usize, mut before: impl FnMut(), mut step: impl FnM
         peak = peak.max(peak_mb());
     }
     times.sort_by(f64::total_cmp);
-    println!("| {name} | {:.1} | {:.1} | {peak} |", times[runs / 2], times[runs - 1]);
+    println!(
+        "| {name} | {:.1} | {:.1} | {peak} |",
+        times[runs / 2],
+        times[runs - 1]
+    );
 }
 
 fn main() {
-    let runs = std::env::args().nth(1).and_then(|n| n.parse().ok()).unwrap_or(7).max(1);
+    let runs = std::env::args()
+        .nth(1)
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(7)
+        .max(1);
     let dir = tempfile::tempdir().expect("tempdir");
     let file = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
     // More pages than the view cache holds, so going round them is always a cold start.
     let photos: Vec<String> = (0..8).map(|i| file(&format!("photo_{i}.jpg"))).collect();
     for (i, path) in photos.iter().enumerate() {
         let out = fs::File::create(path).expect("create photo");
-        JpegEncoder::new_with_quality(out, 92).encode_image(&photo(i as u32)).expect("encode");
+        JpegEncoder::new_with_quality(out, 92)
+            .encode_image(&photo(i as u32))
+            .expect("encode");
     }
-    let views: Vec<String> = photos.iter().map(|path| format!("{path}.view.jpg")).collect();
+    let views: Vec<String> = photos
+        .iter()
+        .map(|path| format!("{path}.view.jpg"))
+        .collect();
     let mut turn = 0;
     let mut next = || {
         turn += 1;
@@ -119,9 +140,16 @@ fn main() {
         image::imageops::FilterType::Triangle,
     );
     let live: &GrayImage = &small;
-    measure("Live outline, one camera frame (480 x 640)", runs * 10, || {}, || {
-        assert!(detect_page(live.as_raw(), 480, 640, 480, None).page.is_some());
-    });
+    measure(
+        "Live outline, one camera frame (480 x 640)",
+        runs * 10,
+        || {},
+        || {
+            assert!(detect_page(live.as_raw(), 480, 640, 480, None)
+                .page
+                .is_some());
+        },
+    );
 
     measure(
         "Store the working copy of a new photo",
@@ -130,9 +158,14 @@ fn main() {
         || drop(store_missing_views(vec![next()])),
     );
     store_missing_views(photos.clone());
-    measure("Find the outline of a photo", runs, || {}, || {
-        detect_document_quad(next()).expect("quad");
-    });
+    measure(
+        "Find the outline of a photo",
+        runs,
+        || {},
+        || {
+            detect_document_quad(next()).expect("quad");
+        },
+    );
     let filters = [
         DocumentFilter::Original,
         DocumentFilter::MagicColor,
@@ -141,30 +174,57 @@ fn main() {
         DocumentFilter::BwPro,
     ];
     for filter in filters {
-        measure(&format!("Preview 1280 px, other page, {filter:?}"), runs, || {}, || {
-            render_page_preview(recipe(&next(), filter), 1280, 84).expect("preview");
-        });
+        measure(
+            &format!("Preview 1280 px, other page, {filter:?}"),
+            runs,
+            || {},
+            || {
+                render_page_preview(recipe(&next(), filter), 1280, 84).expect("preview");
+            },
+        );
     }
-    measure("Preview 1280 px, same page, MagicColor", runs, || {}, || {
-        render_page_preview(recipe(&photos[0], DocumentFilter::MagicColor), 1280, 84).expect("ok");
-    });
-    measure("Five filter thumbnails, other page", runs, || {}, || {
-        render_filter_thumbnails(recipe(&next(), DocumentFilter::Original), 160).expect("thumbs");
-    });
-    measure("Thumbnails of 8 pages", runs, || {}, || {
-        let job = |(i, path): (usize, &String)| ThumbnailJob {
-            source_path: path.clone(),
-            recipe: Some(recipe(path, DocumentFilter::MagicColor)),
-            output_path: file(&format!("thumb_{i}.jpg")),
-            max_size: 360,
-        };
-        generate_thumbnails(photos.iter().enumerate().map(job).collect()).expect("thumbs");
-    });
+    measure(
+        "Preview 1280 px, same page, MagicColor",
+        runs,
+        || {},
+        || {
+            render_page_preview(recipe(&photos[0], DocumentFilter::MagicColor), 1280, 84)
+                .expect("ok");
+        },
+    );
+    measure(
+        "Five filter thumbnails, other page",
+        runs,
+        || {},
+        || {
+            render_filter_thumbnails(recipe(&next(), DocumentFilter::Original), 160)
+                .expect("thumbs");
+        },
+    );
+    measure(
+        "Thumbnails of 8 pages",
+        runs,
+        || {},
+        || {
+            let job = |(i, path): (usize, &String)| ThumbnailJob {
+                source_path: path.clone(),
+                recipe: Some(recipe(path, DocumentFilter::MagicColor)),
+                output_path: file(&format!("thumb_{i}.jpg")),
+                max_size: 360,
+            };
+            generate_thumbnails(photos.iter().enumerate().map(job).collect()).expect("thumbs");
+        },
+    );
     for filter in filters {
-        measure(&format!("Full photo to JPEG, 3400 px, {filter:?}"), runs, || {}, || {
-            export_page_image(recipe(&next(), filter), file("out.jpg"), 90, Some(3400))
-                .expect("export");
-        });
+        measure(
+            &format!("Full photo to JPEG, 3400 px, {filter:?}"),
+            runs,
+            || {},
+            || {
+                export_page_image(recipe(&next(), filter), file("out.jpg"), 90, Some(3400))
+                    .expect("export");
+            },
+        );
     }
 
     let options = |mb: f32| PdfExportOptions {
@@ -181,11 +241,21 @@ fn main() {
         (4, 8.0, DocumentFilter::MagicColor),
         (40, 8.0, DocumentFilter::MagicColor),
     ] {
-        let recipes: Vec<_> = photos.iter().cycle().take(pages).map(|p| recipe(p, filter)).collect();
+        let recipes: Vec<_> = photos
+            .iter()
+            .cycle()
+            .take(pages)
+            .map(|p| recipe(p, filter))
+            .collect();
         let out = file("bench.pdf");
-        measure(&format!("PDF, {pages} pages, at most {mb} MB, {filter:?}"), few, || {}, || {
-            build_pdf(recipes.clone(), None, options(mb), out.clone()).expect("pdf");
-        });
+        measure(
+            &format!("PDF, {pages} pages, at most {mb} MB, {filter:?}"),
+            few,
+            || {},
+            || {
+                build_pdf(recipes.clone(), None, options(mb), out.clone()).expect("pdf");
+            },
+        );
         eprintln!("  {pages} pages {mb} MB {filter:?}: {} KB", size_kb(&out));
     }
     let parts: Vec<String> = (0..10)
@@ -195,9 +265,14 @@ fn main() {
             part
         })
         .collect();
-    measure("Merge 10 PDFs of 40 pages", few, || {}, || {
-        merge_pdfs(parts.clone(), file("merged.pdf")).expect("merge");
-    });
+    measure(
+        "Merge 10 PDFs of 40 pages",
+        few,
+        || {},
+        || {
+            merge_pdfs(parts.clone(), file("merged.pdf")).expect("merge");
+        },
+    );
 }
 
 fn size_kb(path: &str) -> u64 {

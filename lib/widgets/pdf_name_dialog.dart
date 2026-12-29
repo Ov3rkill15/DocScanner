@@ -22,8 +22,9 @@ Future<PdfNameResult?> showPdfNameDialog(
 }) {
   final pal = AppPalette.of(context);
   final nameController = TextEditingController(text: defaultName);
-  final watermarkController =
-      TextEditingController(text: defaultWatermarkText ?? '');
+  final watermarkController = TextEditingController(
+    text: defaultWatermarkText ?? '',
+  );
   final makeSearchableNotifier = ValueNotifier<bool>(false);
 
   return showDialog<PdfNameResult>(

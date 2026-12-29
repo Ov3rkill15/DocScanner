@@ -34,7 +34,8 @@ List<PdfFolder> pdfFolders(GroupTree tree, String id) {
           for (final person in people)
             if (person.document case final document?)
               (
-                label: '${'${person.number}'.padLeft(digits, '0')}. '
+                label:
+                    '${'${person.number}'.padLeft(digits, '0')}. '
                     '${safeName(document.name)}',
                 document: document,
               ),
@@ -78,9 +79,9 @@ class PeopleExport {
     PdfService? pdf,
     NativeScannerChannel? channel,
     Future<Directory> Function()? tempDir,
-  })  : _pdf = pdf ?? PdfService(),
-        _channel = channel ?? NativeScannerChannel(),
-        _tempDir = tempDir ?? getTemporaryDirectory;
+  }) : _pdf = pdf ?? PdfService(),
+       _channel = channel ?? NativeScannerChannel(),
+       _tempDir = tempDir ?? getTemporaryDirectory;
 
   bool _isCancelled = false;
 

@@ -175,7 +175,8 @@ Future<bool> deleteGroup(
   final confirmed = await confirmDelete(
     context,
     title: 'Hapus $contents?',
-    message: 'Semua halaman hasil scan di dalamnya ikut terhapus dan tidak '
+    message:
+        'Semua halaman hasil scan di dalamnya ikut terhapus dan tidak '
         'bisa dikembalikan.',
   );
   if (confirmed) await files.deleteGroupWithContents(group.id);
@@ -208,13 +209,12 @@ Future<({String? id})?> pickGroup(
     String text,
     VoidCallback onTap, {
     int depth = 0,
-  }) =>
-      ListTile(
-        contentPadding: EdgeInsets.only(left: 20 + depth * 22, right: 20),
-        leading: Icon(icon, size: 20, color: pal.ink),
-        title: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
-        onTap: onTap,
-      );
+  }) => ListTile(
+    contentPadding: EdgeInsets.only(left: 20 + depth * 22, right: 20),
+    leading: Icon(icon, size: 20, color: pal.ink),
+    title: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+    onTap: onTap,
+  );
 
   // Neither a chosen group nor a cancelled sheet: the wish for a new group.
   const wantsNew = (id: '');
@@ -239,14 +239,26 @@ Future<({String? id})?> pickGroup(
             child: ListView(
               shrinkWrap: true,
               children: [
-                tile(sheet, LucideIcons.folderPlus, 'Grup baru',
-                    () => Navigator.pop(sheet, wantsNew)),
-                tile(sheet, LucideIcons.house, 'Beranda, tanpa grup',
-                    () => Navigator.pop(sheet, (id: null))),
+                tile(
+                  sheet,
+                  LucideIcons.folderPlus,
+                  'Grup baru',
+                  () => Navigator.pop(sheet, wantsNew),
+                ),
+                tile(
+                  sheet,
+                  LucideIcons.house,
+                  'Beranda, tanpa grup',
+                  () => Navigator.pop(sheet, (id: null)),
+                ),
                 for (final (group, depth) in rows)
-                  tile(sheet, LucideIcons.folder, group.name,
-                      () => Navigator.pop(sheet, (id: group.id)),
-                      depth: depth),
+                  tile(
+                    sheet,
+                    LucideIcons.folder,
+                    group.name,
+                    () => Navigator.pop(sheet, (id: group.id)),
+                    depth: depth,
+                  ),
               ],
             ),
           ),
@@ -265,8 +277,5 @@ Future<({String? id})?> pickGroup(
   return name == null ? null : (id: (await files.createGroup(name)).id);
 }
 
-TextStyle _titleStyle(AppPalette pal) => AppTheme.jakarta(
-      fontSize: 17,
-      fontWeight: FontWeight.w800,
-      color: pal.ink,
-    );
+TextStyle _titleStyle(AppPalette pal) =>
+    AppTheme.jakarta(fontSize: 17, fontWeight: FontWeight.w800, color: pal.ink);

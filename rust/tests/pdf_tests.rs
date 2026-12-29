@@ -17,7 +17,8 @@ fn create_detailed_scan_jpeg(path: &Path, width: u32, height: u32, seed: u32) {
             .wrapping_add(y.wrapping_mul(668265263))
             .wrapping_add(seed.wrapping_mul(2246822519));
         let grain = ((h ^ (h >> 13)).wrapping_mul(1274126177) >> 24) as u8;
-        let in_glyph = ((x / 6 + y / 14 + seed) % 3 == 0) && ((y % 18) < 11) && (x > 60 && x + 60 < width);
+        let in_glyph =
+            ((x / 6 + y / 14 + seed) % 3 == 0) && ((y % 18) < 11) && (x > 60 && x + 60 < width);
         if in_glyph {
             let ink = 18u8.saturating_add(grain % 35);
             Rgb([ink, ink, ink.saturating_add(8)])
@@ -208,18 +209,15 @@ fn lossless_merge_and_reorder_preserve_pages_and_content() {
     let r_pages = reordered_doc.get_pages();
     assert_eq!(r_pages.len(), 3);
 
-    let p1_text = String::from_utf8_lossy(
-        &reordered_doc.get_page_content(*r_pages.get(&1).unwrap()),
-    )
-    .into_owned();
-    let p2_text = String::from_utf8_lossy(
-        &reordered_doc.get_page_content(*r_pages.get(&2).unwrap()),
-    )
-    .into_owned();
-    let p3_text = String::from_utf8_lossy(
-        &reordered_doc.get_page_content(*r_pages.get(&3).unwrap()),
-    )
-    .into_owned();
+    let p1_text =
+        String::from_utf8_lossy(&reordered_doc.get_page_content(*r_pages.get(&1).unwrap()))
+            .into_owned();
+    let p2_text =
+        String::from_utf8_lossy(&reordered_doc.get_page_content(*r_pages.get(&2).unwrap()))
+            .into_owned();
+    let p3_text =
+        String::from_utf8_lossy(&reordered_doc.get_page_content(*r_pages.get(&3).unwrap()))
+            .into_owned();
 
     assert!(p1_text.contains("BETA_TWO"), "Page 1 should be BETA_TWO");
     assert!(p2_text.contains("ALPHA_ONE"), "Page 2 should be ALPHA_ONE");

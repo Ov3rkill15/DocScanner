@@ -258,12 +258,8 @@ fn compose_id_card_a4_produces_200dpi_a4_with_front_and_back() {
         signatures: vec![],
     };
 
-    let result = compose_id_card_a4(
-        front,
-        Some(back),
-        out_a4.to_string_lossy().to_string(),
-    )
-    .expect("compose a4 id card");
+    let result = compose_id_card_a4(front, Some(back), out_a4.to_string_lossy().to_string())
+        .expect("compose a4 id card");
 
     assert!(Path::new(&result).exists());
     let dims = image::image_dimensions(&result).expect("read a4 dimensions");
@@ -282,7 +278,12 @@ fn missing_views_are_stored_for_large_photos_only() {
         path("small.jpg"),
         path("gone.jpg"),
     ]);
-    assert_eq!(image::image_dimensions(path("large.jpg.view.jpg")).unwrap().0, 2048);
+    assert_eq!(
+        image::image_dimensions(path("large.jpg.view.jpg"))
+            .unwrap()
+            .0,
+        2048
+    );
     assert!(!dir.path().join("small.jpg.view.jpg").exists());
 }
 

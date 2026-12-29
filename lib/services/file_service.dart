@@ -144,26 +144,26 @@ class FileService {
   /// Saves one document: in its place when it is known, otherwise on top. Someone new in a group
   /// gets a number there.
   Future<void> saveDocument(ScanDocument document) => _exclusive(() async {
-        final documents = await loadDocuments();
-        final at = documents.indexWhere((known) => known.id == document.id);
-        if (at >= 0) {
-          if (documents[at].groupId == document.groupId) {
-            document.number ??= documents[at].number;
-          }
-          documents[at] = document;
-        } else {
-          documents.insert(0, document);
-        }
-        if (document.groupId case final id? when document.number == null) {
-          final groups = await loadGroups();
-          final tree = GroupTree(groups, documents);
-          if (tree[id] != null) {
-            tree.keepNumbers(id);
-            await saveGroups(groups);
-          }
-        }
-        await saveDocuments(documents);
-      });
+    final documents = await loadDocuments();
+    final at = documents.indexWhere((known) => known.id == document.id);
+    if (at >= 0) {
+      if (documents[at].groupId == document.groupId) {
+        document.number ??= documents[at].number;
+      }
+      documents[at] = document;
+    } else {
+      documents.insert(0, document);
+    }
+    if (document.groupId case final id? when document.number == null) {
+      final groups = await loadGroups();
+      final tree = GroupTree(groups, documents);
+      if (tree[id] != null) {
+        tree.keepNumbers(id);
+        await saveGroups(groups);
+      }
+    }
+    await saveDocuments(documents);
+  });
 
   /// Applies [change] to document [id] as it is saved now. Null when it is gone.
   Future<ScanDocument?> updateDocument(
@@ -293,30 +293,29 @@ class FileService {
   /// Gives everyone from before people had a number of their own the one they have now. Before
   /// that it repairs, once per group, the names like "Orang 03" that were given twice.
   Future<void> repairNumbers() => _exclusive(() async {
-        final groups = await loadGroups();
-        final documents = await loadDocuments();
-        final tree = GroupTree(groups, documents);
-        final old = groups.where((group) => !group.isNumbered).toList();
-        final names = {for (final group in old) ...tree.renumbered(group.id)};
-        for (final document in documents) {
-          document.name = names[document.id] ?? document.name;
-        }
-        var changed = old.isNotEmpty;
-        for (final group in groups) {
-          group.isNumbered = true;
-          if (tree.keepNumbers(group.id)) changed = true;
-        }
-        if (!changed) return;
-        await saveDocuments(documents);
-        await saveGroups(groups);
-      });
+    final groups = await loadGroups();
+    final documents = await loadDocuments();
+    final tree = GroupTree(groups, documents);
+    final old = groups.where((group) => !group.isNumbered).toList();
+    final names = {for (final group in old) ...tree.renumbered(group.id)};
+    for (final document in documents) {
+      document.name = names[document.id] ?? document.name;
+    }
+    var changed = old.isNotEmpty;
+    for (final group in groups) {
+      group.isNumbered = true;
+      if (tree.keepNumbers(group.id)) changed = true;
+    }
+    if (!changed) return;
+    await saveDocuments(documents);
+    await saveGroups(groups);
+  });
 
   /// Runs [change] on the lists of names or the place of group [id], and lets the people in it and
   /// in every group inside follow to their new numbers.
   static void _changeLists(GroupTree tree, String id, void Function() change) {
     final before = {
-      for (final inner in tree.withDescendants(id))
-        inner: tree.namesFor(inner),
+      for (final inner in tree.withDescendants(id)) inner: tree.namesFor(inner),
     };
     before.keys.forEach(tree.keepNumbers);
     change();
@@ -328,15 +327,15 @@ class FileService {
 
   /// Puts group [id] into [parentId], or on the home screen for null.
   Future<void> moveGroup(String id, String? parentId) => _exclusive(() async {
-        final groups = await loadGroups();
-        final documents = await loadDocuments();
-        final tree = GroupTree(groups, documents);
-        final group = tree[id];
-        if (group == null) return;
-        _changeLists(tree, id, () => group.parentId = parentId);
-        await saveDocuments(documents);
-        await saveGroups(groups);
-      });
+    final groups = await loadGroups();
+    final documents = await loadDocuments();
+    final tree = GroupTree(groups, documents);
+    final group = tree[id];
+    if (group == null) return;
+    _changeLists(tree, id, () => group.parentId = parentId);
+    await saveDocuments(documents);
+    await saveGroups(groups);
+  });
 
   /// Puts documents into [groupId], or on the home screen for null.
   Future<void> moveToGroup(Set<String> documentIds, String? groupId) =>
@@ -365,32 +364,32 @@ class FileService {
 
   /// Removes only the group itself. What was inside moves up to where the group was.
   Future<void> dissolveGroup(String id) => _exclusive(() async {
-        final groups = await loadGroups();
-        final at = groups.indexWhere((group) => group.id == id);
-        if (at < 0) return;
-        final parentId = groups[at].parentId;
-        final documents = await loadDocuments();
-        final before = GroupTree(groups, documents)..keepNumbers(id);
-        // Numbers can only stay where nobody else has them.
-        final parent = before[parentId];
-        final isEmpty = parent != null && before.peopleIn(parent.id).isEmpty;
-        for (final document in documents) {
-          if (document.groupId != id) continue;
-          document.groupId = parentId;
-          if (!isEmpty) document.number = null;
-        }
-        final gone = groups.removeAt(at);
-        if (isEmpty) parent.kept = gone.kept;
-        for (final group in groups) {
-          if (group.parentId != id) continue;
-          group.parentId = parentId;
-          if (group.names.isEmpty) group.names = gone.names;
-        }
-        if (parent != null) GroupTree(groups, documents).keepNumbers(parent.id);
-        // The documents first: if this stops halfway, nothing points to a missing group.
-        await saveDocuments(documents);
-        await saveGroups(groups);
-      });
+    final groups = await loadGroups();
+    final at = groups.indexWhere((group) => group.id == id);
+    if (at < 0) return;
+    final parentId = groups[at].parentId;
+    final documents = await loadDocuments();
+    final before = GroupTree(groups, documents)..keepNumbers(id);
+    // Numbers can only stay where nobody else has them.
+    final parent = before[parentId];
+    final isEmpty = parent != null && before.peopleIn(parent.id).isEmpty;
+    for (final document in documents) {
+      if (document.groupId != id) continue;
+      document.groupId = parentId;
+      if (!isEmpty) document.number = null;
+    }
+    final gone = groups.removeAt(at);
+    if (isEmpty) parent.kept = gone.kept;
+    for (final group in groups) {
+      if (group.parentId != id) continue;
+      group.parentId = parentId;
+      if (group.names.isEmpty) group.names = gone.names;
+    }
+    if (parent != null) GroupTree(groups, documents).keepNumbers(parent.id);
+    // The documents first: if this stops halfway, nothing points to a missing group.
+    await saveDocuments(documents);
+    await saveGroups(groups);
+  });
 
   /// Deletes a group with every group and document in it.
   Future<void> deleteGroupWithContents(String id) => _exclusive(() async {
@@ -419,42 +418,40 @@ class FileService {
     ScanDocument document, {
     required String from,
     required String to,
-  }) =>
-      _exclusive(() async {
-        final name = to.trim();
-        if (name.isEmpty) return;
-        final groups = await loadGroups();
-        final documents = await loadDocuments();
-        final saved =
-            documents.where((doc) => doc.id == document.id).firstOrNull;
-        if (saved == null) return;
-        // The editor may have saved the new name already, but their place goes by the old one.
-        saved.name = from;
-        final tree = GroupTree(groups, documents);
-        final id = saved.groupId;
-        if (tree[id] != null) {
-          tree.keepNumbers(id!);
-          final names = tree.namesFor(id);
-          final place = saved.number!;
-          if (place <= names.length) {
-            final isOther = names.indexed.any(
-              (other) =>
-                  other.$1 != place - 1 && GroupTree.sameName(other.$2, name),
-            );
-            if (isOther) {
-              saved.number = null;
-            } else {
-              _renamePlace(tree, tree.listOwner(id)!, place, name);
-            }
-          }
+  }) => _exclusive(() async {
+    final name = to.trim();
+    if (name.isEmpty) return;
+    final groups = await loadGroups();
+    final documents = await loadDocuments();
+    final saved = documents.where((doc) => doc.id == document.id).firstOrNull;
+    if (saved == null) return;
+    // The editor may have saved the new name already, but their place goes by the old one.
+    saved.name = from;
+    final tree = GroupTree(groups, documents);
+    final id = saved.groupId;
+    if (tree[id] != null) {
+      tree.keepNumbers(id!);
+      final names = tree.namesFor(id);
+      final place = saved.number!;
+      if (place <= names.length) {
+        final isOther = names.indexed.any(
+          (other) =>
+              other.$1 != place - 1 && GroupTree.sameName(other.$2, name),
+        );
+        if (isOther) {
+          saved.number = null;
+        } else {
+          _renamePlace(tree, tree.listOwner(id)!, place, name);
         }
-        saved
-          ..name = name
-          ..updatedAt = DateTime.now();
-        if (tree[id] != null) tree.keepNumbers(id!);
-        await saveGroups(groups);
-        await saveDocuments(documents);
-      });
+      }
+    }
+    saved
+      ..name = name
+      ..updatedAt = DateTime.now();
+    if (tree[id] != null) tree.keepNumbers(id!);
+    await saveGroups(groups);
+    await saveDocuments(documents);
+  });
 
   /// Replaces the list of names of a group. Names corrected in their place are corrected on the
   /// documents of those people too, so that they stay matched.
@@ -677,24 +674,25 @@ class FileService {
   Future<void> removeDocuments(Set<String> documentIds) => _exclusive(() async {
     final documents = await loadDocuments();
     final groups = await loadGroups();
-        final tree = GroupTree(groups, documents);
-        final leaving = [
-          for (final document in documents)
-            if (documentIds.contains(document.id) &&
-                tree[document.groupId] != null)
-              document,
-        ];
-        ({for (final document in leaving) document.groupId!})
-            .forEach(tree.keepNumbers);
-        for (final document in leaving) {
-          if (document.number! <= tree.namesFor(document.groupId!).length) {
-            continue;
-          }
-          tree[document.groupId]!
-              .kept
-              .add((name: document.name, number: document.number));
-        }
-        if (leaving.isNotEmpty) await saveGroups(groups);
+    final tree = GroupTree(groups, documents);
+    final leaving = [
+      for (final document in documents)
+        if (documentIds.contains(document.id) && tree[document.groupId] != null)
+          document,
+    ];
+    ({
+      for (final document in leaving) document.groupId!,
+    }).forEach(tree.keepNumbers);
+    for (final document in leaving) {
+      if (document.number! <= tree.namesFor(document.groupId!).length) {
+        continue;
+      }
+      tree[document.groupId]!.kept.add((
+        name: document.name,
+        number: document.number,
+      ));
+    }
+    if (leaving.isNotEmpty) await saveGroups(groups);
     documents.removeWhere((document) => documentIds.contains(document.id));
     await saveDocuments(documents);
     for (final id in documentIds) {

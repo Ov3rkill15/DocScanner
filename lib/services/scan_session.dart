@@ -135,7 +135,8 @@ class ScanSession {
     };
     for (final name in names.toList()..sort()) {
       final path = p.join(dir.path, name);
-      final isPhoto = name.startsWith(_photoPrefix) &&
+      final isPhoto =
+          name.startsWith(_photoPrefix) &&
           name.endsWith('.jpg') &&
           !name.endsWith(_viewSuffix);
       if (isPhoto) {
@@ -214,8 +215,9 @@ class ScanSession {
   }
 
   static Future<
-          (Map<String, ScanCrop>, Map<String, ScanOwner>, Map<String, String>)>
-      _readOutlines(Directory dir) async {
+    (Map<String, ScanCrop>, Map<String, ScanOwner>, Map<String, String>)
+  >
+  _readOutlines(Directory dir) async {
     try {
       final text = await File(p.join(dir.path, 'outlines.json')).readAsString();
       final entries = (jsonDecode(text) as Map<String, dynamic>).entries;
@@ -224,12 +226,9 @@ class ScanSession {
           name: (
             corners: switch (crop['corners'] as List) {
               final List c when c.length == 4 => Point2DArray4([
-                  for (final [x, y] in c.cast<List>())
-                    Point2D(
-                      x: (x as num).toDouble(),
-                      y: (y as num).toDouble(),
-                    ),
-                ]),
+                for (final [x, y] in c.cast<List>())
+                  Point2D(x: (x as num).toDouble(), y: (y as num).toDouble()),
+              ]),
               _ => null,
             },
             quarterTurns: crop['turns'] as int,
@@ -237,13 +236,12 @@ class ScanSession {
       };
       final owners = <String, ScanOwner>{
         for (final MapEntry(key: path, value: crop) in entries)
-          if (crop['owner']
-              case [
-                final String groupId,
-                final String name,
-                final String documentId,
-                ...final rest,
-              ])
+          if (crop['owner'] case [
+            final String groupId,
+            final String name,
+            final String documentId,
+            ...final rest,
+          ])
             path: (
               groupId: groupId,
               name: name,

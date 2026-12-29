@@ -281,8 +281,9 @@ class _CameraScreenState extends State<CameraScreen>
               children: [
                 if (_camera.hasTorch)
                   IconButton(
-                    tooltip:
-                        _camera.torchOn ? 'Matikan lampu' : 'Nyalakan lampu',
+                    tooltip: _camera.torchOn
+                        ? 'Matikan lampu'
+                        : 'Nyalakan lampu',
                     color: _camera.torchOn ? AppColors.amber : _pal.ink,
                     icon: Icon(
                       _camera.torchOn ? LucideIcons.zap : LucideIcons.zapOff,

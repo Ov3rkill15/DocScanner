@@ -14,7 +14,9 @@ extern "C" {}
 const WINDOW: Duration = Duration::from_secs(2);
 
 pub fn log(message: &str) {
-    let Ok(text) = CString::new(message) else { return };
+    let Ok(text) = CString::new(message) else {
+        return;
+    };
     let info = android_LogPriority::ANDROID_LOG_INFO.0 as i32;
     unsafe { __android_log_write(info, c"DocScannerCamera".as_ptr(), text.as_ptr()) };
 }
@@ -71,7 +73,9 @@ impl Report {
     }
 
     pub fn finish(&self) {
-        let Some((slowest_fps, exposure_ms)) = self.slowest else { return };
+        let Some((slowest_fps, exposure_ms)) = self.slowest else {
+            return;
+        };
         log(&format!(
             "closed: camera {:.1} fps, slowest 2 s {slowest_fps:.1} fps at {exposure_ms:.1} ms \
              exposure, detection {:.1} ms average, {:.1} ms longest",

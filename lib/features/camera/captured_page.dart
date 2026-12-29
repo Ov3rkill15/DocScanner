@@ -26,15 +26,15 @@ class CapturedPage {
 
   /// A page that was scanned before, with what is still known about it.
   CapturedPage.known(this.path)
-      : thumbnail = null,
-        issue = PageIssue.named(ScanSession.issueOf(path));
+    : thumbnail = null,
+      issue = PageIssue.named(ScanSession.issueOf(path));
 
   /// The same page after the user set its outline. A blurred photo stays blurred.
   CapturedPage withOutlineChecked() => CapturedPage(
-        path,
-        thumbnail,
-        issue: issue == PageIssue.outline ? null : issue,
-      );
+    path,
+    thumbnail,
+    issue: issue == PageIssue.outline ? null : issue,
+  );
 
   CapturedPage withThumbnail(Uint8List thumbnail) =>
       CapturedPage(path, thumbnail, issue: issue);

@@ -45,8 +45,9 @@ void main() {
   Future<GroupTree> tree() async =>
       GroupTree(await files.loadGroups(), await files.loadDocuments());
 
-  Future<Map<String, String>> namesById() async =>
-      {for (final doc in await files.loadDocuments()) doc.id: doc.name};
+  Future<Map<String, String>> namesById() async => {
+    for (final doc in await files.loadDocuments()) doc.id: doc.name,
+  };
 
   /// Asdos > Kelas A, with three names > two documents with two and one people scanned.
   Future<void> fill() async {
@@ -69,31 +70,33 @@ void main() {
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('a deleted scan leaves the person in the group but not at home',
-      () async {
-    final group = await files.createGroup('Dokumen 1');
-    await files.saveNames(group.id, ['Aditya']);
-    await files.saveDocuments([
-      scan('a', 'Aditya', group.id),
-      scan('b', 'Orang 02', group.id, minute: 1),
-      scan('c', 'Nota', null),
-    ]);
-    for (final id in ['a', 'b', 'c']) {
-      Directory(p.join(dir.path, id)).createSync();
-      await files.removeDocument(id);
-      expect(Directory(p.join(dir.path, id)).existsSync(), isFalse);
-    }
-    final after = await tree();
-    expect(await files.loadDocuments(), isEmpty);
-    expect(
-      [for (final person in after.peopleIn(group.id)) person.name],
-      ['Aditya', 'Orang 02'],
-    );
-    expect(after[group.id]!.kept, [(name: 'Orang 02', number: 2)]);
+  test(
+    'a deleted scan leaves the person in the group but not at home',
+    () async {
+      final group = await files.createGroup('Dokumen 1');
+      await files.saveNames(group.id, ['Aditya']);
+      await files.saveDocuments([
+        scan('a', 'Aditya', group.id),
+        scan('b', 'Orang 02', group.id, minute: 1),
+        scan('c', 'Nota', null),
+      ]);
+      for (final id in ['a', 'b', 'c']) {
+        Directory(p.join(dir.path, id)).createSync();
+        await files.removeDocument(id);
+        expect(Directory(p.join(dir.path, id)).existsSync(), isFalse);
+      }
+      final after = await tree();
+      expect(await files.loadDocuments(), isEmpty);
+      expect(
+        [for (final person in after.peopleIn(group.id)) person.name],
+        ['Aditya', 'Orang 02'],
+      );
+      expect(after[group.id]!.kept, [(name: 'Orang 02', number: 2)]);
 
-    await files.forgetPerson(group.id, (name: 'orang 02', number: null));
-    expect((await tree()).peopleIn(group.id).single.name, 'Aditya');
-  });
+      await files.forgetPerson(group.id, (name: 'orang 02', number: null));
+      expect((await tree()).peopleIn(group.id).single.name, 'Aditya');
+    },
+  );
 
   group('pasted names', () {
     test('numbering, bullets and empty lines are dropped', () {
@@ -105,14 +108,18 @@ void main() {
 
     test('from a spreadsheet only the column with names is kept', () {
       expect(
-        parseNames('No\tNIM\tNama Mahasiswa\tProdi\n'
-            '1\t2101\tAditya\tTeknik Informatika\n'
-            '2\t2102\tBella\tTeknik Informatika'),
+        parseNames(
+          'No\tNIM\tNama Mahasiswa\tProdi\n'
+          '1\t2101\tAditya\tTeknik Informatika\n'
+          '2\t2102\tBella\tTeknik Informatika',
+        ),
         ['Aditya', 'Bella'],
       );
       expect(
-        parseNames('1\tA2101\tAditya\tTeknik Informatika\ta@kampus.id\n'
-            '2\t2102\tBella\tTeknik Informatika\tb@kampus.id'),
+        parseNames(
+          '1\tA2101\tAditya\tTeknik Informatika\ta@kampus.id\n'
+          '2\t2102\tBella\tTeknik Informatika\tb@kampus.id',
+        ),
         ['Aditya', 'Bella'],
       );
     });
@@ -139,8 +146,9 @@ void main() {
     expect((saved.name, saved.groupId), ('Aditya N', first.id));
     expect(saved.pages.first.issue, 'Buram', reason: 'nobody said it is fine');
     await editor.acceptCurrentPage();
-    final accepted =
-        (await files.loadDocuments()).firstWhere((d) => d.id == 'a1');
+    final accepted = (await files.loadDocuments()).firstWhere(
+      (d) => d.id == 'a1',
+    );
     expect(accepted.pages.first.issue, isNull);
   });
 
@@ -196,15 +204,18 @@ void main() {
       for (final (i, name) in names.indexed) scan('${i + 1}', name, group.id),
     ]);
     Future<List<String>> saved() async => GroupTree(
-          await files.loadGroups(),
-          await files.loadDocuments(),
-        ).documentsIn(group.id).map((d) => d.name).toList();
+      await files.loadGroups(),
+      await files.loadDocuments(),
+    ).documentsIn(group.id).map((d) => d.name).toList();
 
     await files.repairNumbers();
-    expect(
-      await saved(),
-      ['Orang 01', 'Orang 02', 'Alwan', 'Orang 04', 'Orang 05'],
-    );
+    expect(await saved(), [
+      'Orang 01',
+      'Orang 02',
+      'Alwan',
+      'Orang 04',
+      'Orang 05',
+    ]);
 
     // Later on the names are the user's own.
     final last = (await files.loadDocuments()).firstWhere((d) => d.id == '5');
@@ -216,7 +227,12 @@ void main() {
   test('someone absent is skipped, and most people decide the usual count', () {
     final all = GroupTree(
       [
-        DocGroup(id: 'g', name: 'G', names: ['A', 'B', 'C'], absent: [(name: 'b', number: null)]),
+        DocGroup(
+          id: 'g',
+          name: 'G',
+          names: ['A', 'B', 'C'],
+          absent: [(name: 'b', number: null)],
+        ),
       ],
       [
         scan('a', 'A', 'g'),
@@ -250,8 +266,11 @@ void main() {
       await fill();
       final b1 = (await files.loadDocuments()).firstWhere((d) => d.id == 'b1');
       await files.renamePerson(b1, from: 'Bella', to: 'Bella Safitri');
-      expect((await tree())[kelas.id]!.names,
-          ['Aditya', 'Bella Safitri', 'Citra']);
+      expect((await tree())[kelas.id]!.names, [
+        'Aditya',
+        'Bella Safitri',
+        'Citra',
+      ]);
       expect(await namesById(), {
         'a1': 'Aditya',
         'b1': 'Bella Safitri',
@@ -284,8 +303,10 @@ void main() {
       await fill();
       await files.dissolveGroup(kelas.id);
       final all = await tree();
-      expect(
-          all.inside(asdos.id).map((g) => g.name), ['Dokumen 1', 'Dokumen 2']);
+      expect(all.inside(asdos.id).map((g) => g.name), [
+        'Dokumen 1',
+        'Dokumen 2',
+      ]);
       expect(all.countDocuments(asdos.id), 3);
       expect(all.peopleIn(first.id).length, 3, reason: 'the list is kept');
     });
@@ -330,8 +351,9 @@ void main() {
       await settle(tester);
     }
 
-    testWidgets('home shows groups and only the documents outside them',
-        (tester) async {
+    testWidgets('home shows groups and only the documents outside them', (
+      tester,
+    ) async {
       await tester.runAsync(fill);
       await show(
         tester,
@@ -341,8 +363,11 @@ void main() {
       expect(find.text('1 grup, 3 sudah discan'), findsOneWidget);
       expect(find.text('Aditya'), findsNothing);
       expect(find.text('4'), findsWidgets, reason: 'all are counted');
-      await tester.scrollUntilVisible(find.text('Nota lama'), 200,
-          scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(
+        find.text('Nota lama'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
 
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
       await tester.pump();
@@ -351,8 +376,9 @@ void main() {
       expect(find.text('Aditya'), findsNWidgets(2), reason: 'field and card');
     });
 
-    testWidgets('names are pasted for a class and seen in its documents',
-        (tester) async {
+    testWidgets('names are pasted for a class and seen in its documents', (
+      tester,
+    ) async {
       await tester.runAsync(fill);
       await tester.runAsync(() => files.saveNames(kelas.id, []));
       await show(
@@ -366,7 +392,9 @@ void main() {
       await tester.tap(find.text('Daftar nama'));
       await settle(tester);
       await tester.enterText(
-          find.byType(TextField), '1. Aditya\n2. Bella\n3. Citra\n4. Dimas');
+        find.byType(TextField),
+        '1. Aditya\n2. Bella\n3. Citra\n4. Dimas',
+      );
       await tester.pump();
       expect(find.text('4 nama'), findsOneWidget);
       await tester.tap(find.text('Simpan daftar'));
@@ -376,13 +404,16 @@ void main() {
       await tester.tap(find.text('Dokumen 1'));
       await settle(tester);
       expect(
-          find.text('Asdos / Kelas A · 2 orang sudah discan'), findsOneWidget);
+        find.text('Asdos / Kelas A · 2 orang sudah discan'),
+        findsOneWidget,
+      );
       expect(find.text('Belum discan'), findsNWidgets(2));
       expect(find.text('Lanjut scan Citra'), findsOneWidget);
     });
 
-    testWidgets('deleting a group first offers to keep what is inside',
-        (tester) async {
+    testWidgets('deleting a group first offers to keep what is inside', (
+      tester,
+    ) async {
       await tester.runAsync(fill);
       await show(
         tester,
@@ -396,8 +427,10 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Hapus grup'));
       await settle(tester);
-      expect(find.textContaining('Isinya bisa dipindahkan ke Kelas A'),
-          findsOneWidget);
+      expect(
+        find.textContaining('Isinya bisa dipindahkan ke Kelas A'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Pindahkan isinya'));
       await settle(tester);
       expect(find.text('Dokumen 1'), findsNothing);

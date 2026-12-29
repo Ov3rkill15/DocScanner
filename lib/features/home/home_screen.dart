@@ -226,8 +226,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
 
       if (firstCheck && mounted) {
-        final paths =
-            await resumeUnsavedScan(context, _scannerChannel, _fileService);
+        final paths = await resumeUnsavedScan(
+          context,
+          _scannerChannel,
+          _fileService,
+        );
         await _loadDocuments();
         await _editScannedPages(paths);
       }
@@ -275,9 +278,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await ScanSession.release(paths);
   }
 
-  Future<void> _importFromGallery({
-    InspectorTab? autoOpenInspectorTab,
-  }) async {
+  Future<void> _importFromGallery({InspectorTab? autoOpenInspectorTab}) async {
     try {
       final picked = await _imagePicker.pickMultiImage();
       if (picked.isEmpty || !mounted) return;
@@ -373,10 +374,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final saved = await Navigator.push<dynamic>(
       context,
       AppRoutes.generateRoute(
-        RouteSettings(
-          name: AppRoutes.editor,
-          arguments: doc,
-        ),
+        RouteSettings(name: AppRoutes.editor, arguments: doc),
       ),
     );
     // A person's name is also on the list of their class.
@@ -410,8 +408,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (at < 0) return;
       saved.pages[at] = saved.pages[at].copyWith(
         recipe: saved.pages[at].recipe.copyWith(
-              signatures: result.updatedSignatures,
-            ),
+          signatures: result.updatedSignatures,
+        ),
         cachedOcr: result.updatedOcr,
       );
       saved
@@ -533,15 +531,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     List<ScanDocument> sourceDocs,
   ) async {
     final sourceIds = sourceDocs.map((d) => d.id).toSet();
-    final candidates =
-        _allDocuments.where((d) => !sourceIds.contains(d.id)).toList();
+    final candidates = _allDocuments
+        .where((d) => !sourceIds.contains(d.id))
+        .toList();
     final pal = AppPalette.of(context);
 
     if (candidates.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Belum ada dokumen lain sebagai tujuan.'),
-        ),
+        const SnackBar(content: Text('Belum ada dokumen lain sebagai tujuan.')),
       );
       return;
     }
@@ -972,19 +969,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _executePdfMerge(List<String> inputPaths) async {
     try {
       final stamp = DateFormat('ddMMM_HHmmss').format(DateTime.now());
-      final (mergedPath, publicLoc) =
-          await runWithProgress(context, 'Menggabungkan PDF', () async {
-        final merged = await _pdfService.mergePdfs(
-          inputPdfPaths: inputPaths,
-          title: 'Gabungan_$stamp',
-        );
-        final saved = await _scannerChannel.saveToDownloads(
-          sourcePath: merged.outputPath,
-          fileName: p.basename(merged.outputPath),
-          mimeType: 'application/pdf',
-        );
-        return (merged.outputPath, saved);
-      });
+      final (mergedPath, publicLoc) = await runWithProgress(
+        context,
+        'Menggabungkan PDF',
+        () async {
+          final merged = await _pdfService.mergePdfs(
+            inputPdfPaths: inputPaths,
+            title: 'Gabungan_$stamp',
+          );
+          final saved = await _scannerChannel.saveToDownloads(
+            sourcePath: merged.outputPath,
+            fileName: p.basename(merged.outputPath),
+            mimeType: 'application/pdf',
+          );
+          return (merged.outputPath, saved);
+        },
+      );
       if (!mounted) return;
       setState(() {
         _activeDockTab = 1;
@@ -999,9 +999,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             label: 'Bagikan',
             textColor: Colors.white,
             onPressed: () {
-              SharePlus.instance.share(
-                ShareParams(files: [XFile(mergedPath)]),
-              );
+              SharePlus.instance.share(ShareParams(files: [XFile(mergedPath)]));
             },
           ),
           content: Text(
@@ -1025,12 +1023,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _mergeSelectedLibraryDocumentsToExport() async {
-    final selectedDocs =
-        _allDocuments.where((d) => _selectedDocIds.contains(d.id)).toList();
+    final selectedDocs = _allDocuments
+        .where((d) => _selectedDocIds.contains(d.id))
+        .toList();
     if (selectedDocs.isEmpty) return;
-    final combinedPages = [
-      for (final d in selectedDocs) ...d.pages,
-    ];
+    final combinedPages = [for (final d in selectedDocs) ...d.pages];
     if (combinedPages.isEmpty) return;
 
     final initialTitle =
@@ -1226,11 +1223,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 },
               ),
               ListTile(
-                leading: Icon(
-                  LucideIcons.scanText,
-                  size: 20,
-                  color: pal.sage,
-                ),
+                leading: Icon(LucideIcons.scanText, size: 20, color: pal.sage),
                 title: Text(
                   'Jalankan Inspektur OCR',
                   style: AppTheme.jakarta(
@@ -1245,11 +1238,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 },
               ),
               ListTile(
-                leading: Icon(
-                  LucideIcons.penTool,
-                  size: 20,
-                  color: pal.sage,
-                ),
+                leading: Icon(LucideIcons.penTool, size: 20, color: pal.sage),
                 title: Text(
                   'Bubuhkan Tanda Tangan',
                   style: AppTheme.jakarta(
@@ -1264,11 +1253,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 },
               ),
               ListTile(
-                leading: Icon(
-                  LucideIcons.tag,
-                  size: 20,
-                  color: pal.amberLabel,
-                ),
+                leading: Icon(LucideIcons.tag, size: 20, color: pal.amberLabel),
                 title: Text(
                   'Kelola Kategori & Tag',
                   style: AppTheme.jakarta(
@@ -1343,11 +1328,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 },
               ),
               ListTile(
-                leading: Icon(
-                  LucideIcons.trash2,
-                  size: 20,
-                  color: pal.danger,
-                ),
+                leading: Icon(LucideIcons.trash2, size: 20, color: pal.danger),
                 title: Text(
                   'Hapus Dokumen',
                   style: AppTheme.jakarta(
@@ -1393,9 +1374,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             fontWeight: FontWeight.w600,
             color: pal.ink,
           ),
-          decoration: const InputDecoration(
-            hintText: 'Masukkan nama dokumen',
-          ),
+          decoration: const InputDecoration(hintText: 'Masukkan nama dokumen'),
         ),
         actions: [
           TextButton(
@@ -1527,8 +1506,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               decoration: BoxDecoration(
                 color: pal.sheet,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
                 border: Border(top: BorderSide(color: pal.border)),
               ),
               child: SafeArea(
@@ -1567,8 +1547,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             style: FilledButton.styleFrom(
                               backgroundColor: pal.accent,
                               minimumSize: const Size(76, 40),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
                             ),
                             child: const Text('Selesai'),
                           ),
@@ -1595,8 +1576,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 style: AppTheme.jakarta(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color:
-                                      selectedCat == cat ? pal.canvas : pal.ink,
+                                  color: selectedCat == cat
+                                      ? pal.canvas
+                                      : pal.ink,
                                 ),
                               ),
                               selected: selectedCat == cat,
@@ -1681,8 +1663,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               onPressed: addTagFromInput,
                               style: FilledButton.styleFrom(
                                 backgroundColor: pal.sage,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 16),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
                               ),
                               child: const Icon(LucideIcons.plus, size: 19),
                             ),
@@ -1710,8 +1693,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 style: AppTheme.jakarta(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color:
-                                      doc.hasTag(preset) ? pal.canvas : pal.ink,
+                                  color: doc.hasTag(preset)
+                                      ? pal.canvas
+                                      : pal.ink,
                                 ),
                               ),
                               selected: doc.hasTag(preset),
@@ -1869,8 +1853,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildLibraryTab(AppPalette pal) {
-    final searchedDocs =
-        _fileService.searchDocuments(_allDocuments, _searchQuery);
+    final searchedDocs = _fileService.searchDocuments(
+      _allDocuments,
+      _searchQuery,
+    );
     final allCustomTags = _fileService.collectAllTags(_allDocuments);
     final visibleDocs = _computeVisibleDocuments();
     final groups = _groups.inside(null);
@@ -1899,9 +1885,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
-          SliverToBoxAdapter(
-            child: _buildQuickToolsBentoStrip(pal),
-          ),
+          SliverToBoxAdapter(child: _buildQuickToolsBentoStrip(pal)),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: 18),
@@ -1973,51 +1957,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   List<Widget> _buildGroupSection(AppPalette pal, List<DocGroup> groups) => [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Grup',
-                    style: AppTheme.jakarta(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: pal.ink,
-                    ),
-                  ),
+    SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Grup',
+                style: AppTheme.jakarta(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: pal.ink,
                 ),
-                TextButton(
-                  onPressed: _createGroup,
-                  child: Text(
-                    'Grup baru',
-                    style: AppTheme.jakarta(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: pal.accent,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          sliver: SliverList.builder(
-            itemCount: groups.length,
-            itemBuilder: (_, i) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: LibraryTile.group(
-                groups[i],
-                _groups,
-                onTap: () => _openGroup(groups[i].id),
               ),
             ),
+            TextButton(
+              onPressed: _createGroup,
+              child: Text(
+                'Grup baru',
+                style: AppTheme.jakarta(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: pal.accent,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      sliver: SliverList.builder(
+        itemCount: groups.length,
+        itemBuilder: (_, i) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: LibraryTile.group(
+            groups[i],
+            _groups,
+            onTap: () => _openGroup(groups[i].id),
           ),
         ),
-      ];
+      ),
+    ),
+  ];
 
   /// Wraps each DocCard in DragTarget + LongPressDraggable (when >= 2 docs & not in batch select mode)
   /// so users can drag any photo/scan card directly onto another document card to merge pages!
@@ -2134,10 +2118,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
-          childWhenDragging: Opacity(
-            opacity: 0.35,
-            child: cardWidget,
-          ),
+          childWhenDragging: Opacity(opacity: 0.35, child: cardWidget),
           child: cardWidget,
         );
       },
@@ -2288,11 +2269,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: SizedBox(
                 width: 48,
                 height: 48,
-                child: Icon(
-                  LucideIcons.settings,
-                  size: 22,
-                  color: pal.ink,
-                ),
+                child: Icon(LucideIcons.settings, size: 22, color: pal.ink),
               ),
             ),
           ),
@@ -2382,11 +2359,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     return Row(
       children: [
-        Icon(
-          LucideIcons.shieldCheck,
-          size: 14,
-          color: pal.sage,
-        ),
+        Icon(LucideIcons.shieldCheck, size: 14, color: pal.sage),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
@@ -2502,10 +2475,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildCategoryPills(
-    List<ScanDocument> searchedDocs,
-    AppPalette pal,
-  ) {
+  Widget _buildCategoryPills(List<ScanDocument> searchedDocs, AppPalette pal) {
     final activeBg = pal.ink;
     return SizedBox(
       height: 44,
@@ -2527,8 +2497,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               behavior: HitTestBehavior.opaque,
               onTap: () => setState(() => _selectedCategory = cat),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: isSelected ? activeBg : pal.track,
                   borderRadius: BorderRadius.circular(999),
@@ -2590,8 +2562,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
-                color:
-                    isSelected ? pal.amber : pal.amber.withValues(alpha: 0.14),
+                color: isSelected
+                    ? pal.amber
+                    : pal.amber.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Row(
@@ -2608,11 +2581,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   if (isSelected) ...[
                     const SizedBox(width: 4),
-                    const Icon(
-                      LucideIcons.x,
-                      size: 12,
-                      color: Colors.white,
-                    ),
+                    const Icon(LucideIcons.x, size: 12, color: Colors.white),
                   ],
                 ],
               ),
@@ -2697,8 +2666,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       mode.label,
                       style: AppTheme.jakarta(
                         fontSize: 13.5,
-                        fontWeight:
-                            mode == _sortBy ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: mode == _sortBy
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                         color: pal.ink,
                       ),
                     ),
@@ -2722,11 +2692,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Icon(
-                    LucideIcons.chevronDown,
-                    size: 15,
-                    color: pal.body,
-                  ),
+                  Icon(LucideIcons.chevronDown, size: 15, color: pal.body),
                 ],
               ),
             ),
@@ -3274,11 +3240,7 @@ class _FloatingDockTabButton extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                size: 22,
-                color: color,
-              ),
+              Icon(icon, size: 22, color: color),
               const SizedBox(height: 2),
               Text(
                 label,
@@ -3353,11 +3315,7 @@ class _ThemedActionTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(
-                LucideIcons.chevronRight,
-                size: 18,
-                color: pal.mute,
-              ),
+              Icon(LucideIcons.chevronRight, size: 18, color: pal.mute),
             ],
           ),
         ),

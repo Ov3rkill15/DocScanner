@@ -23,13 +23,14 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (_) async => folder.path,
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => folder.path,
+        );
   });
 
-  testWidgets('only one home screen exists after the app starts',
-      (tester) async {
+  testWidgets('only one home screen exists after the app starts', (
+    tester,
+  ) async {
     await tester.pumpWidget(const DocScannerApp());
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -37,8 +38,9 @@ void main() {
     expect(find.byType(HomeScreen, skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('the merge menu opens before the PDF list is read',
-      (tester) async {
+  testWidgets('the merge menu opens before the PDF list is read', (
+    tester,
+  ) async {
     final library = _SlowLibrary();
     late BuildContext context;
     await tester.pumpWidget(

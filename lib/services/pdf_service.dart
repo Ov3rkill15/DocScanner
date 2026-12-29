@@ -20,9 +20,9 @@ class PdfService {
     FileService? fileService,
     OcrService? ocrService,
     NativeScannerChannel? nativeChannel,
-  })  : _fileService = fileService ?? FileService(),
-        _ocrService = ocrService ?? OcrService(),
-        _nativeChannel = nativeChannel ?? NativeScannerChannel();
+  }) : _fileService = fileService ?? FileService(),
+       _ocrService = ocrService ?? OcrService(),
+       _nativeChannel = nativeChannel ?? NativeScannerChannel();
 
   /// Live slider size & effective DPI estimation via Rust header inspection.
   Future<rust_pdf.PdfSizeEstimate> estimatePdfSize({
@@ -87,8 +87,8 @@ class PdfService {
         showPageNumbers: showPageNumbers,
         watermarkText:
             (watermarkText != null && watermarkText.trim().isNotEmpty)
-                ? watermarkText.trim()
-                : null,
+            ? watermarkText.trim()
+            : null,
         makeSearchable: makeSearchable,
       ),
       outputPath: resolvedOutput,

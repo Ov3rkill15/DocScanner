@@ -68,16 +68,17 @@ class _MergePdfSheetState extends State<MergePdfSheet> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Gagal mengimpor PDF: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal mengimpor PDF: $e')));
     } finally {
       if (mounted) setState(() => _importing = false);
     }
   }
 
   void _toggle(String path) => setState(() {
-        if (!_selected.remove(path)) _selected.add(path);
-      });
+    if (!_selected.remove(path)) _selected.add(path);
+  });
 
   @override
   Widget build(BuildContext context) {

@@ -140,11 +140,9 @@ Future<List<String>> resumeUnsavedScan(
   if (resume != true) return const [];
   for (final MapEntry(key: owner, value: theirs) in owned.entries) {
     try {
-      await savePerson(
-        files,
-        owner,
-        [for (final path in theirs) CapturedPage.known(path)],
-      );
+      await savePerson(files, owner, [
+        for (final path in theirs) CapturedPage.known(path),
+      ]);
     } catch (e) {
       // The photos stay, so they are offered again next time.
       debugPrint('resumeUnsavedScan: $e');

@@ -16,12 +16,11 @@ class _Pdf extends PdfService {
     required List<PageEditRecipe> recipes,
     required double targetSizeMb,
     required bool makeSearchable,
-  }) async =>
-      rust.PdfSizeEstimate(
-        estimatedBytes: BigInt.from(1024 * 1024 * recipes.length),
-        effectiveDpi: 140,
-        pageCount: recipes.length,
-      );
+  }) async => rust.PdfSizeEstimate(
+    estimatedBytes: BigInt.from(1024 * 1024 * recipes.length),
+    effectiveDpi: 140,
+    pageCount: recipes.length,
+  );
 
   @override
   Future<rust.PdfBuildResult> buildPdfFromPages({
@@ -50,8 +49,7 @@ class _Channel extends NativeScannerChannel {
     required String sourcePath,
     required String fileName,
     String mimeType = 'application/pdf',
-  }) async =>
-      'Download';
+  }) async => 'Download';
 }
 
 void main() {
@@ -96,14 +94,8 @@ void main() {
     await open(tester);
     await tester.tap(find.text('Pilih halaman'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Dari'),
-      '2',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Sampai'),
-      '3',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Dari'), '2');
+    await tester.enterText(find.widgetWithText(TextField, 'Sampai'), '3');
     await tester.pumpAndSettle();
     expect(find.textContaining('2 dari 4 halaman'), findsOneWidget);
     expect(find.textContaining('2.00 MB'), findsOneWidget);

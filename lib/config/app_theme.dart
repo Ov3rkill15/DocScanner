@@ -209,9 +209,8 @@ class AppRadius {
   static BorderRadius get cardRadius => BorderRadius.circular(lg);
   static BorderRadius get buttonRadius => BorderRadius.circular(full);
   static BorderRadius get chipRadius => BorderRadius.circular(full);
-  static BorderRadius get sheetRadius => const BorderRadius.vertical(
-        top: Radius.circular(xxl),
-      );
+  static BorderRadius get sheetRadius =>
+      const BorderRadius.vertical(top: Radius.circular(xxl));
 }
 
 class AppSpacing {
@@ -238,7 +237,8 @@ class AppTheme {
     double? letterSpacing,
     bool tabular = false,
   }) {
-    final effectiveTracking = letterSpacing ??
+    final effectiveTracking =
+        letterSpacing ??
         ((fontSize >= 17 && fontWeight.value >= FontWeight.w700.value)
             ? -0.02 * fontSize
             : 0.0);
@@ -419,8 +419,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.surface,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         labelStyle: jakarta(
           color: p.body,
           fontSize: 13.5,
@@ -450,10 +452,7 @@ class AppTheme {
         shape: const StadiumBorder(),
         showCheckmark: false,
       ),
-      dividerTheme: DividerThemeData(
-        color: p.border,
-        thickness: 1,
-      ),
+      dividerTheme: DividerThemeData(color: p.border, thickness: 1),
       dialogTheme: DialogThemeData(
         backgroundColor: p.sheet,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
@@ -591,8 +590,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.surface,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         labelStyle: jakarta(
           color: p.body,
           fontSize: 13.5,
@@ -622,10 +623,7 @@ class AppTheme {
         shape: const StadiumBorder(),
         showCheckmark: false,
       ),
-      dividerTheme: DividerThemeData(
-        color: p.border,
-        thickness: 1,
-      ),
+      dividerTheme: DividerThemeData(color: p.border, thickness: 1),
       dialogTheme: DialogThemeData(
         backgroundColor: p.sheet,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),

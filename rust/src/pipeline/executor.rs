@@ -13,7 +13,11 @@ pub const FULL_PHOTOS_AT_ONCE: usize = 3;
 /// Whether this size needs every pixel of the photo. A crop enlarges part of the picture, so it
 /// needs the full photo sooner.
 pub fn needs_full_photo(recipe: &PageEditRecipe, max_dimension: Option<u32>) -> bool {
-    let enough = if recipe.crop_quad.is_some() { 1600 } else { VIEW_SIDE };
+    let enough = if recipe.crop_quad.is_some() {
+        1600
+    } else {
+        VIEW_SIDE
+    };
     max_dimension.is_none_or(|max_dim| max_dim > enough)
 }
 

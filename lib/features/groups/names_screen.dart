@@ -50,8 +50,9 @@ class _NamesScreenState extends State<NamesScreen> {
   Widget build(BuildContext context) {
     final pal = AppPalette.of(context);
     final seen = <String>{};
-    final twins =
-        _names.where((name) => !seen.add(name.trim().toLowerCase())).length;
+    final twins = _names
+        .where((name) => !seen.add(name.trim().toLowerCase()))
+        .length;
     return PopScope(
       canPop: !_isChanged,
       onPopInvokedWithResult: (didPop, _) {
@@ -109,8 +110,9 @@ class _NamesScreenState extends State<NamesScreen> {
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
-                  onPressed:
-                      _isChanged ? () => Navigator.pop(context, _names) : null,
+                  onPressed: _isChanged
+                      ? () => Navigator.pop(context, _names)
+                      : null,
                   child: const Text('Simpan daftar'),
                 ),
               ],
