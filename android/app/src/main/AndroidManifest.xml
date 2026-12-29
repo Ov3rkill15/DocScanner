@@ -1,5 +1,31 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- ML Kit brings this along to send usage data to Google. The app itself needs no internet:
+         text recognition and its model are in the APK, and Google's document scanner runs inside
+         Google Play services. Without it ML Kit keeps working and its sender only logs an error.
+         That sender does ask whether there is a network, so ACCESS_NETWORK_STATE stays.
+         The debug and profile manifests ask for INTERNET again, for hot reload. -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+
+    <!-- open_filex brings these along for files elsewhere on the phone. The app only opens its own
+         files, through a FileProvider. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.READ_MEDIA_IMAGES"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.READ_MEDIA_VIDEO"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.READ_MEDIA_AUDIO"
+        tools:node="remove" />
+
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
