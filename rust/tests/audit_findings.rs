@@ -1,9 +1,8 @@
 //! Reproduces findings of docs/AUDIT.md in the Rust code. The number in each name is the finding.
-//! These tests describe the wanted behaviour and FAIL on the current code.
 use docscanner_core::api::imaging_api::{DocumentFilter, PageEditRecipe};
 use docscanner_core::api::pdf_api::{build_pdf, PdfExportOptions};
 use image::{Rgb, RgbImage};
-use lopdf::Document;
+use lopdf::{decode_text_string, Document};
 
 fn pdf(title: &str, filter: DocumentFilter) -> Document {
     let dir = tempfile::tempdir().unwrap();
@@ -37,20 +36,22 @@ fn pdf(title: &str, filter: DocumentFilter) -> Document {
 
 #[test]
 fn b08_the_title_of_a_pdf_reads_like_its_name() {
-    let document = pdf("Tugas (1)", DocumentFilter::Original);
-    let info = document
-        .trailer
-        .get(b"Info")
-        .and_then(|id| id.as_reference())
-        .unwrap();
-    let title = document
-        .get_dictionary(info)
-        .unwrap()
-        .get(b"Title")
-        .unwrap()
-        .as_str()
-        .unwrap();
-    assert_eq!(String::from_utf8_lossy(title), "Tugas (1)");
+    for name in [
+        "Tugas (1)",
+        "Tugas 1) a\\b (",
+        "Résumé",
+        "Berkas Ma\u{2019}ruf \u{2013} \u{201C}asli\u{201D}",
+        "Rapor 🎓",
+    ] {
+        let document = pdf(name, DocumentFilter::Original);
+        let info = document
+            .trailer
+            .get(b"Info")
+            .and_then(|id| id.as_reference())
+            .unwrap();
+        let title = document.get_dictionary(info).unwrap().get(b"Title");
+        assert_eq!(decode_text_string(title.unwrap()).unwrap(), name);
+    }
 }
 
 #[test]

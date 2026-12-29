@@ -1,11 +1,11 @@
 use crate::error::DocError;
-use image::codecs::jpeg::JpegEncoder;
-use image::{ColorType, DynamicImage, RgbImage};
+use image::{DynamicImage, RgbImage};
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
+use turbojpeg::{Compressor, PixelFormat, Subsamp};
 use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
@@ -49,6 +49,16 @@ pub fn has_stored_view(source: &str) -> bool {
 /// Upright picture of at most `VIEW_SIDE`, for everything shown on screen. Reads a stored working
 /// copy when there is one, which is several times faster than opening the full photo.
 pub fn load_view(source: &str) -> Result<Arc<RgbImage>, DocError> {
+    open_view(source, true)
+}
+
+/// Like `load_view`, for a caller that goes through many photos. It does not keep the picture, so
+/// that the ones on screen stay in memory.
+pub fn load_view_once(source: &str) -> Result<Arc<RgbImage>, DocError> {
+    open_view(source, false)
+}
+
+fn open_view(source: &str, remember: bool) -> Result<Arc<RgbImage>, DocError> {
     let meta = fs::metadata(source).map_err(|_| DocError::FileNotFound(source.to_string()))?;
     let (file_len, modified) = (meta.len(), meta.modified().ok());
     {
@@ -76,7 +86,9 @@ pub fn load_view(source: &str) -> Result<Arc<RgbImage>, DocError> {
         }
     };
     let image = Arc::new(image);
-    remember_view(source, file_len, modified, Arc::clone(&image));
+    if remember {
+        remember_view(source, file_len, modified, Arc::clone(&image));
+    }
     Ok(image)
 }
 
@@ -120,7 +132,11 @@ pub fn get_image_dimensions_impl(path_str: &str) -> Result<(u32, u32), DocError>
     if !path.exists() {
         return Err(DocError::FileNotFound(path_str.to_string()));
     }
-    let (w, h) = image::image_dimensions(path)
+    // The name of a file does not always tell its format.
+    let (w, h) = image::ImageReader::open(path)
+        .and_then(|reader| reader.with_guessed_format())
+        .map_err(|e| DocError::IoError(format!("{}: {}", path_str, e)))?
+        .into_dimensions()
         .map_err(|e| DocError::DecodeFailed(format!("{}: {}", path_str, e)))?;
     let orientation = read_exif_orientation(path);
     if (5..=8).contains(&orientation) {
@@ -131,23 +147,19 @@ pub fn get_image_dimensions_impl(path_str: &str) -> Result<(u32, u32), DocError>
 }
 
 /// Normalizes an RgbImage according to EXIF orientation tag 1..=8.
-pub fn apply_exif_orientation(img: RgbImage, orientation: u32) -> RgbImage {
-    match orientation {
-        2 => image::imageops::flip_horizontal(&img),
-        3 => image::imageops::rotate180(&img),
-        4 => image::imageops::flip_vertical(&img),
-        5 => {
-            let flipped = image::imageops::flip_horizontal(&img);
-            image::imageops::rotate270(&flipped)
-        }
-        6 => image::imageops::rotate90(&img),
-        7 => {
-            let flipped = image::imageops::flip_horizontal(&img);
-            image::imageops::rotate90(&flipped)
-        }
-        8 => image::imageops::rotate270(&img),
-        _ => img,
+pub fn apply_exif_orientation(mut img: RgbImage, orientation: u32) -> RgbImage {
+    use image::imageops;
+    if matches!(orientation, 2 | 5 | 7) {
+        imageops::flip_horizontal_in_place(&mut img);
     }
+    match orientation {
+        3 => imageops::rotate180_in_place(&mut img),
+        4 => imageops::flip_vertical_in_place(&mut img),
+        5 | 8 => return imageops::rotate270(&img),
+        6 | 7 => return imageops::rotate90(&img),
+        _ => {}
+    }
+    img
 }
 
 /// Decodes JPEG (via SIMD zune-jpeg) or PNG/WebP (via image crate) into an owned upright RgbImage.
@@ -178,20 +190,51 @@ pub fn decode_rgb_upright_uncached(path_str: &str) -> Result<RgbImage, DocError>
     Ok(apply_exif_orientation(dyn_img.to_rgb8(), orientation))
 }
 
-/// Encodes an RgbImage to an in-memory JPEG buffer at the specified quality (1..=100).
+/// Whether no pixel has a colour, as after the grayscale and black-and-white filters.
+pub fn is_gray(img: &RgbImage) -> bool {
+    // Looking at a block at once lets the compiler use SIMD.
+    img.as_raw().chunks(3 * 1024).all(|block| {
+        let differs = |diff, [r, g, b]: &[u8; 3]| diff | (r ^ g) | (g ^ b);
+        block.as_chunks().0.iter().fold(0, differs) == 0
+    })
+}
+
+/// Encodes a picture as JPEG at the given quality (1..=100). One without colour is stored as
+/// grayscale, which looks the same and is smaller.
 pub fn encode_jpeg_bytes(img: &RgbImage, quality: u8) -> Result<Vec<u8>, DocError> {
-    let q = quality.clamp(1, 100);
-    let mut out = Vec::with_capacity((img.width() as usize * img.height() as usize) / 4 + 1024);
-    let mut encoder = JpegEncoder::new_with_quality(&mut out, q);
-    encoder
-        .encode(
-            img.as_raw(),
-            img.width(),
-            img.height(),
-            ColorType::Rgb8.into(),
-        )
-        .map_err(|e| DocError::IoError(format!("Gagal mengenkode JPEG: {}", e)))?;
-    Ok(out)
+    encode_jpeg(img, quality, is_gray(img))
+}
+
+/// Like `encode_jpeg_bytes`, for a caller that knows whether the picture `is_gray`.
+pub fn encode_jpeg(img: &RgbImage, quality: u8, gray: bool) -> Result<Vec<u8>, DocError> {
+    encode(img, quality, gray, false)
+}
+
+/// Like `encode_jpeg`, but about 5% smaller with the same pixels, and half as large for a nearly
+/// empty page. Takes twice as long.
+pub fn encode_jpeg_small(img: &RgbImage, quality: u8, gray: bool) -> Result<Vec<u8>, DocError> {
+    encode(img, quality, gray, true)
+}
+
+fn encode(img: &RgbImage, quality: u8, gray: bool, small: bool) -> Result<Vec<u8>, DocError> {
+    // Colour is kept at full resolution, because thin coloured text turns pale otherwise.
+    let subsamp = if gray { Subsamp::Gray } else { Subsamp::None };
+    let width = img.width() as usize;
+    let pixels = turbojpeg::Image {
+        pixels: img.as_raw().as_slice(),
+        width,
+        pitch: width * 3,
+        height: img.height() as usize,
+        format: PixelFormat::RGB,
+    };
+    let encode = || {
+        let mut compressor = Compressor::new()?;
+        compressor.set_quality(quality.clamp(1, 100).into())?;
+        compressor.set_subsamp(subsamp)?;
+        compressor.set_optimize(small)?;
+        compressor.compress_to_vec(pixels)
+    };
+    encode().map_err(|e| DocError::IoError(format!("Gagal mengenkode JPEG: {}", e)))
 }
 
 /// Atomically writes an RgbImage to disk as a JPEG via a temporary file rename.
@@ -228,6 +271,12 @@ mod tests {
 
         let dims = get_image_dimensions_impl(img_path.to_str().unwrap()).expect("read dims");
         assert_eq!(dims, (320, 240));
+
+        // A PNG with the wrong name.
+        img.save(dir.path().join("sample.png")).unwrap();
+        fs::rename(dir.path().join("sample.png"), &img_path).unwrap();
+        let dims = get_image_dimensions_impl(img_path.to_str().unwrap()).unwrap();
+        assert_eq!(dims, (320, 240));
     }
 
     #[test]
@@ -249,6 +298,83 @@ mod tests {
         let fresh = load_view(&path).unwrap();
         assert_eq!(fresh.width(), VIEW_SIDE);
         assert!(fresh.get_pixel(5, 5)[0].abs_diff(120) < 5);
+    }
+
+    /// Mean squared error against the picture that was encoded.
+    fn error(img: &RgbImage, jpeg: &[u8]) -> f64 {
+        let back = image::load_from_memory(jpeg).unwrap().to_rgb8();
+        let sum: f64 = img
+            .as_raw()
+            .iter()
+            .zip(back.as_raw())
+            .map(|(&a, &b)| (f64::from(a) - f64::from(b)).powi(2))
+            .sum();
+        sum / img.as_raw().len() as f64
+    }
+
+    #[test]
+    fn thin_coloured_text_is_as_sharp_as_with_the_encoder_of_the_image_crate() {
+        let img = RgbImage::from_fn(400, 300, |x, y| {
+            let ink = (x / 2 + y / 3) % 5 == 0 && y % 20 < 12;
+            match (ink, x < 200) {
+                (false, _) => Rgb([250, 248, 240]),
+                (true, true) => Rgb([200, 20, 30]),
+                (true, false) => Rgb([20, 40, 190]),
+            }
+        });
+        for quality in [38, 60, 78, 90] {
+            let new = encode_jpeg_bytes(&img, quality).unwrap();
+            let mut old = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut old, quality)
+                .encode_image(&img)
+                .unwrap();
+            assert!(error(&img, &new) <= error(&img, &old) * 1.02);
+            assert!(new.len() as f64 <= old.len() as f64 * 1.02);
+        }
+    }
+
+    #[test]
+    fn a_picture_without_colour_is_stored_as_grayscale() {
+        let mut img = RgbImage::from_fn(90, 70, |x, y| Rgb([((x * y) % 256) as u8; 3]));
+        let color = |img: &RgbImage| {
+            let jpeg = encode_jpeg_bytes(img, 95).unwrap();
+            image::load_from_memory(&jpeg).unwrap().color()
+        };
+        assert_eq!(color(&img), image::ColorType::L8);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gray.jpg").to_string_lossy().into_owned();
+        write_jpeg_to_path(&img, &path, 95).unwrap();
+        let back = decode_rgb_upright_uncached(&path).unwrap();
+        assert_eq!(back.dimensions(), (90, 70));
+        assert!(is_gray(&back));
+
+        // One coloured pixel, such as from a signature, is enough to keep the colour.
+        img.put_pixel(89, 69, Rgb([10, 10, 11]));
+        assert_eq!(color(&img), image::ColorType::Rgb8);
+    }
+
+    #[test]
+    fn every_orientation_is_turned_upright() {
+        // The letters of the upright picture, as they are stored for each orientation.
+        let stored = [
+            (1, 3, "abcdef"),
+            (2, 3, "cbafed"),
+            (3, 3, "fedcba"),
+            (4, 3, "defabc"),
+            (5, 2, "adbecf"),
+            (6, 2, "cfbead"),
+            (7, 2, "fcebda"),
+            (8, 2, "daebfc"),
+        ];
+        for (orientation, width, letters) in stored {
+            let pixels = letters.bytes().flat_map(|c| [c; 3]).collect();
+            let img = RgbImage::from_raw(width, 6 / width, pixels).unwrap();
+            let upright = apply_exif_orientation(img, orientation);
+            assert_eq!(upright.dimensions(), (3, 2));
+            let read: String = upright.pixels().map(|p| p[0] as char).collect();
+            assert_eq!(read, "abcdef", "orientation {orientation}");
+        }
     }
 
     #[test]
