@@ -147,7 +147,26 @@ fn open_or_restore(path: &Path) -> Result<Connection, DocError> {
 
 /// Opens and checks a library. Damage is reported as an error for which `is_damage` holds.
 fn connect(path: &Path) -> rusqlite::Result<Connection> {
+    connect_with(path, false).or_else(|error| {
+        let is_full = matches!(
+            error.sqlite_error_code(),
+            Some(ErrorCode::DiskFull | ErrorCode::SystemIoFailure | ErrorCode::CannotOpen)
+        );
+        if is_full && path.exists() {
+            connect_with(path, true)
+        } else {
+            Err(error)
+        }
+    })
+}
+
+/// `alone` works without the file that connections share, for which a full phone has no space. So
+/// the library can still be read there.
+fn connect_with(path: &Path, alone: bool) -> rusqlite::Result<Connection> {
     let connection = Connection::open(path)?;
+    if alone {
+        connection.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+    }
     connection.busy_timeout(Duration::from_secs(10))?;
     let _: String = connection.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
     // A finished save survives an empty battery.

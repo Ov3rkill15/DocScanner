@@ -437,6 +437,9 @@ class FileService {
         } else {
           _renamePlace(tree, tree.listOwner(id)!, place, name);
         }
+      } else if (names.any((other) => GroupTree.sameName(other, name))) {
+        // Now they are someone on the list, and get that place if it is free.
+        saved.number = null;
       }
     }
     saved
@@ -899,6 +902,12 @@ class FileService {
     return _legacyGeneratedSuffixes.any((s) => base.endsWith(s));
   }
 
+  /// Exported files and signatures are the user's, whatever they are called. Only what a stopped
+  /// compression left there is not.
+  static bool _isOwnFile(String path) =>
+      const {'exports', 'signatures'}.contains(p.split(path).first) &&
+      !path.endsWith('_compressed.tmp');
+
   Future<Set<String>> _referencedPaths() async {
     final docs = await loadDocuments();
     final referenced = <String>{};
@@ -939,6 +948,7 @@ class FileService {
     final base = await storageDir;
     await for (final entity in base.list(recursive: true)) {
       if (entity is File &&
+          !_isOwnFile(p.relative(entity.path, from: base.path)) &&
           _isLegacyGeneratedVariant(entity.path) &&
           !referenced.contains(p.normalize(entity.path))) {
         orphaned.add(entity);

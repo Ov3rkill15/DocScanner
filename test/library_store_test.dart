@@ -43,13 +43,19 @@ class _Faulty implements RustLibApi {
   bool canDiscard = true;
   bool losesOne = false;
 
+  /// SQLite makes the file before it notices that there is no space.
+  bool isFull = false;
+
   void _check(bool works) {
     if (!works) throw StateError('no space');
   }
 
   @override
-  Future<LibraryState> crateApiLibraryApiLibraryOpen({required String path}) =>
-      realRust.crateApiLibraryApiLibraryOpen(path: path);
+  Future<LibraryState> crateApiLibraryApiLibraryOpen({required String path}) {
+    if (!isFull) return realRust.crateApiLibraryApiLibraryOpen(path: path);
+    File(path).createSync();
+    throw StateError('database or disk is full');
+  }
 
   @override
   Future<void> crateApiLibraryApiLibraryReplace({
@@ -278,6 +284,22 @@ void main() {
       });
     }
 
+    test(
+      'a full phone keeps using the lists, also at the next start',
+      () async {
+        await writeLists();
+        final faulty = _Faulty()..isFull = true;
+        for (var start = 0; start < 2; start++) {
+          useFaulty(faulty);
+          expect(await names(), ['A', 'Dokumen b', 'KTP lama']);
+          expect(isThere('library.db'), isFalse);
+        }
+        useFaulty(faulty..isFull = false);
+        expect(await names(), ['A', 'Dokumen b', 'KTP lama']);
+        expect(isThere('library.db'), isTrue);
+      },
+    );
+
     test('a stop before the lists are renamed keeps later changes', () async {
       await writeLists();
       await files.loadDocuments();
@@ -362,6 +384,34 @@ void main() {
       expect(FileService.takeRecoveryNotice(), isNull);
     });
 
+    test(
+      'pages added since the backup come back, deleted ones do not',
+      () async {
+        await prepare();
+        File(p.join(dir.path, 'a', 'orig_deleted.jpg'))
+          ..writeAsStringSync('x')
+          ..setLastModifiedSync(DateTime(2026));
+        final store = RustLibraryStore(
+          dir.path,
+          onRepair: fail,
+          rust: realRust,
+        );
+        expect(await store.backUp(), isTrue);
+        File(p.join(dir.path, 'a', 'orig_new.jpg'))
+          ..writeAsStringSync('new')
+          ..setLastModifiedSync(DateTime.now().add(const Duration(minutes: 1)));
+        await restart();
+        corrupt('library.db');
+
+        final a = (await files.loadDocuments()).firstWhere((d) => d.id == 'a');
+        expect([for (final page in a.pages) page.id], ['p_a', 'new']);
+        expect(
+          FileService.takeRecoveryNotice(),
+          contains('1 foto ditambahkan lagi'),
+        );
+      },
+    );
+
     test('photos bring documents back when there is no backup', () async {
       await prepare();
       final photos = Directory(p.join(dir.path, 'b'));
@@ -396,6 +446,20 @@ void main() {
       expect((await files.loadGroups()).single.names, ['A', 'B', 'C']);
     });
   });
+
+  test(
+    'clearing the cache keeps exported files, whatever their name',
+    () async {
+      final folder = await files.getExportedPdfsDirectory();
+      final own = File(p.join(folder.path, 'skripsi_compressed.pdf'))
+        ..writeAsStringSync('own');
+      final left = File(p.join(folder.path, 'x_compressed.tmp'))
+        ..writeAsStringSync('left');
+      await files.cleanupOrphanedCache();
+      expect(own.existsSync(), isTrue);
+      expect(left.existsSync(), isFalse);
+    },
+  );
 
   test('a folder left by a deleted document stays away', () async {
     await files.saveDocument(document('a'));

@@ -25,14 +25,21 @@ Future<LibraryStore> openLibrary(
   bool backsUp = true,
 }) async {
   final old = JsonLibraryStore(folder, onRepair: onRepair);
+  final database = File(p.join(folder, 'library.db'));
+  final hadDatabase = database.existsSync() && database.lengthSync() > 0;
   final RustLibraryStore store;
   final LibraryState state;
   try {
     store = RustLibraryStore(folder, onRepair: onRepair, rust: rust);
     state = await store.open();
   } catch (e) {
-    // A database that is there may be newer than the lists.
-    if (File(p.join(folder, 'library.db')).existsSync()) rethrow;
+    // A database that was there may be newer than the lists.
+    if (hadDatabase || !old.exists) rethrow;
+    // On a full phone an empty one is left behind, which must not count as a library next time.
+    for (final ending in ['', '-wal', '-shm']) {
+      final file = File('${database.path}$ending');
+      if (file.existsSync()) file.deleteSync();
+    }
     debugPrint('openLibrary: no database: $e');
     return old;
   }
@@ -42,13 +49,15 @@ Future<LibraryStore> openLibrary(
         break;
       case LibraryState.restored:
         onRepair(JsonLibraryStore.restoredNotice);
-        final (:deleted, :found) = _compare(
-          await store.documents(),
-          folder,
+        final documents = await store.documents();
+        final (:deleted, :found) = _compare(documents, folder, onRepair);
+        final grown = _addNewerPhotos(
+          documents,
+          File(p.join(folder, 'library.backup.db')).lastModifiedSync(),
           onRepair,
         );
         await store.write(
-          documents: found,
+          documents: [...found, ...grown],
           removed: {for (final document in deleted) document.id},
         );
       case LibraryState.fresh || LibraryState.lost when old.exists:
@@ -142,6 +151,47 @@ Future<void> _moveIn(
   found: _findAgain(documents, folder, onRepair),
 );
 
+/// Adds the photos that came into the folders of [documents] after [since], when the list was
+/// copied, as pages at the end. Older ones are of pages that were deleted. Returns the documents
+/// that changed.
+List<ScanDocument> _addNewerPhotos(
+  List<ScanDocument> documents,
+  DateTime since,
+  OnRepair onRepair,
+) {
+  final known = {
+    for (final document in documents)
+      for (final page in document.pages) ...[
+        p.normalize(page.imagePath),
+        p.normalize(page.recipe.sourcePath),
+      ],
+  };
+  final grown = <ScanDocument>[];
+  var count = 0;
+  for (final document in documents) {
+    final folder = Directory(document.folderPath);
+    if (document.folderPath.isEmpty || !folder.existsSync()) continue;
+    final newer = [
+      for (final (path, time) in _photosIn(folder))
+        if (time.isAfter(since) && !known.contains(p.normalize(path)))
+          _pageOf(path, time),
+    ];
+    if (newer.isEmpty) continue;
+    count += newer.length;
+    grown.add(document..pages.addAll(newer));
+  }
+  if (count > 0) {
+    onRepair('$count foto ditambahkan lagi ke dokumennya.');
+  }
+  return grown;
+}
+
+ScanPage _pageOf(String path, DateTime time) => ScanPage(
+  id: p.basenameWithoutExtension(path).substring('orig_'.length),
+  imagePath: path,
+  capturedAt: time,
+);
+
 bool _isDeleted(ScanDocument document, String folder) =>
     document.pages.isNotEmpty &&
     !Directory(p.join(folder, document.id)).existsSync() &&
@@ -180,14 +230,7 @@ List<ScanDocument> _findAgain(
         name: '',
         folderPath: entry.path,
         createdAt: photos.first.$2,
-        pages: [
-          for (final (path, time) in photos)
-            ScanPage(
-              id: p.basenameWithoutExtension(path).substring('orig_'.length),
-              imagePath: path,
-              capturedAt: time,
-            ),
-        ],
+        pages: [for (final (path, time) in photos) _pageOf(path, time)],
       ),
     );
   }
