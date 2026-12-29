@@ -836,6 +836,10 @@ class EditorController extends ChangeNotifier {
     }
   }
 
+  /// As this document was last saved here; whoever opened the editor wants to know its new name.
+  ScanDocument? get lastSaved => _lastSaved;
+  ScanDocument? _lastSaved;
+
   /// Saves raw original captures into `<appDocs>/DocScanner/<docId>/orig_<pageId>.<ext>`,
   /// generates recipe-hashed thumbnails via Rust, and atomically saves the document in the library.
   Future<ScanDocument> persistToLibrary() async {
@@ -908,6 +912,7 @@ class EditorController extends ChangeNotifier {
     } catch (_) {}
 
     await _fileService.saveDocument(doc);
+    _lastSaved = doc;
     await ScanSession.markSaved(copiedFrom);
 
     _isNewScanSession = false;

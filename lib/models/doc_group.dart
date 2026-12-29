@@ -174,7 +174,8 @@ class GroupTree {
     final expected = namesFor(id);
     final plain = [for (final name in expected) _plain(name)];
 
-    // Whoever has the number of a place on the list belongs there, and the rest go by name.
+    // Whoever has the number of a place on the list belongs there. Others without a number of their
+    // own go by name.
     final onList = List<ScanDocument?>.filled(expected.length, null);
     final others = <ScanDocument>[];
     for (final document in documentsIn(id)) {
@@ -196,7 +197,8 @@ class GroupTree {
     }
     final extras = <ScanDocument>[];
     for (final document in others) {
-      final places = free[_plain(document.name)];
+      final hasOwn = (document.number ?? 0) > expected.length;
+      final places = hasOwn ? null : free[_plain(document.name)];
       if (places != null && places.isNotEmpty) {
         onList[places.removeFirst()] = document;
       } else {
@@ -343,8 +345,16 @@ class GroupTree {
       return moved[number] ?? (number > after.length ? number : null);
     }
 
+    // Someone after the old list whose name was added takes the new place.
+    final added = {
+      for (final MapEntry(key: name, value: now) in places.entries)
+        if (now.length > (seen[name] ?? 0)) name,
+    };
     for (final document in documents) {
-      document.number = next(document.number);
+      final wasAfter = (document.number ?? 0) > before.length;
+      document.number = wasAfter && added.contains(_plain(document.name))
+          ? null
+          : next(document.number);
     }
     group
       ..kept = [

@@ -144,7 +144,10 @@ class _GroupScreenState extends State<GroupScreen> {
 
   Future<void> _open(ScanDocument document) async {
     if (!await _unlock(document)) return;
-    await _afterEditing(await _edit(document), document.name);
+    final saved = await _edit(document);
+    // Pages that all went to someone else come back as that other document.
+    final isSame = saved is ScanDocument && saved.id == document.id;
+    await _afterEditing(isSame ? saved : null, document.name);
   }
 
   Future<dynamic> _edit(Object what) => Navigator.push<dynamic>(

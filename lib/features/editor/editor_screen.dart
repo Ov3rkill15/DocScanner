@@ -186,7 +186,7 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _handleBackTap() async {
     final allow = await _confirmExitIfNeeded();
     if (allow && mounted) {
-      Navigator.pop(context, _exported);
+      Navigator.pop(context, _controller.lastSaved);
     }
   }
 
@@ -195,7 +195,7 @@ class _EditorScreenState extends State<EditorScreen> {
     if (_isSaving) return;
     if (!_controller.isNewScanSession) {
       if (!_controller.hasUnsavedChanges) {
-        return Navigator.pop(context, _exported);
+        return Navigator.pop(context, _controller.lastSaved);
       }
       final saved = await _save();
       if (saved != null && mounted) Navigator.pop(context, saved);
@@ -286,14 +286,10 @@ class _EditorScreenState extends State<EditorScreen> {
     return saved;
   }
 
-  /// As saved for the last export; whoever opened the editor wants to know its new name.
-  ScanDocument? _exported;
-
   /// The library has to hold what is exported, so changes are saved first.
   Future<void> _export() async {
     final saved = await _whileSaving(_controller.persistToLibrary);
     if (saved == null || !mounted) return;
-    _exported = saved;
     final exported = await showExportDocumentSheet(
       context,
       pages: _controller.pages,

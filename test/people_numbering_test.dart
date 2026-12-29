@@ -63,7 +63,7 @@ void main() => forEachStore(() {
     final people = PeopleScan(files, await tree(), paper.id);
     for (final step in steps) {
       final [action, ...name] = step.split(' ');
-      if (name.isNotEmpty) people.chooseName(name.join(' '));
+      if (name.isNotEmpty) people.choose(people.personNamed(name.join(' ')));
       if (action == 'skip') {
         people.markAbsent();
       } else {
@@ -279,6 +279,44 @@ void main() => forEachStore(() {
     expect(await exported(), ['2. B', '3. C']);
     await files.moveToGroup({a.id}, paper.id);
     expect(await exported(), ['2. B', '3. C', '4. A']);
+  });
+
+  test('a second person of the same name keeps their number', () async {
+    await list(['A', 'B', 'C']);
+    await visit(['scan A']);
+    final people = PeopleScan(files, await tree(), paper.id)
+      ..choose(ScanPerson('A'));
+    final path = p.join(dir.path, 'second.jpg');
+    File(path).writeAsBytesSync(_pixel);
+    people.finishCurrent(Future.value([CapturedPage(path, null)]));
+    await people.done;
+    people.dispose();
+    expect(await exported(), ['1. A', '4. A']);
+    final first = (await files.loadDocuments()).firstWhere(
+      (doc) => doc.number == 1,
+    );
+    await files.removeDocument(first.id);
+    expect(await exported(), ['4. A']);
+    await visit(['scan A']);
+    expect(await exported(), ['1. A', '4. A']);
+  });
+
+  test('someone whose name is added to the list takes that place', () async {
+    await list(['A', 'B']);
+    await visit(['scan A', 'scan B', 'scan Tamu']);
+    expect(await exported(), ['1. A', '2. B', '3. Tamu']);
+    await list(['A', 'Tamu', 'B', 'C']);
+    expect(await exported(), ['1. A', '2. Tamu', '3. B']);
+  });
+
+  test('someone renamed to a free name on the list takes that place', () async {
+    await list(['A', 'B', 'C']);
+    await visit(['scan A', 'scan Orang 9']);
+    final guest = (await files.loadDocuments()).firstWhere(
+      (doc) => doc.name == 'Orang 9',
+    );
+    await files.renamePerson(guest, from: 'Orang 9', to: 'B');
+    expect(await exported(), ['1. A', '2. B']);
   });
 
   test('a group from before gets its numbers once', () async {

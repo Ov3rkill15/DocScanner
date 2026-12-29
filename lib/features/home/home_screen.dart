@@ -361,7 +361,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     // A person's name is also on the list of their class.
-    if (saved is ScanDocument && saved.name != doc.name) {
+    if (saved is ScanDocument && saved.id == doc.id && saved.name != doc.name) {
       await _fileService.renamePerson(saved, from: doc.name, to: saved.name);
     }
     await _loadDocuments();
@@ -713,7 +713,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: PopScope(
         canPop: _activeDockTab == 0,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) setState(() => _activeDockTab = 0);
+          if (!didPop) _openTab(0);
         },
         child: Scaffold(
           backgroundColor: pal.canvas,
