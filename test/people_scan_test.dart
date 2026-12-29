@@ -98,8 +98,10 @@ void main() {
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
-  Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 100; i++) {
+  /// How long saving takes depends on the disk, so a step that saves something passes what it
+  /// waits for as [until].
+  Future<void> settle(WidgetTester tester, {bool Function()? until}) async {
+    for (var i = 0; i < 100 || (i < 2500 && until?.call() == false); i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 2)),
       );
@@ -194,7 +196,7 @@ void main() {
     photo('d1');
     await settle(tester);
     await tester.tap(find.text('Selesai'));
-    await settle(tester);
+    await settle(tester, until: () => tester.any(find.text('Grup')));
 
     expect(find.text('Grup'), findsOneWidget);
     expect(await saved(tester), {
@@ -276,7 +278,7 @@ void main() {
     photo('a2', blurry: true);
     await settle(tester);
     await tester.tap(find.text('Selesai'));
-    await settle(tester);
+    await settle(tester, until: () => tester.any(find.text('Grup')));
     await tester.pumpWidget(
       MaterialApp(
         key: UniqueKey(),
@@ -305,7 +307,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Simpan'));
     await settle(tester);
     await tester.tap(find.text('Simpan'));
-    await settle(tester);
+    await settle(tester, until: () => tester.any(find.text('Alwan')));
     expect(find.byType(EditorScreen), findsNothing);
     expect(find.text('Alwan'), findsOneWidget);
 
@@ -318,7 +320,7 @@ void main() {
     await tester.tap(find.text('Hapus'));
     await settle(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'Hapus'));
-    await settle(tester);
+    await settle(tester, until: () => !tester.any(find.byType(EditorScreen)));
     expect(find.byType(EditorScreen), findsNothing);
     expect(await saved(tester), isNot(contains('Alwan')));
     expect(find.text('Alwan'), findsOneWidget);
@@ -344,7 +346,7 @@ void main() {
     expect(find.text('Bella'), findsOneWidget);
     expect(find.text('2 lembar'), findsOneWidget);
     await tester.tap(find.text('Selesai'));
-    await settle(tester);
+    await settle(tester, until: () => tester.any(find.text('Grup')));
     expect(await saved(tester), {
       'Aditya': ['a1'],
       'Bella': ['b1', 'b2'],
@@ -368,7 +370,7 @@ void main() {
     await settle(tester);
     expect(find.text('Bella'), findsOneWidget);
     await tester.tap(find.byTooltip('Tutup'));
-    await settle(tester);
+    await settle(tester, until: () => tester.any(find.text('Grup')));
     expect(await saved(tester), {
       'Aditya': ['a1', 'a2'],
     });
@@ -386,7 +388,7 @@ void main() {
     await settle(tester);
     expect(find.text('1 halaman belum disimpan.'), findsOneWidget);
     await tester.tap(find.text('Buang'));
-    await settle(tester);
+    await settle(tester, until: () => tester.any(find.text('Grup')));
     expect(await saved(tester), {
       'Aditya': ['a1'],
     });
@@ -419,7 +421,7 @@ void main() {
     await settle(tester);
     expect(find.textContaining('Milik Aditya.'), findsOneWidget);
     await tester.tap(find.text('Lanjutkan'));
-    await settle(tester);
+    await settle(tester, until: () => loose != null);
     expect(loose, isEmpty);
     expect(await saved(tester), {
       'Aditya': ['a1', 'a2'],
