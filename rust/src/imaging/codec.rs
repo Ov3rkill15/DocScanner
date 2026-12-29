@@ -49,6 +49,16 @@ pub fn has_stored_view(source: &str) -> bool {
 /// Upright picture of at most `VIEW_SIDE`, for everything shown on screen. Reads a stored working
 /// copy when there is one, which is several times faster than opening the full photo.
 pub fn load_view(source: &str) -> Result<Arc<RgbImage>, DocError> {
+    open_view(source, true)
+}
+
+/// Like `load_view`, for a caller that goes through many photos. It does not keep the picture, so
+/// that the ones on screen stay in memory.
+pub fn load_view_once(source: &str) -> Result<Arc<RgbImage>, DocError> {
+    open_view(source, false)
+}
+
+fn open_view(source: &str, remember: bool) -> Result<Arc<RgbImage>, DocError> {
     let meta = fs::metadata(source).map_err(|_| DocError::FileNotFound(source.to_string()))?;
     let (file_len, modified) = (meta.len(), meta.modified().ok());
     {
@@ -76,7 +86,9 @@ pub fn load_view(source: &str) -> Result<Arc<RgbImage>, DocError> {
         }
     };
     let image = Arc::new(image);
-    remember_view(source, file_len, modified, Arc::clone(&image));
+    if remember {
+        remember_view(source, file_len, modified, Arc::clone(&image));
+    }
     Ok(image)
 }
 
@@ -120,7 +132,11 @@ pub fn get_image_dimensions_impl(path_str: &str) -> Result<(u32, u32), DocError>
     if !path.exists() {
         return Err(DocError::FileNotFound(path_str.to_string()));
     }
-    let (w, h) = image::image_dimensions(path)
+    // The name of a file does not always tell its format.
+    let (w, h) = image::ImageReader::open(path)
+        .and_then(|reader| reader.with_guessed_format())
+        .map_err(|e| DocError::IoError(format!("{}: {}", path_str, e)))?
+        .into_dimensions()
         .map_err(|e| DocError::DecodeFailed(format!("{}: {}", path_str, e)))?;
     let orientation = read_exif_orientation(path);
     if (5..=8).contains(&orientation) {
@@ -191,6 +207,16 @@ pub fn encode_jpeg_bytes(img: &RgbImage, quality: u8) -> Result<Vec<u8>, DocErro
 
 /// Like `encode_jpeg_bytes`, for a caller that knows whether the picture `is_gray`.
 pub fn encode_jpeg(img: &RgbImage, quality: u8, gray: bool) -> Result<Vec<u8>, DocError> {
+    encode(img, quality, gray, false)
+}
+
+/// Like `encode_jpeg`, but about 5% smaller with the same pixels, and half as large for a nearly
+/// empty page. Takes twice as long.
+pub fn encode_jpeg_small(img: &RgbImage, quality: u8, gray: bool) -> Result<Vec<u8>, DocError> {
+    encode(img, quality, gray, true)
+}
+
+fn encode(img: &RgbImage, quality: u8, gray: bool, small: bool) -> Result<Vec<u8>, DocError> {
     // Colour is kept at full resolution, because thin coloured text turns pale otherwise.
     let subsamp = if gray { Subsamp::Gray } else { Subsamp::None };
     let width = img.width() as usize;
@@ -205,6 +231,7 @@ pub fn encode_jpeg(img: &RgbImage, quality: u8, gray: bool) -> Result<Vec<u8>, D
         let mut compressor = Compressor::new()?;
         compressor.set_quality(quality.clamp(1, 100).into())?;
         compressor.set_subsamp(subsamp)?;
+        compressor.set_optimize(small)?;
         compressor.compress_to_vec(pixels)
     };
     encode().map_err(|e| DocError::IoError(format!("Gagal mengenkode JPEG: {}", e)))
@@ -243,6 +270,12 @@ mod tests {
         img.save(&img_path).expect("save sample jpg");
 
         let dims = get_image_dimensions_impl(img_path.to_str().unwrap()).expect("read dims");
+        assert_eq!(dims, (320, 240));
+
+        // A PNG with the wrong name.
+        img.save(dir.path().join("sample.png")).unwrap();
+        fs::rename(dir.path().join("sample.png"), &img_path).unwrap();
+        let dims = get_image_dimensions_impl(img_path.to_str().unwrap()).unwrap();
         assert_eq!(dims, (320, 240));
     }
 

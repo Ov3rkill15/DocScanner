@@ -8,7 +8,7 @@ use lopdf::Document;
 use std::path::Path;
 
 /// Generates a high-detail textured synthetic document scan so JPEG compression exercises
-/// the per-page RAM binary search under tight target_size_mb budgets.
+/// the choice of size and quality under tight target_size_mb budgets.
 fn create_detailed_scan_jpeg(path: &Path, width: u32, height: u32, seed: u32) {
     let img = ImageBuffer::from_fn(width, height, |x, y| {
         // Deterministic pseudo-random paper texture + dense simulated text glyphs
