@@ -78,7 +78,7 @@ If you change the Kotlin code, build an APK first, and then run its tests in the
 
 - If `flutter test` says it cannot load `docscanner_core`, run step 4 above.
 - `cargo clippy` currently prints a few known warnings. Please do not add new ones.
-- The code is not fully formatted with `dart format` and `cargo fmt` yet. Do not reformat whole files in an unrelated pull request.
+- Format your change with `dart format lib test` and `cargo fmt`.
 - Add a test for a bug fix or new behavior where it is practical. Changes to the camera, sharing, or saving also need a try on a real phone.
 
 If you change the functions in `rust/src/api/`, regenerate the bridge and commit the result:

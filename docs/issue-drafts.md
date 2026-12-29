@@ -34,12 +34,12 @@ Difficulty: **Easy** needs little knowledge of the project. **Medium** needs som
 
 **Difficulty.** Easy
 
-## 8. Format the code and check it in CI
+## 8. Check the formatting in CI
 
-**Problem.** `dart format` would change 68 of the 84 files in `lib/` and `test/`, and `cargo fmt --check` reports differences in 22 files. Contributors whose editor formats on save get large, unrelated changes.
+**Problem.** The code is formatted with `dart format` and `cargo fmt`, but CI does not check that.
 
-**Files.** `lib/`, `test/`, `rust/`, `.github/workflows/ci.yml`
+**Files.** `.github/workflows/ci.yml`
 
-**Expected result.** One pull request contains only the output of `dart format` and `cargo fmt`, followed by CI steps that check both. Agree on the timing with the maintainer first, because it conflicts with other open work.
+**Expected result.** CI fails when `dart format --set-exit-if-changed lib test` or `cargo fmt --check` finds a difference.
 
 **Difficulty.** Easy

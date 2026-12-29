@@ -1,6 +1,6 @@
 # Plan perbaikan dan upgrade
 
-Dasarnya `docs/AUDIT.md`. Belum ada yang dikerjakan, dan pengerjaan dimulai setelah disetujui.
+Dasarnya `docs/AUDIT.md`. Tahap A dan B disetujui dan dikerjakan pada 29 Desember 2026, lihat `docs/PROGRESS.md`.
 
 Aturan kerja:
 

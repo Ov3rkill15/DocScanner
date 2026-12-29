@@ -120,7 +120,7 @@ Two things are outside the app's control:
 These are known gaps, not promises:
 
 - Improve labels for screen readers.
-- Consistent formatting, checked in CI.
+- A formatting check in CI.
 
 Details are in [docs/issue-drafts.md](docs/issue-drafts.md). iOS is not planned for now.
 
