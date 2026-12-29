@@ -21,12 +21,16 @@ class ScanPerson {
   bool isScanned;
   bool isAbsent;
 
+  /// Whether their scan opens only with a fingerprint.
+  final bool isLocked;
+
   ScanPerson(
     this.name, {
     this.isListed = false,
     this.number,
     String? documentId,
     this.isAbsent = false,
+    this.isLocked = false,
   }) : isScanned = documentId != null,
        documentId =
            documentId ??
@@ -68,6 +72,7 @@ class PeopleScan extends ChangeNotifier {
             number: person.number,
             documentId: person.document?.id,
             isAbsent: person.isAbsent,
+            isLocked: person.document?.isLocked ?? false,
           ),
       ] {
     final first = start ?? tree.nextIn(groupId);
@@ -139,14 +144,12 @@ class PeopleScan extends ChangeNotifier {
     _changed();
   }
 
-  /// Goes on with someone by name, who may not be on the list.
-  void chooseName(String name) {
+  /// Someone by name, who may not be on the list.
+  ScanPerson personNamed(String name) {
     final known = people.where((p) => GroupTree.sameName(p.name, name));
-    choose(
-      known.where((p) => !p.isScanned).firstOrNull ??
-          known.firstOrNull ??
-          ScanPerson(name),
-    );
+    return known.where((p) => !p.isScanned).firstOrNull ??
+        known.firstOrNull ??
+        ScanPerson(name);
   }
 
   void _advance() {

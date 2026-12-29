@@ -60,7 +60,9 @@ class MainActivity : FlutterFragmentActivity() {
         enableHighRefreshRate()
         // Results of the scanner and the "save as" dialog come after this, and before onResume.
         pendingSave = PendingSave.fromStrings(savedInstanceState?.getStringArray(PENDING_SAVE))
-        handleIntent(intent, isRestored = savedInstanceState != null)
+        // An activity that Android closed and made again still has the intent of its first start. Doing
+        // that again would import a shared file twice, or hide the pages scanned before.
+        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -124,10 +126,8 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun handleIntent(intent: Intent, isRestored: Boolean = false) {
-        // An activity that Android closed and made again still has the intent of its first start.
-        // Scanning again would hide the pages that were scanned before it was closed.
-        if (!isRestored && intent.action == "com.example.coba_aplikasi_flutter.QUICK_SCAN") {
+    private fun handleIntent(intent: Intent) {
+        if (intent.action == "com.example.coba_aplikasi_flutter.QUICK_SCAN") {
             Log.d(TAG, "Quick Scan shortcut activated")
             pendingQuickScan = true
         }

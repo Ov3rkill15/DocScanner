@@ -18,12 +18,21 @@ Future<bool> unlockDocuments(
   BuildContext context,
   NativeScannerChannel channel,
   Iterable<ScanDocument> documents,
+) => unlockNamed(context, channel, [
+  for (final document in documents)
+    if (document.isLocked) document.name,
+]);
+
+/// Asks for a fingerprint or the screen lock for the [locked] documents, given by name.
+Future<bool> unlockNamed(
+  BuildContext context,
+  NativeScannerChannel channel,
+  List<String> locked,
 ) async {
-  final locked = documents.where((document) => document.isLocked).toList();
   if (locked.isEmpty) return true;
   final ok = await channel.authenticateBiometric(
     title: locked.length == 1
-        ? 'Buka "${locked.single.name}"'
+        ? 'Buka "${locked.single}"'
         : 'Buka ${locked.length} dokumen terkunci',
     subtitle: 'Gunakan sidik jari atau kunci layar perangkat',
   );

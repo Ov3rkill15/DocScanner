@@ -6,10 +6,12 @@ import 'group_dialogs.dart';
 import 'people_scan.dart';
 
 /// Lets the user say whose pages are being scanned. With [hasPages] those taken already move along.
+/// [unlock] is asked before pages are added to someone whose scan is locked.
 Future<void> showPeopleSheet(
   BuildContext context,
   PeopleScan people, {
   required bool hasPages,
+  required Future<bool> Function(ScanPerson) unlock,
 }) async {
   const pal = AppPalette.dark;
   final someoneElse = ScanPerson('');
@@ -94,14 +96,20 @@ Future<void> showPeopleSheet(
     ),
   );
   if (chosen == null || !context.mounted) return;
-  if (chosen != someoneElse) return people.choose(chosen);
+  Future<void> choose(ScanPerson person) async {
+    if (person == people.current || !person.isLocked || await unlock(person)) {
+      people.choose(person);
+    }
+  }
+
+  if (chosen != someoneElse) return choose(chosen);
   final name = await askName(
     context,
     title: 'Nama orang',
     initial: people.current.isListed ? '' : people.current.name,
     action: 'Pakai',
   );
-  if (name != null) people.chooseName(name);
+  if (name != null) await choose(people.personNamed(name));
 }
 
 Text _text(String text, Color color) => Text(
