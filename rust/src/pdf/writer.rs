@@ -98,7 +98,7 @@ pub fn build_pdf_impl(
                 "Subtype" => "Image",
                 "Width" => img_w as i64,
                 "Height" => img_h as i64,
-                "ColorSpace" => "DeviceRGB",
+                "ColorSpace" => if page.gray { "DeviceGray" } else { "DeviceRGB" },
                 "BitsPerComponent" => 8_i64,
                 "Filter" => "DCTDecode",
             },

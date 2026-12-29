@@ -61,6 +61,8 @@ You need:
 - JDK 17 or 21 (checked with 21)
 - Android SDK platform 36 and NDK `28.2.13676358`, with `ANDROID_HOME` pointing to the SDK
 - Rust stable, with `cargo-ndk`
+- CMake and Ninja on your `PATH`, for the JPEG encoder. The Android package `cmake;3.22.1` has both
+- NASM is optional. Without it, only the emulator (x86_64) library is slower
 
 ```bash
 git clone https://github.com/Ov3rkill15/DocScanner.git
@@ -70,7 +72,7 @@ flutter pub get
 # Rust libraries for Android
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 cargo install cargo-ndk
-export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.2.13676358"
 cd rust
 cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 24 -o ../android/app/src/main/jniLibs build --release
 cd ..

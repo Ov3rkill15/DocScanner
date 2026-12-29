@@ -1,6 +1,6 @@
 use crate::api::pdf_api::PdfSizeEstimate;
 use crate::error::DocError;
-use crate::imaging::codec::{encode_jpeg_bytes, get_image_dimensions_impl};
+use crate::imaging::codec::{encode_jpeg, get_image_dimensions_impl, is_gray};
 use crate::imaging::geometry::downscale_to_max_dim;
 use crate::pipeline::executor::{execute_recipe, FULL_PHOTOS_AT_ONCE};
 use crate::pipeline::recipe::{DocumentFilter, PageEditRecipe};
@@ -10,6 +10,8 @@ pub struct PreparedPdfPage {
     pub jpeg_bytes: Vec<u8>,
     pub width: u32,
     pub height: u32,
+    /// Stored as a grayscale JPEG.
+    pub gray: bool,
 }
 
 /// Maps target PDF size in MB (0.5..=8.0) to effective DPI rounded to nearest 10 (70..=300).
@@ -145,11 +147,13 @@ fn encode_single_page_within_budget(
     budget_bytes: usize,
 ) -> Result<PreparedPdfPage, DocError> {
     let img = execute_recipe(recipe, Some(max_dim))?;
-    let initial_bytes = encode_jpeg_bytes(&img, q_init)?;
+    let gray = is_gray(&img);
+    let initial_bytes = encode_jpeg(&img, q_init, gray)?;
     if initial_bytes.len() <= budget_bytes {
         return Ok(PreparedPdfPage {
             width: img.width(),
             height: img.height(),
+            gray,
             jpeg_bytes: initial_bytes,
         });
     }
@@ -165,7 +169,7 @@ fn encode_single_page_within_budget(
             break;
         }
         let mid = low + (high - low) / 2;
-        let candidate = encode_jpeg_bytes(&img, mid)?;
+        let candidate = encode_jpeg(&img, mid, gray)?;
         if candidate.len() < smallest_seen.len() {
             smallest_seen = candidate.clone();
         }
@@ -187,6 +191,7 @@ fn encode_single_page_within_budget(
         return Ok(PreparedPdfPage {
             width: img.width(),
             height: img.height(),
+            gray,
             jpeg_bytes: fit_bytes,
         });
     }
@@ -195,11 +200,12 @@ fn encode_single_page_within_budget(
     let q38_bytes = if smallest_seen.len() <= budget_bytes {
         smallest_seen
     } else {
-        let b38 = encode_jpeg_bytes(&img, 38)?;
+        let b38 = encode_jpeg(&img, 38, gray)?;
         if b38.len() <= budget_bytes {
             return Ok(PreparedPdfPage {
                 width: img.width(),
                 height: img.height(),
+                gray,
                 jpeg_bytes: b38,
             });
         }
@@ -212,14 +218,15 @@ fn encode_single_page_within_budget(
         .clamp(0.25, 0.92);
     let scaled_max = ((img.width().max(img.height()) as f64 * ratio).round() as u32).max(320);
     let downscaled = downscale_to_max_dim(&img, scaled_max);
-    let mut final_bytes = encode_jpeg_bytes(&downscaled, 55)?;
+    let mut final_bytes = encode_jpeg(&downscaled, 55, gray)?;
     if final_bytes.len() > budget_bytes {
-        final_bytes = encode_jpeg_bytes(&downscaled, 38)?;
+        final_bytes = encode_jpeg(&downscaled, 38, gray)?;
     }
 
     Ok(PreparedPdfPage {
         width: downscaled.width(),
         height: downscaled.height(),
+        gray,
         jpeg_bytes: final_bytes,
     })
 }
