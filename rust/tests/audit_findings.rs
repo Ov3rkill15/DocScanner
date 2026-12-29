@@ -1,6 +1,6 @@
 //! Reproduces findings of docs/AUDIT.md in the Rust code. The number in each name is the finding.
 use docscanner_core::api::imaging_api::{DocumentFilter, PageEditRecipe};
-use docscanner_core::api::pdf_api::{build_pdf, PdfExportOptions};
+use docscanner_core::api::pdf_api::{build_pdf, merge_pdfs, reorder_pdf_pages, PdfExportOptions};
 use image::{Rgb, RgbImage};
 use lopdf::{decode_text_string, Document};
 
@@ -120,4 +120,15 @@ fn a_page_has_the_shape_of_its_photo() {
             "{content}"
         );
     }
+}
+
+#[test]
+fn a_pdf_with_a_password_is_not_left_out_silently() {
+    let folder = tempfile::tempdir().unwrap();
+    let locked = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/locked.pdf");
+    let out = folder.path().join("out.pdf").to_string_lossy().into_owned();
+    let error = merge_pdfs(vec![locked.into()], out.clone()).unwrap_err();
+    assert!(error.to_string().contains("locked.pdf terkunci kata sandi"));
+    let error = reorder_pdf_pages(locked.into(), vec![0], out).unwrap_err();
+    assert!(error.to_string().contains("locked.pdf terkunci kata sandi"));
 }

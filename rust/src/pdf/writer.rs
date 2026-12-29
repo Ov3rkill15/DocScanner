@@ -70,11 +70,15 @@ fn page_content(
 
     // Translucent diagonal watermark
     if let Some(&(ref wm, letters)) = watermark {
-        // Smaller on a narrow page, such as a receipt.
-        let font_sz = 42.0 * (page_w / A4_SHORT_PT).min(1.0);
-        let approx_w = (letters as f32) * font_sz * 0.52;
         let cos_a = 0.81915f32;
         let sin_a = 0.57358f32;
+        // Smaller where a long text or a narrow page, such as a receipt, leaves less room. Capitals
+        // are up to 0.72 wide.
+        let per_letter = 0.72 * letters as f32;
+        let font_sz = 42.0f32
+            .min(page_w / (per_letter * cos_a + sin_a))
+            .min(page_h / (per_letter * sin_a + cos_a));
+        let approx_w = (letters as f32) * font_sz * 0.6;
         let cx = page_w * 0.5 - (approx_w * 0.5 * cos_a);
         let cy = page_h * 0.5 - (approx_w * 0.5 * sin_a);
         let _ = writeln!(
@@ -87,15 +91,24 @@ fn page_content(
     // Bottom-center page number pill "{i+1} / {N}"
     if let Some((number, count)) = page_number {
         let label = format!("{} / {}", number, count);
-        let font_sz = 9.5f32;
+        // Close to the edge and small on a short page, because it covers a part of the photo.
+        let scale = (page_w.min(page_h) / A4_SHORT_PT).clamp(0.4, 1.0);
+        let font_sz = 9.5 * scale;
         let text_w = (label.len() as f32) * font_sz * 0.52;
-        let pill_w = text_w + 18.0;
+        let pill_w = text_w + 14.0 * scale;
         let pill_x = (page_w - pill_w) * 0.5;
         let txt_x = (page_w - text_w) * 0.5;
         let _ = writeln!(
             ops,
-            "q\n1 1 1 rg\n{:.2} 14.0 {:.2} 16.0 re f\n0.15 0.13 0.12 rg\nBT\n/F1 {:.1} Tf\n0 Tr\n100 Tz\n1 0 0 1 {:.2} 18.8 Tm\n({}) Tj\nET\nQ",
-            pill_x, pill_w, font_sz, txt_x, label
+            "q\n1 1 1 rg\n{:.2} {:.2} {:.2} {:.2} re f\n0.15 0.13 0.12 rg\nBT\n/F1 {:.1} Tf\n0 Tr\n100 Tz\n1 0 0 1 {:.2} {:.2} Tm\n({}) Tj\nET\nQ",
+            pill_x,
+            6.0 * scale,
+            pill_w,
+            14.0 * scale,
+            font_sz,
+            txt_x,
+            9.8 * scale,
+            label
         );
     }
 
@@ -297,6 +310,20 @@ fn materialize_inherited_page_attrs(doc: &mut Document, page_id: ObjectId) {
     }
 }
 
+/// A PDF with a password opens, but shows no pages. Leaving them out must not go unnoticed.
+fn require_readable(doc: &Document, path: &Path) -> Result<(), DocError> {
+    if !doc.get_pages().is_empty() {
+        return Ok(());
+    }
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let reason = if doc.is_encrypted() {
+        "terkunci kata sandi"
+    } else {
+        "tidak punya halaman yang bisa dibaca"
+    };
+    Err(DocError::PdfBuildFailed(format!("{name} {reason}")))
+}
+
 /// Losslessly merges multiple PDF files into a single PDF document via lopdf object renumbering.
 pub fn merge_pdfs_impl(
     input_pdf_paths: &[String],
@@ -322,6 +349,7 @@ pub fn merge_pdfs_impl(
             DocError::PdfBuildFailed(format!("Gagal membaca PDF {}: {}", path_str, e))
         })?;
 
+        require_readable(&sub_doc, p)?;
         sub_doc.renumber_objects_with(next_max_id);
         next_max_id = sub_doc.max_id + 1;
 
@@ -402,6 +430,7 @@ pub fn reorder_pdf_pages_impl(
         DocError::PdfBuildFailed(format!("Gagal membaca PDF {}: {}", input_pdf_path, e))
     })?;
 
+    require_readable(&doc, in_path)?;
     let orig_pages: Vec<ObjectId> = doc.get_pages().values().copied().collect();
     for &idx in page_indices {
         if (idx as usize) >= orig_pages.len() {
