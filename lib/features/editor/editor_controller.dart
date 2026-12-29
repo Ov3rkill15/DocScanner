@@ -901,14 +901,7 @@ class EditorController extends ChangeNotifier {
       }
     } catch (_) {}
 
-    final allDocs = await _fileService.loadDocuments();
-    final existingIdx = allDocs.indexWhere((d) => d.id == docId);
-    if (existingIdx >= 0) {
-      allDocs[existingIdx] = doc;
-    } else {
-      allDocs.insert(0, doc);
-    }
-    await _fileService.saveDocuments(allDocs);
+    await _fileService.saveDocument(doc);
     await ScanSession.markSaved(copiedFrom);
 
     _isNewScanSession = false;
@@ -939,12 +932,7 @@ class EditorController extends ChangeNotifier {
 
     try {
       await _imagingService.refreshDocumentThumbnails(updatedTarget);
-      final allDocs = await _fileService.loadDocuments();
-      final idx = allDocs.indexWhere((d) => d.id == updatedTarget.id);
-      if (idx >= 0) {
-        allDocs[idx] = updatedTarget;
-        await _fileService.saveDocuments(allDocs);
-      }
+      await _fileService.saveThumbnails(updatedTarget);
     } catch (_) {}
 
     if (movingSingleFromMulti) {
@@ -987,12 +975,7 @@ class EditorController extends ChangeNotifier {
 
     try {
       await _imagingService.refreshDocumentThumbnails(extracted);
-      final allDocs = await _fileService.loadDocuments();
-      final idx = allDocs.indexWhere((d) => d.id == extracted.id);
-      if (idx >= 0) {
-        allDocs[idx] = extracted;
-        await _fileService.saveDocuments(allDocs);
-      }
+      await _fileService.saveThumbnails(extracted);
     } catch (_) {}
 
     _pages.removeAt(_currentIndex);

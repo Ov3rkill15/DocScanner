@@ -405,16 +405,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     if (result == null) return;
 
-    doc.pages[0] = page.copyWith(
-      recipe: page.recipe.copyWith(signatures: result.updatedSignatures),
-      cachedOcr: result.updatedOcr,
-    );
-    doc.syncMetadataFlags();
-    doc.updatedAt = DateTime.now();
-    try {
-      await _imagingService.refreshDocumentThumbnails(doc);
-    } catch (_) {}
-    await _fileService.saveDocuments(_allDocuments);
+    final updated = await _fileService.updateDocument(doc.id, (saved) {
+      final at = saved.pages.indexWhere((other) => other.id == page.id);
+      if (at < 0) return;
+      saved.pages[at] = saved.pages[at].copyWith(
+        recipe: saved.pages[at].recipe.copyWith(
+              signatures: result.updatedSignatures,
+            ),
+        cachedOcr: result.updatedOcr,
+      );
+      saved
+        ..syncMetadataFlags()
+        ..updatedAt = DateTime.now();
+    });
+    if (updated != null) {
+      try {
+        await _imagingService.refreshDocumentThumbnails(updated);
+        await _fileService.saveThumbnails(updated);
+      } catch (_) {}
+    }
     await _loadDocuments();
   }
 
@@ -485,12 +494,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
       try {
         await _imagingService.refreshDocumentThumbnails(latestTarget);
-        final refreshed = await _fileService.loadDocuments();
-        final idx = refreshed.indexWhere((d) => d.id == latestTarget.id);
-        if (idx >= 0) {
-          refreshed[idx] = latestTarget;
-          await _fileService.saveDocuments(refreshed);
-        }
+        await _fileService.saveThumbnails(latestTarget);
       } catch (_) {}
 
       await _loadDocuments();
@@ -1084,16 +1088,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
 
     if (confirm != true) return;
-    for (final id in List<String>.from(_selectedDocIds)) {
-      await _fileService.deleteDocument(id);
-      _allDocuments.removeWhere((d) => d.id == id);
-    }
-    await _fileService.saveDocuments(_allDocuments);
+    await _fileService.removeDocuments({..._selectedDocIds});
     if (!mounted) return;
     setState(() {
       _selectedDocIds.clear();
       _isSelectMode = false;
     });
+    await _loadDocuments();
   }
 
   void _showDocumentActionsSheet(ScanDocument doc) {
@@ -1423,16 +1424,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           : 'Verifikasi sidik jari untuk mengunci "${doc.name}"',
     );
     if (!authed || !mounted) return;
-    doc.isLocked = !doc.isLocked;
-    doc.updatedAt = DateTime.now();
-    await _fileService.saveDocuments(_allDocuments);
+    final isLocked = !doc.isLocked;
+    await _fileService.updateDocument(
+      doc.id,
+      (saved) => saved
+        ..isLocked = isLocked
+        ..updatedAt = DateTime.now(),
+    );
     await _loadDocuments();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: AppColors.sage,
         content: Text(
-          doc.isLocked
+          isLocked
               ? '"${doc.name}" sekarang dikunci dengan biometrik'
               : 'Kunci biometrik pada "${doc.name}" dinonaktifkan',
           style: const TextStyle(color: Colors.white),
@@ -1472,8 +1477,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     Future<void> persistChanges() async {
       doc.category = selectedCat;
-      doc.updatedAt = DateTime.now();
-      await _fileService.saveDocuments(_allDocuments);
+      final tags = List.of(doc.tags);
+      await _fileService.updateDocument(doc.id, (saved) {
+        saved
+          ..category = selectedCat
+          ..updatedAt = DateTime.now();
+        saved.tags
+          ..clear()
+          ..addAll(tags);
+      });
       if (mounted) {
         setState(() {
           if (_selectedTag != null &&
@@ -1766,9 +1778,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (confirm == true) {
-      await _fileService.deleteDocument(doc.id);
-      _allDocuments.removeWhere((d) => d.id == doc.id);
-      await _fileService.saveDocuments(_allDocuments);
+      await _fileService.removeDocument(doc.id);
       await _loadDocuments();
     }
   }

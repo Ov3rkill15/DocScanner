@@ -297,11 +297,7 @@ class _IdCardModeScreenState extends State<IdCardModeScreen> {
       await _imagingService.refreshDocumentThumbnails(doc);
     } catch (_) {}
 
-    final allDocs = await _fileService.loadDocuments();
-    allDocs
-      ..removeWhere((known) => known.id == docId)
-      ..insert(0, doc);
-    await _fileService.saveDocuments(allDocs);
+    await _fileService.saveDocument(doc);
     await ScanSession.markSaved(_scannedPaths);
     if (saved != null) {
       await _fileService.deleteFile(saved.pages.first.imagePath);

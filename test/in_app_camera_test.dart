@@ -169,8 +169,11 @@ class _FakeLibrary extends FileService {
   Future<List<ScanDocument>> loadDocuments() async => List.of(documents);
 
   @override
-  Future<void> saveDocuments(List<ScanDocument> documents) async =>
-      this.documents = documents;
+  Future<void> saveDocument(ScanDocument document) async => documents = [
+        document,
+        for (final other in documents)
+          if (other.id != document.id) other,
+      ];
 
   @override
   Future<bool> deleteFile(String filePath) async => true;

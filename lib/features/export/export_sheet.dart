@@ -303,20 +303,19 @@ class _ExportSheetState extends State<ExportSheet> {
         );
 
         if (widget.persistedDocument != null) {
-          final allDocs = await _fileService.loadDocuments();
-          final idx =
-              allDocs.indexWhere((d) => d.id == widget.persistedDocument!.id);
-          if (idx >= 0) {
-            if (!isPart) allDocs[idx].pdfPath = built.outputPath;
-            for (int i = 0;
-                i < allDocs[idx].pages.length && i < widget.pages.length;
-                i++) {
-              allDocs[idx].pages[i].cachedOcr = widget.pages[i].cachedOcr;
+          final texts = {
+            for (final page in widget.pages) page.id: page.cachedOcr,
+          };
+          await _fileService.updateDocument(widget.persistedDocument!.id,
+              (saved) {
+            if (!isPart) saved.pdfPath = built.outputPath;
+            for (final page in saved.pages) {
+              page.cachedOcr = texts[page.id] ?? page.cachedOcr;
             }
-            allDocs[idx].syncMetadataFlags();
-            allDocs[idx].updatedAt = DateTime.now();
-            await _fileService.saveDocuments(allDocs);
-          }
+            saved
+              ..syncMetadataFlags()
+              ..updatedAt = DateTime.now();
+          });
         }
 
         if (shareOnly) {

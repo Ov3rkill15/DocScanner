@@ -134,6 +134,29 @@ void main() {
     expect(await files.loadGroups(), hasLength(5));
   });
 
+  test('B-02 a document changed while others are saved keeps both', () async {
+    final files = FileService();
+    await files.saveDocument(await document(files, 'a'));
+    await Future.wait([
+      for (var i = 0; i < 5; i++)
+        document(files, 'n$i').then(FileService().saveDocument),
+      files.updateDocument('a', (saved) => saved.isLocked = true),
+      files.createGroup('G'),
+    ]);
+    final saved = await files.loadDocuments();
+    expect(saved, hasLength(6));
+    expect(saved.firstWhere((doc) => doc.id == 'a').isLocked, isTrue);
+  });
+
+  test('B-02 a change that fails does not hold up the next one', () async {
+    final files = FileService();
+    await files.saveDocument(await document(files, 'a'));
+    final failing = files.updateDocument('a', (_) => throw StateError('no'));
+    final next = files.updateDocument('a', (saved) => saved.name = 'Baru');
+    await expectLater(failing, throwsStateError);
+    expect((await next)?.name, 'Baru');
+  });
+
   test('B-03 a merge that fails keeps the photos of both documents', () async {
     final files = _FullDisk();
     final (a, b) = (await document(files, 'a'), await document(files, 'b'));
