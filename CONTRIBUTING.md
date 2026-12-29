@@ -37,6 +37,15 @@ Run the app on a connected phone after the `cargo ndk` step (_not checked while 
 flutter run
 ```
 
+### Emulator
+
+Most emulators have an x86_64 processor. The release APK leaves that out, so the build steps in the README do not make its library. For `flutter run` on such an emulator, and for `flutter build apk --debug`, build it as well, inside the `rust` folder:
+
+```bash
+rustup target add x86_64-linux-android
+cargo ndk -t x86_64 -P 24 -o ../android/app/src/main/jniLibs build --release
+```
+
 ### Windows
 
 _These notes were not checked while writing this guide._ You also need the Visual Studio C++ Build Tools. In PowerShell, set the NDK path, and add CMake and Ninja to the `PATH`, with:
@@ -59,6 +68,12 @@ flutter analyze
 flutter test
 cargo test --manifest-path rust/Cargo.toml
 cargo clippy --manifest-path rust/Cargo.toml --all-targets
+```
+
+If you change the Kotlin code, build an APK first, and then run its tests in the `android` folder:
+
+```bash
+./gradlew :app:testReleaseUnitTest
 ```
 
 - If `flutter test` says it cannot load `docscanner_core`, run step 4 above.
