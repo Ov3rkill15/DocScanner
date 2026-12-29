@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../config/app_theme.dart';
+import '../../config/app_version.dart';
 import '../../models/app_settings.dart';
 import '../../models/compression_level.dart';
 import '../../models/recipe_extensions.dart';
@@ -501,7 +502,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 22),
-                _buildSectionLabel('TENTANG ENGINE', muteColor),
+                _buildSectionLabel('TENTANG APLIKASI', muteColor),
                 const SizedBox(height: 8),
                 _buildCard(
                   cardColor: cardColor,
@@ -513,7 +514,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       size: 20,
                     ),
                     title: Text(
-                      'DocScanner v2.0 (Rust Core)',
+                      'DocScanner $appVersion',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -521,8 +522,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     subtitle: Text(
-                      '100% pemrosesan offline di perangkat tanpa unggah cloud',
+                      'Dokumen diproses dan disimpan di HP ini. Aplikasi ini '
+                      'tidak punya izin internet. Pemindai Google, kalau '
+                      'dipakai, adalah bagian dari Google Play.',
                       style: TextStyle(fontSize: 12, color: muteColor),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _buildCard(
+                  cardColor: cardColor,
+                  borderColor: borderColor,
+                  child: ListTile(
+                    title: Text(
+                      'Lisensi',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: inkColor,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Font dan paket yang dipakai aplikasi ini',
+                      style: TextStyle(fontSize: 12, color: muteColor),
+                    ),
+                    trailing: Icon(
+                      LucideIcons.chevronRight,
+                      color: muteColor,
+                      size: 18,
+                    ),
+                    onTap: () => showLicensePage(
+                      context: context,
+                      applicationName: 'DocScanner',
+                      applicationVersion: appVersion,
                     ),
                   ),
                 ),

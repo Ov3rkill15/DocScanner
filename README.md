@@ -98,17 +98,17 @@ An `ios/` folder exists, but the native features are only implemented for Androi
 
 ## Privacy
 
-Documents are stored in the app's private folder, and DocScanner has no server or cloud sync. Two parts do use the network:
+Documents are stored in the app's private folder, and DocScanner has no server or cloud sync. The release build has no internet permission, so the app itself cannot send or download anything. Google ML Kit recognizes text inside the app, and cannot send its [usage metrics](https://developers.google.com/ml-kit/terms) from there either.
 
-- Google ML Kit recognizes text on the device, but it [sends usage metrics to Google](https://developers.google.com/ml-kit/terms).
-- The interface font is downloaded from Google Fonts at runtime.
+Two things are outside the app's control:
+
+- Google's document scanner, if you use it instead of the app's own camera, runs in Google Play services, under [Google's terms](https://developers.google.com/ml-kit/terms).
+- What you share or save to Downloads can be read by the apps you choose. The app's private folder is left out of the cloud backup of the phone, but can move along when you set up a new phone from the old one.
 
 ## Roadmap
 
 These are known gaps, not promises:
 
-- Bundle the font, so that the app does not download it.
-- Request fewer permissions.
 - Improve labels for screen readers.
 - Consistent formatting, checked in CI.
 
