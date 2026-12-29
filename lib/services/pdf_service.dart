@@ -6,6 +6,7 @@ import '../models/recipe_extensions.dart';
 import '../models/scan_page.dart';
 import '../src/rust/api/pdf_api.dart' as rust_pdf;
 import '../src/rust/pipeline/recipe.dart';
+import 'exported_files.dart';
 import 'file_service.dart';
 import 'native_scanner_channel.dart';
 import 'ocr_service.dart';
@@ -225,12 +226,17 @@ class PdfService {
     }
   }
 
+  /// A free place for a PDF that belongs to no document of its own.
   Future<String> _resolvePrivatePdfPath(String title) async {
-    final pdfDir = await _fileService.getExportedPdfsDirectory();
     final safeName = FileService.sanitizeFileName(title);
     final baseName = safeName.toLowerCase().endsWith('.pdf')
         ? safeName.substring(0, safeName.length - 4)
         : safeName;
-    return p.join(pdfDir.path, '$baseName.pdf');
+    final paths = await ExportedFiles(_fileService).pathsFor(
+      await _fileService.getExportedPdfsDirectory(),
+      baseName,
+      ['.pdf'],
+    );
+    return paths.single;
   }
 }

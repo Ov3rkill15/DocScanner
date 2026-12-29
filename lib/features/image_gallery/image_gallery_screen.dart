@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 import '../../config/app_theme.dart';
 import '../../models/recipe_extensions.dart';
+import '../../services/exported_files.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../services/pdf_service.dart';
@@ -14,6 +15,7 @@ import '../../services/rust_imaging_service.dart';
 import '../../services/settings_service.dart';
 import '../../widgets/gallery_selection_callback.dart';
 import '../../widgets/pdf_name_dialog.dart';
+import '../../widgets/rename_file_dialog.dart';
 
 /// Displays exported JPG images stored inside app-private `DocScanner/exports/images/`,
 /// with Rust compression, combine-to-PDF, MediaStore Gallery export, and sharing.
@@ -33,6 +35,7 @@ class ImageGalleryScreen extends StatefulWidget {
 
 class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
   final FileService _fileService = FileService();
+  late final _exports = ExportedFiles(_fileService);
   final RustImagingService _rustImaging = RustImagingService();
   final NativeScannerChannel _nativeChannel = NativeScannerChannel();
 
@@ -159,7 +162,7 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
     );
 
     if (confirmed == true) {
-      await _fileService.deleteFile(file.path);
+      await _exports.delete(file.path);
       _loadImages();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -300,7 +303,7 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
     if (confirmed == true) {
       setState(() => _isLoading = true);
       for (final path in _selectedPaths) {
-        await _fileService.deleteFile(path);
+        await _exports.delete(path);
       }
       _cancelSelection();
       _loadImages();
@@ -339,48 +342,24 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
     }
   }
 
-  Future<void> _renameImage(File file, String currentName) async {
-    final controller = TextEditingController(text: currentName);
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-        title: const Text('Ganti Nama Gambar'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Nama baru'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
+  Future<void> _renameImage(File file) async {
+    final newPath = await askNewFilePath(
+      context,
+      file,
+      title: 'Ganti Nama Gambar',
     );
-
-    if (newName != null && newName.isNotEmpty && newName != currentName) {
-      final dir = p.dirname(file.path);
-      final ext = p.extension(file.path);
-      final safe = FileService.sanitizeFileName(newName);
-      final newPath = p.join(dir, '$safe$ext');
-      try {
-        await file.rename(newPath);
-        _loadImages();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Gagal mengganti nama: $e'),
-              backgroundColor: AppColors.error,
-            ),
-          );
-        }
+    if (newPath == null) return;
+    try {
+      await _exports.rename(file, newPath);
+      _loadImages();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal mengganti nama: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
       }
     }
   }
@@ -462,7 +441,7 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
                 title: Text('Ganti Nama', style: TextStyle(color: pal.ink)),
                 onTap: () {
                   Navigator.pop(ctx);
-                  _renameImage(file, name);
+                  _renameImage(file);
                 },
               ),
               ListTile(

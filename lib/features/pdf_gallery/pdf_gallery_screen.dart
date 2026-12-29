@@ -8,11 +8,13 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../config/app_theme.dart';
+import '../../services/exported_files.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../services/pdf_service.dart';
 import '../../services/settings_service.dart';
 import '../../widgets/gallery_selection_callback.dart';
+import '../../widgets/rename_file_dialog.dart';
 import 'pdf_page_editor_screen.dart';
 
 /// Displays exported and imported PDFs from app-private storage, with native PdfRenderer thumbnails,
@@ -33,6 +35,7 @@ class PdfGalleryScreen extends StatefulWidget {
 
 class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
   final FileService _fileService = FileService();
+  late final _exports = ExportedFiles(_fileService);
   final NativeScannerChannel _nativeChannel = NativeScannerChannel();
   List<File> _pdfFiles = [];
   bool _isLoading = true;
@@ -201,7 +204,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
     );
 
     if (confirmed == true) {
-      await _fileService.deleteFile(file.path);
+      await _exports.delete(file.path);
       _thumbnailCache.remove(file.path);
       _loadPdfs();
       if (mounted) {
@@ -289,7 +292,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
     if (confirmed == true) {
       setState(() => _isLoading = true);
       for (final path in _selectedPaths) {
-        await _fileService.deleteFile(path);
+        await _exports.delete(path);
         _thumbnailCache.remove(path);
       }
       _cancelSelection();
@@ -310,48 +313,26 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
     });
   }
 
-  Future<void> _renamePdf(File file, String currentName) async {
-    final controller = TextEditingController(text: currentName);
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
-        title: const Text('Ganti Nama PDF'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Nama baru'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
+  Future<void> _renamePdf(File file) async {
+    final newPath = await askNewFilePath(
+      context,
+      file,
+      title: 'Ganti Nama PDF',
     );
-
-    if (newName != null && newName.isNotEmpty && newName != currentName) {
-      final dir = p.dirname(file.path);
-      final safeName = FileService.sanitizeFileName(newName);
-      final newPath = p.join(dir, '$safeName.pdf');
-      try {
-        await file.rename(newPath);
-        _thumbnailCache.remove(file.path);
-        _loadPdfs();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Gagal mengganti nama: $e'),
-              backgroundColor: AppColors.error,
-            ),
-          );
-        }
+    if (newPath == null) return;
+    try {
+      await _exports.rename(file, newPath);
+      _thumbnailCache.remove(file.path);
+      _thumbnailCache.remove(newPath);
+      _loadPdfs();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal mengganti nama: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
       }
     }
   }
@@ -499,7 +480,7 @@ class _PdfGalleryScreenState extends State<PdfGalleryScreen> {
                   title: Text('Ganti Nama', style: TextStyle(color: pal.ink)),
                   onTap: () {
                     Navigator.pop(ctx);
-                    _renamePdf(file, info['name'] as String);
+                    _renamePdf(file);
                   },
                 ),
                 ListTile(

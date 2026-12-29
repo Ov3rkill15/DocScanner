@@ -12,6 +12,7 @@ import '../../config/app_theme.dart';
 import '../../models/compression_level.dart';
 import '../../models/scan_document.dart';
 import '../../models/scan_page.dart';
+import '../../services/exported_files.dart';
 import '../../services/file_service.dart';
 import '../../services/native_scanner_channel.dart';
 import '../../services/ocr_service.dart';
@@ -76,6 +77,7 @@ class _ExportSheetState extends State<ExportSheet> {
   late final RustImagingService _imagingService;
   late final NativeScannerChannel _nativeChannel;
   late final FileService _fileService;
+  late final _exports = ExportedFiles(_fileService);
   late final OcrService _ocrService;
 
   late final TextEditingController _fileNameController;
@@ -288,8 +290,18 @@ class _ExportSheetState extends State<ExportSheet> {
           : '${typedName}_hal_$from-$to',
     );
 
+    final documentId = widget.persistedDocument?.id;
     try {
       if (_format == ExportFormat.pdf) {
+        // Its own earlier PDF is replaced, one of another document never is.
+        final outputPath = documentId == null
+            ? null
+            : (await _exports.pathsFor(
+                await _fileService.getExportedPdfsDirectory(),
+                baseName,
+                ['.pdf'],
+                documentId: documentId,
+              )).single;
         final built = await _pdfService.buildPdfFromPages(
           pages: pages,
           title: baseName,
@@ -297,15 +309,15 @@ class _ExportSheetState extends State<ExportSheet> {
           showPageNumbers: _showPageNumbers,
           watermarkText: _enableWatermark ? _watermarkText : null,
           makeSearchable: _makeSearchable,
+          outputPath: outputPath,
         );
 
-        if (widget.persistedDocument != null) {
+        if (documentId != null) {
+          await _exports.claim([built.outputPath], documentId);
           final texts = {
             for (final page in widget.pages) page.id: page.cachedOcr,
           };
-          await _fileService.updateDocument(widget.persistedDocument!.id, (
-            saved,
-          ) {
+          await _fileService.updateDocument(documentId, (saved) {
             if (!isPart) saved.pdfPath = built.outputPath;
             for (final page in saved.pages) {
               page.cachedOcr = texts[page.id] ?? page.cachedOcr;
@@ -345,21 +357,20 @@ class _ExportSheetState extends State<ExportSheet> {
         final dpi = _estimate.value?.effectiveDpi ?? 180;
         final maxDim = (11.69 * dpi).round().clamp(1100, 3400);
         final quality = CompressionLevel.fromTargetMb(_targetMb.value).quality;
-        final exportedFiles = <String>[];
-
-        final photoName = FileService.sanitizeFileName(typedName);
+        final exportedFiles = await _exports
+            .pathsFor(imgDir, FileService.sanitizeFileName(typedName), [
+              for (var i = 0; i < pages.length; i++)
+                widget.pages.length > 1 ? '_${from + i}.jpg' : '.jpg',
+            ], documentId: documentId);
         for (final (i, page) in pages.indexed) {
-          final suffix = widget.pages.length > 1 ? '_${from + i}' : '';
-          final fileName = '$photoName$suffix.jpg';
-          final privatePath = p.join(imgDir.path, fileName);
           await _imagingService.exportPageImage(
             page.recipe,
-            outputPath: privatePath,
+            outputPath: exportedFiles[i],
             quality: quality,
             maxDimension: maxDim,
           );
-          exportedFiles.add(privatePath);
         }
+        await _exports.claim(exportedFiles, documentId);
 
         if (shareOnly) {
           if (!mounted) return;
