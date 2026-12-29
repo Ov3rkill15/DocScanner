@@ -87,6 +87,9 @@ class PeopleExport {
 
   /// The labels of the people whose PDF could not be made.
   final List<String> failed = [];
+
+  /// The labels of the people whose PDF is larger than the chosen size.
+  final List<String> tooLarge = [];
   int made = 0;
 
   /// Stops after the person who is being worked on.
@@ -107,6 +110,7 @@ class PeopleExport {
   }) async {
     _isCancelled = false;
     failed.clear();
+    tooLarge.clear();
     made = 0;
     await clean();
     final files = await _files;
@@ -115,8 +119,9 @@ class PeopleExport {
     for (final (:group, :folder, :people) in folders) {
       for (final (:label, :document) in people) {
         if (_isCancelled) return false;
+        final name = folder.isEmpty ? label : '${group.name}: $label';
         try {
-          await _pdf.buildPdfFromPages(
+          final built = await _pdf.buildPdfFromPages(
             pages: document.pages,
             title: document.name,
             targetSizeMb: size.targetMb,
@@ -126,8 +131,14 @@ class PeopleExport {
             outputPath: p.join(files.path, folder, '$label.pdf'),
           );
           made++;
+          if (CompressionLevel.isOver(
+            size.targetMb,
+            built.finalBytes.toInt(),
+          )) {
+            tooLarge.add(name);
+          }
         } catch (_) {
-          failed.add(folder.isEmpty ? label : '${group.name}: $label');
+          failed.add(name);
         }
         onProgress(made + failed.length);
       }

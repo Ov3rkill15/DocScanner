@@ -326,8 +326,20 @@ class _ExportSheetState extends State<ExportSheet> {
           });
         }
 
+        final size = _fileService.formatBytes(built.finalBytes.toInt());
+        final sizeNote =
+            CompressionLevel.isOver(_targetMb.value, built.finalBytes.toInt())
+            ? 'Ukurannya $size, lebih besar dari pilihanmu, supaya '
+                  'tulisannya tetap terbaca.'
+            : null;
+
         if (shareOnly) {
           if (!mounted) return;
+          if (sizeNote != null) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(sizeNote)));
+          }
           Navigator.pop(context, true);
           await SharePlus.instance.share(
             ShareParams(files: [XFile(built.outputPath)], subject: baseName),
@@ -342,7 +354,9 @@ class _ExportSheetState extends State<ExportSheet> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'PDF disimpan di $publicLoc (${_fileService.formatBytes(built.finalBytes.toInt())})',
+                sizeNote == null
+                    ? 'PDF disimpan di $publicLoc ($size)'
+                    : 'PDF disimpan di $publicLoc. $sizeNote',
                 style: const TextStyle(color: Colors.white),
               ),
               backgroundColor: AppColors.sage,

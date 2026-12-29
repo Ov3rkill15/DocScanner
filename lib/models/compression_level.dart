@@ -48,6 +48,11 @@ enum CompressionLevel {
     }
   }
 
+  /// Whether a file of [bytes] is larger than the chosen size. That happens when the pages would be
+  /// unreadable if they were made any smaller.
+  static bool isOver(double targetMb, int bytes) =>
+      bytes > targetMb * 1024 * 1024;
+
   static CompressionLevel fromTargetMb(double mb) {
     if ((mb - 0.8).abs() < 0.15) return CompressionLevel.small;
     if ((mb - 6.0).abs() < 0.35) return CompressionLevel.large;

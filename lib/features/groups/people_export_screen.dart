@@ -125,6 +125,12 @@ class _PeopleExportScreenState extends State<PeopleExportScreen> {
       if (_isMade && _export.made > 0) {
         result = await use(_tree!.pathTo(widget.groupId));
       }
+      if (result != null && _export.tooLarge.isNotEmpty) {
+        final limit = '${_size.targetMb}'.replaceAll('.', ',');
+        result =
+            '$result\nLebih dari $limit MB supaya tulisannya tetap terbaca: '
+            '${_export.tooLarge.join(', ')}.';
+      }
       if (_isMade && _export.failed.isNotEmpty) {
         final failed =
             'Gagal dibuat: ${_export.failed.join(', ')}. Buka '

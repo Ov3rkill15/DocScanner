@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Pdf extends PdfService {
+  int bytes = 1024;
   List<String> pages = [];
   String title = '';
 
@@ -36,7 +37,7 @@ class _Pdf extends PdfService {
     this.title = title;
     return rust.PdfBuildResult(
       outputPath: '/tmp/$title.pdf',
-      finalBytes: BigInt.from(1024),
+      finalBytes: BigInt.from(bytes),
       pageCount: pages.length,
       elapsedMs: BigInt.zero,
     );
@@ -102,6 +103,17 @@ void main() {
     await save(tester);
     expect(pdf.pages, ['2', '3']);
     expect(pdf.title, 'Alwan_hal_2-3');
+  });
+
+  testWidgets('a PDF above the chosen size says so', (tester) async {
+    await open(tester);
+    pdf.bytes = 4 * 1024 * 1024;
+    await save(tester);
+    await tester.pump();
+    expect(
+      find.textContaining('4.0 MB, lebih besar dari pilihanmu'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the size slider follows the finger', (tester) async {

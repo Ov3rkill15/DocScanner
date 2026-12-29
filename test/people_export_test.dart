@@ -15,7 +15,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-/// Writes the title instead of a real PDF. Someone called "Rusak" cannot be made.
+/// Writes the title instead of a real PDF. Someone called "Rusak" cannot be made, and the PDF of
+/// "Tebal" is larger than any size.
 class _Pdf extends PdfService {
   Completer<void>? gate;
 
@@ -36,7 +37,7 @@ class _Pdf extends PdfService {
       ..writeAsStringSync(title);
     return rust.PdfBuildResult(
       outputPath: outputPath,
-      finalBytes: BigInt.one,
+      finalBytes: BigInt.from(title == 'Tebal' ? 9000000 : 1),
       pageCount: pages.length,
       elapsedMs: BigInt.zero,
     );
@@ -216,6 +217,17 @@ void main() {
         find.text('2 PDF disimpan di Download/DocScanner/PDF/Asdos/Kelas A'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a PDF above the chosen size is named', (tester) async {
+      await open(tester, [scan('Alwan', first), scan('Tebal', first)]);
+      await tester.tap(find.text('Simpan 2 PDF'));
+      await settle(tester);
+      expect(
+        find.textContaining('supaya tulisannya tetap terbaca: '),
+        findsOneWidget,
+      );
+      expect(find.textContaining('2. Tebal.'), findsWidgets);
     });
 
     testWidgets('cancelling saves nothing', (tester) async {
