@@ -151,10 +151,14 @@ Future<PageOverviewAction?> showPageOverview(
                               ),
                               if (pages.length > 1)
                                 Positioned(
-                                  top: 4,
-                                  right: 4,
+                                  top: 0,
+                                  right: 0,
                                   child: IconButton(
-                                    visualDensity: VisualDensity.compact,
+                                    tooltip: 'Hapus halaman ${idx + 1}',
+                                    constraints: const BoxConstraints(
+                                      minWidth: 48,
+                                      minHeight: 48,
+                                    ),
                                     onPressed: () =>
                                         controller.deletePageAt(idx),
                                     icon: Container(

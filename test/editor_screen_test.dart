@@ -1,5 +1,6 @@
 // What the editor shows and does, seen from outside: the top bar, the filters and light, the pages
 // and what is asked before anything is lost.
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:coba_aplikasi_flutter/features/camera/captured_page.dart';
@@ -32,6 +33,12 @@ class _OnePixel extends RustImagingService {
     PageEditRecipe recipe, {
     int thumbWidth = 160,
   }) async => [];
+}
+
+class _FullDisk extends FileService {
+  @override
+  Future<String> createDocumentFolder(String documentId) =>
+      throw const FileSystemException('No space left on device');
 }
 
 void main() {
@@ -158,14 +165,9 @@ void main() {
     await openGrid();
     expect(find.text('Pisahkan Hal 3'), findsOne);
     final second = editor.pages[1].id;
-    await tester.tapOn(
-      find
-          .descendant(
-            of: find.byType(GridView),
-            matching: find.byIcon(LucideIcons.trash2),
-          )
-          .at(1),
-    );
+    final delete = find.byTooltip('Hapus halaman 2');
+    expect(tester.getSize(delete), const Size(48, 48));
+    await tester.tapOn(delete);
     expect(find.text('Semua Halaman (2)'), findsOne);
     expect(editor.pages.map((page) => page.id), isNot(contains(second)));
 
@@ -285,5 +287,21 @@ void main() {
     await tester.tapOn(find.widgetWithText(FilledButton, 'Pisahkan'));
     expect(find.text('Halaman jadi dokumen sendiri: "Lampiran"'), findsOne);
     expect(find.text('Hal 1 dari 1'), findsOne);
+  });
+
+  testWidgets('an error is told in plain words', (tester) async {
+    final editor = EditorController.fromImagePaths(
+      ['none/1.jpg'],
+      documentName: 'Scan',
+      fileService: _FullDisk(),
+      autoRenderPreviews: false,
+    );
+    addTearDown(editor.dispose);
+    await tester.show(EditorScreen(controllerOverride: editor));
+    await tester.tapOn(find.text('Simpan'));
+    await tester.tapOn(find.text('Simpan ke pustaka'));
+    expect(find.text('Gagal menyimpan.'), findsOne);
+    expect(find.textContaining('No space'), findsNothing);
+    expect(find.byType(EditorScreen), findsOne);
   });
 }
