@@ -309,9 +309,10 @@ void main() {
   });
 
   group('screens', () {
-    /// Files are read outside the test's fake clock.
-    Future<void> settle(WidgetTester tester) async {
-      for (var i = 0; i < 30; i++) {
+    /// Files are read outside the test's fake clock. How long writing them takes depends on the
+    /// disk, so a step that saves something passes what it waits for as [until].
+    Future<void> settle(WidgetTester tester, {bool Function()? until}) async {
+      for (var i = 0; i < 30 || (i < 1000 && until?.call() == false); i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 5)),
         );
@@ -399,7 +400,7 @@ void main() {
       expect(find.textContaining('Isinya bisa dipindahkan ke Kelas A'),
           findsOneWidget);
       await tester.tap(find.text('Pindahkan isinya'));
-      await settle(tester);
+      await settle(tester, until: () => !tester.any(find.text('Dokumen 1')));
       expect(find.text('Dokumen 1'), findsNothing);
       expect(find.text('Dokumen 2'), findsOneWidget);
       final left = await tester.runAsync(namesById);
