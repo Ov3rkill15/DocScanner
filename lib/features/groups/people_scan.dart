@@ -14,6 +14,9 @@ import '../editor/editor_controller.dart';
 class ScanPerson {
   final String name;
   final bool isListed;
+
+  /// Their number in the group; null for someone new, who gets one when saved.
+  final int? number;
   final String documentId;
   bool isScanned;
   bool isAbsent;
@@ -21,11 +24,14 @@ class ScanPerson {
   ScanPerson(
     this.name, {
     this.isListed = false,
+    this.number,
     String? documentId,
     this.isAbsent = false,
   })  : isScanned = documentId != null,
         documentId = documentId ??
             'doc_${const Uuid().v4().replaceAll('-', '').substring(0, 12)}';
+
+  PersonKey get key => (name: name, number: number);
 }
 
 /// Scans one person after another in a group, without leaving the camera in between.
@@ -58,6 +64,7 @@ class PeopleScan extends ChangeNotifier {
             ScanPerson(
               person.name,
               isListed: person.isListed,
+              number: person.number,
               documentId: person.document?.id,
               isAbsent: person.isAbsent,
             ),
@@ -73,10 +80,13 @@ class PeopleScan extends ChangeNotifier {
   /// Who comes after [current].
   String get nextName => _next()?.name ?? _unnamed(besides: current);
 
-  ScanOwner get owner => (
+  ScanOwner get owner => _ownerOf(current);
+
+  ScanOwner _ownerOf(ScanPerson person) => (
         groupId: groupId,
-        name: current.name,
-        documentId: current.documentId,
+        name: person.name,
+        number: person.number,
+        documentId: person.documentId,
       );
 
   /// Done once everyone handed over so far is saved.
@@ -100,14 +110,10 @@ class PeopleScan extends ChangeNotifier {
         return;
       }
       try {
-        await savePerson(
-          _files,
-          (groupId: groupId, name: person.name, documentId: person.documentId),
-          taken,
-        );
-        if (wasAbsent) await _files.setAbsent(groupId, person.name, false);
+        await savePerson(_files, _ownerOf(person), taken);
+        if (wasAbsent) await _files.setAbsent(groupId, person.key, false);
         // Scanned again, so a later change of name must not bring the old one back.
-        if (!wasScanned) await _files.forgetPerson(groupId, person.name);
+        if (!wasScanned) await _files.forgetPerson(groupId, person.key);
       } catch (e) {
         debugPrint('PeopleScan: $e');
         person.isScanned = wasScanned;
@@ -121,7 +127,7 @@ class PeopleScan extends ChangeNotifier {
     final person = current..isAbsent = true;
     hasWork = true;
     _advance();
-    _enqueue(() => _files.setAbsent(groupId, person.name, true));
+    _enqueue(() => _files.setAbsent(groupId, person.key, true));
   }
 
   /// Goes on with [person]. The pages taken since the last one are theirs then.
@@ -205,6 +211,7 @@ Future<void> savePerson(
     documentId: owner.documentId,
     documentName: owner.name,
     groupId: owner.groupId,
+    number: owner.number,
     initialFilter: SettingsService.notifier.value.defaultFilter,
     fileService: files,
     imagingService: RustImagingService(fileService: files),

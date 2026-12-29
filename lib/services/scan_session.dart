@@ -13,7 +13,12 @@ import '../src/rust/pipeline/recipe.dart';
 typedef ScanCrop = ({Point2DArray4? corners, int quarterTurns});
 
 /// Who a scanned page belongs to when several people are scanned in a row.
-typedef ScanOwner = ({String groupId, String name, String documentId});
+typedef ScanOwner = ({
+  String groupId,
+  String name,
+  int? number,
+  String documentId,
+});
 
 /// Photos from the in-app camera that are not saved in the library yet.
 ///
@@ -186,7 +191,12 @@ class ScanSession {
               'turns': crop.quarterTurns,
               if (_issues.containsKey(path)) 'issue': _issues[path],
               if (_owners[path] case final owner?)
-                'owner': [owner.groupId, owner.name, owner.documentId],
+                'owner': [
+                  owner.groupId,
+                  owner.name,
+                  owner.documentId,
+                  owner.number,
+                ],
               'corners': [
                 for (final c in crop.corners ?? const <Point2D>[]) [c.x, c.y],
               ],
@@ -232,8 +242,14 @@ class ScanSession {
                 final String groupId,
                 final String name,
                 final String documentId,
+                ...final rest,
               ])
-            path: (groupId: groupId, name: name, documentId: documentId),
+            path: (
+              groupId: groupId,
+              name: name,
+              number: rest.firstOrNull as int?,
+              documentId: documentId,
+            ),
       };
       final issues = <String, String>{
         for (final MapEntry(key: path, value: crop) in entries)

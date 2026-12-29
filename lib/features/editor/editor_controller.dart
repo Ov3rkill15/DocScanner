@@ -44,6 +44,7 @@ class EditorController extends ChangeNotifier {
   String _documentName;
   String _category;
   final String? _groupId;
+  final int? _number;
   List<String> _tags;
   bool _isLocked;
   final DateTime _createdAt;
@@ -84,6 +85,7 @@ class EditorController extends ChangeNotifier {
     String? documentId,
     String category = DocumentCategories.document,
     String? groupId,
+    int? number,
     List<String>? tags,
     String? smartTag,
     bool isLocked = false,
@@ -102,6 +104,7 @@ class EditorController extends ChangeNotifier {
         _documentName = documentName,
         _category = category,
         _groupId = groupId,
+        _number = number,
         _tags = tags != null
             ? List<String>.from(tags)
             : (smartTag != null && smartTag.trim().isNotEmpty
@@ -138,6 +141,7 @@ class EditorController extends ChangeNotifier {
       documentName: document.name,
       category: document.category,
       groupId: document.groupId,
+      number: document.number,
       tags: document.tags,
       isLocked: document.isLocked,
       createdAt: document.createdAt,
@@ -160,6 +164,7 @@ class EditorController extends ChangeNotifier {
     String? documentName,
     String category = DocumentCategories.document,
     String? groupId,
+    int? number,
     String? smartTag,
     DocumentFilter initialFilter = DocumentFilter.original,
     bool isNewScanSession = true,
@@ -200,6 +205,7 @@ class EditorController extends ChangeNotifier {
       documentName: defaultTitle,
       category: category,
       groupId: groupId,
+      number: number,
       smartTag: smartTag,
       isNewScanSession: isNewScanSession,
       initialHasUnsavedChanges: isNewScanSession,
@@ -886,6 +892,7 @@ class EditorController extends ChangeNotifier {
       folderPath: folderPath,
       category: _category,
       groupId: _groupId,
+      number: _number,
       tags: _tags,
       isLocked: _isLocked,
       pdfPath: _existingPdfPath,

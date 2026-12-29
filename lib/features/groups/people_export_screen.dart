@@ -264,11 +264,13 @@ class _PeopleExportScreenState extends State<PeopleExportScreen> {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: LibraryTile.person(
                     (
+                      number: 0,
                       name: '$label.pdf',
                       document: document,
                       isListed: false,
                       isAbsent: false,
                     ),
+                    showsNumber: false,
                     usualPages: tree.usualPages(folder.group.id),
                     onTap: () => _open(document),
                   ),

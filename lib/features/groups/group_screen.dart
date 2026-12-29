@@ -211,10 +211,7 @@ class _GroupScreenState extends State<GroupScreen> {
           );
           if (target == null) return;
           await _change(
-            () => _files.updateGroup(
-              group.id,
-              (saved) => saved.parentId = target.id,
-            ),
+            () => _files.moveGroup(group.id, target.id),
           );
         },
       ),
@@ -240,14 +237,23 @@ class _GroupScreenState extends State<GroupScreen> {
             LucideIcons.userX,
             person.isAbsent ? 'Batalkan tidak hadir' : 'Tandai tidak hadir',
             () => _change(
-                  () => _files.setAbsent(_id, person.name, !person.isAbsent),
+                  () => _files.setAbsent(
+                    _id,
+                    (name: person.name, number: person.number),
+                    !person.isAbsent,
+                  ),
                 ),
           )
         else
           (
             LucideIcons.trash2,
             'Hapus nama dari grup',
-            () => _change(() => _files.forgetPerson(_id, person.name)),
+            () => _change(
+                  () => _files.forgetPerson(
+                    _id,
+                    (name: person.name, number: person.number),
+                  ),
+                ),
           ),
       ]);
 

@@ -88,7 +88,7 @@ void main() {
         await files.loadDocuments();
         final all = await files.loadDocuments();
         await files.saveDocuments(all);
-        await files.forgetPerson('g', 'Seseorang');
+        await files.forgetPerson('g', (name: 'Seseorang', number: null));
       });
       final screen = await _median(() async {
         final tree = GroupTree([group], documents);

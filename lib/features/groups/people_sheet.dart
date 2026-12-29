@@ -72,6 +72,16 @@ Future<void> showPeopleSheet(
                             color: pal.body,
                           ),
                         ),
+                  trailing: person.number == null
+                      ? null
+                      : Text(
+                          '${person.number}',
+                          style: AppTheme.jakarta(
+                            fontSize: 13.5,
+                            color: pal.body,
+                            tabular: true,
+                          ),
+                        ),
                   onTap: () => Navigator.pop(sheet, person),
                 );
               },

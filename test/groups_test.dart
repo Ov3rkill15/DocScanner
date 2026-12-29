@@ -89,9 +89,9 @@ void main() {
       [for (final person in after.peopleIn(group.id)) person.name],
       ['Aditya', 'Orang 02'],
     );
-    expect(after[group.id]!.kept, ['Orang 02']);
+    expect(after[group.id]!.kept, [(name: 'Orang 02', number: 2)]);
 
-    await files.forgetPerson(group.id, 'orang 02');
+    await files.forgetPerson(group.id, (name: 'orang 02', number: null));
     expect((await tree()).peopleIn(group.id).single.name, 'Aditya');
   });
 
@@ -216,7 +216,7 @@ void main() {
   test('someone absent is skipped, and most people decide the usual count', () {
     final all = GroupTree(
       [
-        DocGroup(id: 'g', name: 'G', names: ['A', 'B', 'C'], absent: ['b']),
+        DocGroup(id: 'g', name: 'G', names: ['A', 'B', 'C'], absent: [(name: 'b', number: null)]),
       ],
       [
         scan('a', 'A', 'g'),

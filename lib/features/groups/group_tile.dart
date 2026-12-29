@@ -11,6 +11,9 @@ import '../../models/scan_document.dart';
 class LibraryTile extends StatelessWidget {
   final Widget? picture;
   final IconData icon;
+
+  /// The number of a person in their group.
+  final int? number;
   final String title;
   final String subtitle;
   final bool isDimmed;
@@ -24,6 +27,7 @@ class LibraryTile extends StatelessWidget {
     super.key,
     this.picture,
     required this.icon,
+    this.number,
     required this.title,
     required this.subtitle,
     this.isDimmed = false,
@@ -40,6 +44,7 @@ class LibraryTile extends StatelessWidget {
     this.onMore,
   })  : picture = null,
         icon = LucideIcons.folder,
+        number = null,
         title = group.name,
         subtitle = _groupStatus(group, tree),
         isDimmed = false,
@@ -48,6 +53,7 @@ class LibraryTile extends StatelessWidget {
   LibraryTile.person(
     Person person, {
     super.key,
+    bool showsNumber = true,
     int? usualPages,
     required this.onTap,
     this.onMore,
@@ -55,6 +61,7 @@ class LibraryTile extends StatelessWidget {
         icon = person.document?.isLocked ?? false
             ? LucideIcons.lock
             : LucideIcons.fileText,
+        number = showsNumber ? person.number : null,
         title = person.name,
         subtitle = [
           if (person.document case final document?)
@@ -111,6 +118,21 @@ class LibraryTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Row(
             children: [
+              if (number != null)
+                Container(
+                  constraints: const BoxConstraints(minWidth: 22),
+                  margin: const EdgeInsets.only(right: 10),
+                  child: Text(
+                    '$number',
+                    textAlign: TextAlign.center,
+                    style: AppTheme.jakarta(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: isDimmed ? pal.mute : pal.body,
+                      tabular: true,
+                    ),
+                  ),
+                ),
               Container(
                 width: 42,
                 height: 52,

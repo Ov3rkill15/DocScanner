@@ -16,7 +16,7 @@ import '../../src/rust/api/pdf_api.dart' as rust_pdf;
 /// The PDF of one person: "1. Alwan.pdf".
 typedef PersonPdf = ({String label, ScanDocument document});
 
-/// One group with its people, numbered in the order they were scanned. [folder] is the way to it
+/// One group with its people, each with their own number (see [GroupTree.peopleIn]). [folder] is the way to it
 /// from the exported group, empty for that group itself.
 typedef PdfFolder = ({DocGroup group, String folder, List<PersonPdf> people});
 
@@ -24,19 +24,20 @@ typedef PdfFolder = ({DocGroup group, String folder, List<PersonPdf> people});
 List<PdfFolder> pdfFolders(GroupTree tree, String id) {
   final folders = <PdfFolder>[];
   void add(DocGroup group, String folder) {
-    final documents = tree.documentsIn(group.id);
-    if (documents.isNotEmpty) {
-      final digits = '${documents.length}'.length;
+    final people = tree.peopleIn(group.id);
+    if (people.any((person) => person.document != null)) {
+      final digits = '${people.last.number}'.length;
       folders.add((
         group: group,
         folder: folder,
         people: [
-          for (final (i, document) in documents.indexed)
-            (
-              label: '${'${i + 1}'.padLeft(digits, '0')}. '
-                  '${safeName(document.name)}',
-              document: document,
-            ),
+          for (final person in people)
+            if (person.document case final document?)
+              (
+                label: '${'${person.number}'.padLeft(digits, '0')}. '
+                    '${safeName(document.name)}',
+                document: document,
+              ),
         ],
       ));
     }

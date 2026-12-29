@@ -1,7 +1,6 @@
 // Reproduces the numbering bug: whoever was skipped as absent and scanned later gets the last
 // number instead of their own, and everyone after them has the wrong number until then.
-//
-// These tests describe the wanted behaviour and FAIL on the current code, see docs/AUDIT.md.
+// See B-01 in docs/AUDIT.md.
 import 'dart:convert';
 import 'dart:io';
 
@@ -203,5 +202,120 @@ void main() {
       expect(documents, hasLength(3));
       expect(documents.firstWhere((doc) => doc.name == 'Aditya').pageCount, 3);
     });
+  });
+
+  group('changing the list', () {
+    setUp(() async {
+      await list(['Aditya', 'Bella', 'Citra']);
+      await visit(['scan', 'skip', 'scan', 'scan Tamu', 'scan Umi']);
+    });
+
+    test('moves only those after a name that is put in between', () async {
+      await list(['Aditya', 'Bagas', 'Bella', 'Citra']);
+      expect(await exported(), [
+        '1. Aditya',
+        '4. Citra',
+        '5. Tamu',
+        '6. Umi',
+      ]);
+      expect(
+        [
+          for (final person in (await tree()).peopleIn(paper.id))
+            if (person.isAbsent) person.name,
+        ],
+        ['Bella'],
+      );
+    });
+
+    test('moves nobody when a name at the end goes', () async {
+      await list(['Aditya', 'Bella']);
+      expect(await exported(), [
+        '1. Aditya',
+        '3. Citra',
+        '4. Tamu',
+        '5. Umi',
+      ]);
+    });
+
+    test('moves nobody when the whole list goes', () async {
+      await list([]);
+      expect(await exported(), [
+        '1. Aditya',
+        '3. Citra',
+        '4. Tamu',
+        '5. Umi',
+      ]);
+    });
+
+    test('gives a guest who gets on the list their place there', () async {
+      await list(['Aditya', 'Bella', 'Citra', 'Umi']);
+      expect(await exported(), [
+        '1. Aditya',
+        '3. Citra',
+        '4. Umi',
+        '5. Tamu',
+      ]);
+    });
+
+    test('leaves everyone in place when a name is corrected', () async {
+      await list(['Aditya', 'Bella', 'Citra Dewi']);
+      expect(await exported(), [
+        '1. Aditya',
+        '3. Citra Dewi',
+        '4. Tamu',
+        '5. Umi',
+      ]);
+    });
+  });
+
+  test('renaming someone moves nobody', () async {
+    await visit(['scan A', 'scan B', 'scan C']);
+    final b = (await files.loadDocuments()).firstWhere((d) => d.name == 'B');
+    await files.renamePerson(b, from: 'B', to: 'Budi');
+    expect(await exported(), ['1. A', '2. Budi', '3. C']);
+  });
+
+  test('of two people with one name only the chosen one is renamed', () async {
+    await list(['Budi', 'Citra', 'Budi']);
+    await visit(['scan', 'scan', 'scan']);
+    final last = (await tree()).peopleIn(paper.id).last.document!;
+    await files.renamePerson(last, from: 'Budi', to: 'Budi Santoso');
+    expect(await exported(), ['1. Budi', '2. Citra', '3. Budi Santoso']);
+    expect((await tree()).listOwner(paper.id)!.names, [
+      'Budi',
+      'Citra',
+      'Budi Santoso',
+    ]);
+  });
+
+  test('moving someone out leaves the others their numbers', () async {
+    final other = await files.createGroup('Dokumen 2');
+    await visit(['scan A', 'scan B', 'scan C']);
+    final a = (await files.loadDocuments()).firstWhere((d) => d.name == 'A');
+    await files.moveToGroup({a.id}, other.id);
+    expect(await exported(), ['2. B', '3. C']);
+    await files.moveToGroup({a.id}, paper.id);
+    expect(await exported(), ['2. B', '3. C', '4. A']);
+  });
+
+  test('a group from before gets its numbers once', () async {
+    await visit(['scan A', 'scan B', 'scan C']);
+    await delete('C');
+    // As it was saved by 2.2.0: no numbers, and plain names for people without a scan.
+    for (final name in ['documents.json', 'groups.json']) {
+      final file = File(p.join(dir.path, 'DocScanner', name));
+      final entries = jsonDecode(file.readAsStringSync()) as List<dynamic>;
+      for (final entry in entries.cast<Map<String, dynamic>>()) {
+        entry.remove('number');
+        if (entry['kept'] != null) entry['kept'] = ['C'];
+      }
+      file.writeAsStringSync(jsonEncode(entries));
+    }
+    await files.repairNumbers();
+    await delete('A');
+    expect(await exported(), ['2. B']);
+    expect(await shown(), ['A', 'B', 'C']);
+    await visit(['scan C', 'scan A']);
+    expect(await exported(), ['1. A', '2. B', '3. C']);
   });
 }
