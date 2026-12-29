@@ -223,3 +223,47 @@ fn lossless_merge_and_reorder_preserve_pages_and_content() {
     assert!(p2_text.contains("ALPHA_ONE"), "Page 2 should be ALPHA_ONE");
     assert!(p3_text.contains("BETA_ONE"), "Page 3 should be BETA_ONE");
 }
+
+/// Left edge and baseline of the watermark on the first page.
+fn watermark_position(text: &str) -> (f32, f32) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let photo = dir.path().join("page.jpg");
+    create_detailed_scan_jpeg(&photo, 300, 400, 1);
+    let out = dir.path().join("out.pdf").to_string_lossy().to_string();
+    build_pdf(
+        vec![PageEditRecipe {
+            source_path: photo.to_string_lossy().to_string(),
+            crop_quad: None,
+            rotation_quarters: 0,
+            fine_angle_deg: 0.0,
+            filter: DocumentFilter::Original,
+            brightness: 0.0,
+            contrast: 1.0,
+            signatures: vec![],
+        }],
+        None,
+        PdfExportOptions {
+            title: "x".to_string(),
+            target_size_mb: 1.0,
+            show_page_numbers: false,
+            watermark_text: Some(text.to_string()),
+            make_searchable: false,
+        },
+        out.clone(),
+    )
+    .expect("build pdf");
+    let document = Document::load(&out).expect("load");
+    let content = document.get_page_content(document.get_pages()[&1]);
+    let content = String::from_utf8_lossy(&content).into_owned();
+    let line = content.lines().find(|l| l.ends_with(" Tm")).expect("Tm");
+    let numbers: Vec<f32> = line
+        .split_whitespace()
+        .filter_map(|n| n.parse().ok())
+        .collect();
+    (numbers[4], numbers[5])
+}
+
+#[test]
+fn escaped_letters_do_not_move_the_watermark() {
+    assert_eq!(watermark_position("RAHASIA"), watermark_position("(RÉSUMÉ"));
+}

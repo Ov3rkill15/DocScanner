@@ -3,7 +3,7 @@ use crate::error::DocError;
 use crate::pdf::budget::prepare_pages_for_pdf;
 use crate::pdf::ocr_layer::{append_invisible_ocr_stream, sanitize_and_escape_pdf_text};
 use crate::pipeline::recipe::PageEditRecipe;
-use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
+use lopdf::{dictionary, text_string, Dictionary, Document, Object, ObjectId, Stream};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -64,14 +64,15 @@ pub fn build_pdf_impl(
         "Encoding" => "WinAnsiEncoding",
     });
 
-    let watermark_clean = options
+    // The escaped text, and how many letters it shows.
+    let watermark = options
         .watermark_text
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(sanitize_and_escape_pdf_text);
+        .map(|s| (sanitize_and_escape_pdf_text(s), s.chars().count()));
 
-    let gs_wm_id = watermark_clean.as_ref().map(|_| {
+    let gs_wm_id = watermark.as_ref().map(|_| {
         doc.add_object(dictionary! {
             "Type" => "ExtGState",
             "ca" => 0.22_f32,
@@ -123,9 +124,9 @@ pub fn build_pdf_impl(
         }
 
         // Translucent diagonal watermark
-        if let Some(ref wm) = watermark_clean {
+        if let Some((ref wm, letters)) = watermark {
             let font_sz = 42.0f32;
-            let approx_w = (wm.chars().count() as f32) * font_sz * 0.52;
+            let approx_w = (letters as f32) * font_sz * 0.52;
             let cos_a = 0.81915f32;
             let sin_a = 0.57358f32;
             let cx = A4_WIDTH_PT * 0.5 - (approx_w * 0.5 * cos_a);
@@ -187,9 +188,9 @@ pub fn build_pdf_impl(
         }),
     );
 
-    let clean_title = sanitize_and_escape_pdf_text(options.title.trim());
     let info_id = doc.add_object(dictionary! {
-        "Title" => Object::string_literal(clean_title),
+        // lopdf escapes the text itself, and stores a title that is not ASCII as UTF-16.
+        "Title" => text_string(options.title.trim()),
         "Producer" => Object::string_literal("DocScanner v2 Rust Engine"),
     });
 
