@@ -42,6 +42,10 @@ Satu keluarga: **Plus Jakarta Sans** (`assets/fonts/`, satu berkas per ketebalan
 - Switch: jalur sage saat aktif, `handle` saat mati, thumb putih, tanpa garis tepi.
 - Tanpa glow, busur dekoratif, atau tombol yang menonjol keluar dari dock.
 
+## Kolom isian
+
+- Tanpa teks contoh di dalam kolom (`hintText`). Yang perlu diisi dijelaskan oleh label atau judulnya, dan pembaca layar mendapat label lewat `Semantics`.
+
 ## Logo
 
 `lib/widgets/app_logo.dart` — mark geometris flat (CustomPainter, tanpa asset gambar):

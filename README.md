@@ -34,7 +34,8 @@ _Screenshots are not available yet._
 
 **Exporting**
 
-- PDF with a target size, page numbers, a watermark, and searchable text.
+- PDF pages in the shape of the photo, without a white border around it.
+- PDF with page numbers, a watermark, searchable text, and a target size. It is only exceeded when the text would become unreadable.
 - Export of all pages or a range, as PDF or JPG.
 - Merging PDFs and reordering their pages without rasterizing them again.
 
