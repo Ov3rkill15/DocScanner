@@ -10,7 +10,7 @@ Pengguna Android (utamanya pemilik proyek, Muhamad Alwan Suryadi) yang perlu mem
 
 ## Product Purpose
 
-DocScanner: scanner dokumen Android (ML Kit) dengan editor (filter, crop, rotate, reorder), tanda tangan, kompresi, dan ekspor PDF/gambar ke folder Download. Sukses = dari buka app sampai PDF terbagikan dalam hitungan detik, tanpa langkah membingungkan.
+DocScanner: scanner dokumen Android (kamera sendiri, ML Kit sebagai cadangan) dengan editor (filter, crop, rotate, reorder), tanda tangan, kompresi, dan ekspor PDF/gambar ke folder Download. Sukses = dari buka app sampai PDF terbagikan dalam hitungan detik, tanpa langkah membingungkan.
 
 ## Brand Personality
 

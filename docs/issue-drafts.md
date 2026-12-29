@@ -54,16 +54,13 @@ Difficulty: **Easy** needs little knowledge of the project. **Medium** needs som
 
 **Difficulty.** Easy
 
-## 6. Update the design and project notes
+## 6. Update the design notes
 
-**Problem.** Some notes no longer match the code.
+**Problem.** `DESIGN.md` gives other values than the code. For example, the light background is `#F7F5F2` in the document and `#F6F4EF` in the code, and the splash lasts about 1.4 s in the document and 450 ms in the code.
 
-- `CATATAN_PROYEK.md` describes files that were deleted, such as `drive_service.dart` and `preview_screen.dart`, and bugs in code that no longer exists.
-- `DESIGN.md` gives other values than the code. For example, the light background is `#F7F5F2` in the document and `#F6F4EF` in the code, and the splash lasts about 1.4 s in the document and 450 ms in the code.
+**Files.** `DESIGN.md`, `lib/config/app_theme.dart`, `lib/config/app_routes.dart`, `lib/features/splash/splash_screen.dart`
 
-**Files.** `CATATAN_PROYEK.md`, `DESIGN.md`, `lib/config/app_theme.dart`, `lib/config/app_routes.dart`, `lib/features/splash/splash_screen.dart`
-
-**Expected result.** `DESIGN.md` matches the code. `CATATAN_PROYEK.md` is updated or removed, as agreed with the maintainer in the issue.
+**Expected result.** `DESIGN.md` matches the code.
 
 **Difficulty.** Easy
 
