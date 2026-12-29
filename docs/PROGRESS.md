@@ -1,6 +1,6 @@
 # Progres perbaikan
 
-Rencananya ada di `docs/PLAN.md`, temuannya di `docs/AUDIT.md`. Semua di cabang `perbaikan-audit` dan belum di-push.
+Rencananya ada di `docs/PLAN.md`, temuannya di `docs/AUDIT.md`. Semua di cabang `perbaikan-audit`, belum digabung ke `main`.
 
 | No | Pekerjaan | Status | Bukti |
 | --- | --- | --- | --- |
