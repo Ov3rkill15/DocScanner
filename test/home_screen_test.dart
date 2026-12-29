@@ -1,5 +1,7 @@
 // What the home screen shows and does, seen from outside: sorting, filters, search, tags, picking
 // several documents, the dock and the menus.
+import 'dart:io';
+
 import 'package:coba_aplikasi_flutter/features/home/home_screen.dart';
 import 'package:coba_aplikasi_flutter/features/pdf_gallery/pdf_gallery_screen.dart';
 import 'package:coba_aplikasi_flutter/models/scan_document.dart';
@@ -17,6 +19,24 @@ class _Fingerprint extends NativeScannerChannel {
     String title = '',
     String subtitle = '',
   }) async => true;
+}
+
+/// Another app shared these files with this one.
+class _Shared extends NativeScannerChannel {
+  final List<String> pdfs;
+  final Object? error;
+
+  _Shared(this.pdfs, {this.error});
+
+  @override
+  Future<bool> consumeQuickScanFlag() async => false;
+
+  @override
+  Future<List<String>> getSharedImages() async =>
+      error == null ? const [] : throw error!;
+
+  @override
+  Future<List<String>> getSharedPdfs() async => pdfs;
 }
 
 void main() {
@@ -389,5 +409,26 @@ void main() {
     await tester.tapOn(find.text('Tanda Tangan Tersimpan'));
     expect(find.text('Tanda Tangan Digital'), findsNothing);
     expect(find.text('Tanda Tangan Tersimpan'), findsOne);
+  });
+
+  testWidgets('a shared file that cannot be imported is told about', (
+    tester,
+  ) async {
+    Future<void> share(NativeScannerChannel channel) =>
+        tester.show(HomeScreen(fileService: files, scannerChannel: channel));
+    final pdf = '${libraryFolder.path}/surat.pdf';
+    await tester.runAsync(() => File(pdf).writeAsString('x'));
+
+    await share(_Shared([pdf]));
+    expect(find.text('1 PDF berhasil diimpor ke Alat & File'), findsOne);
+    expect(find.text('Impor PDF Perangkat'), findsOne);
+
+    await share(_Shared([pdf, '${libraryFolder.path}/hilang.pdf']));
+    expect(find.text('1 dari 2 PDF gagal diimpor.'), findsOne);
+    expect(find.text('Impor PDF Perangkat'), findsOne);
+
+    await share(_Shared([], error: StateError('rusak')));
+    expect(find.text('File dari aplikasi lain gagal dibuka.'), findsOne);
+    expect(find.textContaining('rusak'), findsNothing);
   });
 }
