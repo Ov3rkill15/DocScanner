@@ -4,7 +4,7 @@ DocScanner is an Android app for scanning, editing, organizing, and sharing docu
 
 The app's interface is in Indonesian.
 
-Current version: **2.3.0** ([download](https://github.com/Ov3rkill15/DocScanner/releases/latest), [what changed](https://github.com/Ov3rkill15/DocScanner/releases/tag/v2.3.0))
+Current version: **2.3.1** ([download](https://github.com/Ov3rkill15/DocScanner/releases/latest), [what changed](https://github.com/Ov3rkill15/DocScanner/releases/tag/v2.3.1))
 
 ## Screenshots
 
@@ -51,7 +51,9 @@ Requires Android 7.0 (API 24) or newer.
 
 To update from 2.3.0 or newer, install the new APK over the old one. Do not uninstall the app first, because that deletes the documents stored in it.
 
-**Coming from 2.2.0 or older:** since 2.3.0 the app has a new ID and a new signing key, because the old key was lost. It is installed next to the old app, under the name "DocScanner Baru", and your documents do not move to it by themselves. Export what you need from the old app before you uninstall it, or keep both.
+**Coming from 2.2.0 or older:** since 2.3.0 the app has a new ID and a new signing key, because the old key was lost. It is installed next to the old app, and your documents do not move to it by themselves. Export what you need from the old app before you uninstall it, or keep both.
+
+Both apps are called "DocScanner". Only 2.3.0 was called "DocScanner Baru". To tell them apart, open **App info** in the phone's settings: the one with version 2.2.0 or lower is the old app.
 
 The camera has only been tested on a Samsung Galaxy A56 so far. On Android 9 and older, one PDF per person is saved as a single ZIP file.
 

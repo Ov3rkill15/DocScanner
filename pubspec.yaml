@@ -1,7 +1,7 @@
 name: coba_aplikasi_flutter
 description: "DocScanner - Smart Document Scanner App"
 publish_to: 'none'
-version: 2.3.0+5
+version: 2.3.1+6
 
 environment:
   sdk: ^3.10.8
